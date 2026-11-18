@@ -19,6 +19,7 @@ import {
   PanelLeftOpen,
   X,
   ChevronRight,
+  PackageCheck,
 } from 'lucide-react';
 import { TabType } from './Header';
 
@@ -47,6 +48,7 @@ const ALL_SIDEBAR_TABS: {
   { id: 'personnel_directory', label: 'ทำเนียบผู้บริหารและบุคลากร', shortLabel: 'ทำเนียบผู้บริหารและบุคลากร', group: 'โครงสร้างและบุคลากร', icon: Users },
   { id: 'departments', label: 'โครงสร้าง 5 กลุ่มงาน', shortLabel: 'โครงสร้าง 5 กลุ่มงาน', group: 'โครงสร้างและบุคลากร', icon: Building2 },
   { id: 'workflow', label: 'สายอนุมัติเอกสาร', shortLabel: 'สายอนุมัติเอกสาร', group: 'โครงสร้างและบุคลากร', icon: GitPullRequest },
+  { id: 'inventory_online_report', label: 'ระบบควบคุมและรายงานพัสดุออนไลน์', shortLabel: 'ระบบควบคุมและรายงานพัสดุออนไลน์', group: 'กลุ่มงานบริหารทรัพยากร', icon: PackageCheck },
   { id: 'smart_library', label: 'ระบบบริหารจัดการห้องสมุด (TRCT Smart Library)', shortLabel: 'ระบบบริหารจัดการห้องสมุด (TRCT Smart Library)', group: 'กลุ่มงานวิชาการ', icon: BookOpen },
   { id: 'gps_tracking', label: 'ติดตามพิกัด GPS & SOS', shortLabel: 'ติดตามพิกัด GPS & SOS', group: 'ดูแลผู้เรียนและความปลอดภัย', icon: Radar },
   { id: 'student_registry', label: 'ทะเบียนนักเรียน ศธ.02', shortLabel: 'ทะเบียนนักเรียน ศธ.02', group: 'ดูแลผู้เรียนและความปลอดภัย', icon: GraduationCap },

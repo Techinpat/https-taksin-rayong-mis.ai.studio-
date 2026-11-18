@@ -125,7 +125,7 @@ export interface User {
   major_code?: string | null;
   major_name?: string | null;
   user_category?: 'EXECUTIVE' | 'TEACHER' | 'STAFF' | 'STUDENT' | 'PARENT' | 'OTHER';
-  login_mode?: 'STAFF' | 'STUDENT' | 'PARENT' | 'SANDBOX_DEMO';
+  login_mode?: 'STAFF' | 'STUDENT' | 'PARENT' | 'SANDBOX_DEMO' | 'EXTERNAL_GUEST';
   avatar_url?: string;
   is_active: boolean;
   status?: 'active' | 'suspended' | 'deleted' | string;

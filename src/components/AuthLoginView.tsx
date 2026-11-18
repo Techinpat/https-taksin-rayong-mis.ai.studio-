@@ -69,13 +69,20 @@ export const AuthLoginView: React.FC<AuthLoginViewProps> = ({ onAuthenticated })
   const [loginPassword, setLoginPassword] = useState('');
   const [showLoginPw, setShowLoginPw] = useState(false);
 
-  // 2. Student Portal Login fields
-  const [studentCode, setStudentCode] = useState('');
-  const [studentCredential, setStudentCredential] = useState('');
+  // 2. Student Portal Login & Register fields
+  const [studentSubMode, setStudentSubMode] = useState<'login' | 'register'>('login');
+  const [studentCode, setStudentCode] = useState('6720101001');
+  const [studentCredential, setStudentCredential] = useState('1219900123456');
+  const [studentRegName, setStudentRegName] = useState('');
+  const [studentRegMajor, setStudentRegMajor] = useState('สาขาวิชาช่างยนต์');
+  const [studentRegLevel, setStudentRegLevel] = useState('ปวช.');
 
-  // 3. Parent Portal Login fields
-  const [parentStudentCode, setParentStudentCode] = useState('');
-  const [parentCredential, setParentCredential] = useState('');
+  // 3. Parent Portal Login & Register fields
+  const [parentSubMode, setParentSubMode] = useState<'login' | 'register'>('login');
+  const [parentStudentCode, setParentStudentCode] = useState('6720101001');
+  const [parentCredential, setParentCredential] = useState('1219900123456');
+  const [parentRegName, setParentRegName] = useState('');
+  const [parentRegPhone, setParentRegPhone] = useState('');
 
   // 4. Guest / Sandbox Demo Mode persona selection
   const [demoPersona, setDemoPersona] = useState<'FULL_SYSTEM' | 'STUDENT_DEMO' | 'PARENT_DEMO'>(
@@ -153,7 +160,7 @@ export const AuthLoginView: React.FC<AuthLoginViewProps> = ({ onAuthenticated })
     }
   };
 
-  // Tab 2: Student Portal Login
+  // Tab 2: Student Portal Login / Register
   const handleStudentLoginSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
@@ -172,7 +179,11 @@ export const AuthLoginView: React.FC<AuthLoginViewProps> = ({ onAuthenticated })
         body: JSON.stringify({
           student_code: studentCode.trim(),
           credential: studentCredential.trim(),
-          login_type: 'STUDENT'
+          login_type: 'STUDENT',
+          is_register: studentSubMode === 'register',
+          full_name: studentRegName.trim() || undefined,
+          major_name: studentRegMajor,
+          level: studentRegLevel
         })
       });
       const json = await res.json();
@@ -183,7 +194,11 @@ export const AuthLoginView: React.FC<AuthLoginViewProps> = ({ onAuthenticated })
       if (json.token) {
         window.localStorage.setItem(AUTH_TOKEN_STORAGE_KEY, json.token);
       }
-      onAuthenticated(json.data);
+      onAuthenticated({
+        ...json.data,
+        role_code: 'STUDENT',
+        login_mode: 'STUDENT'
+      });
     } catch (err) {
       setError(err instanceof Error ? err.message : 'เกิดข้อผิดพลาดในการตรวจสอบข้อมูลนักศึกษา');
     } finally {
@@ -191,7 +206,7 @@ export const AuthLoginView: React.FC<AuthLoginViewProps> = ({ onAuthenticated })
     }
   };
 
-  // Tab 3: Parent Portal Login
+  // Tab 3: Parent Portal Login / Register
   const handleParentLoginSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
@@ -210,7 +225,10 @@ export const AuthLoginView: React.FC<AuthLoginViewProps> = ({ onAuthenticated })
         body: JSON.stringify({
           student_code: parentStudentCode.trim(),
           credential: parentCredential.trim(),
-          login_type: 'PARENT'
+          login_type: 'PARENT',
+          is_register: parentSubMode === 'register',
+          parent_name: parentRegName.trim() || undefined,
+          parent_phone: parentRegPhone.trim() || undefined
         })
       });
       const json = await res.json();
@@ -221,7 +239,11 @@ export const AuthLoginView: React.FC<AuthLoginViewProps> = ({ onAuthenticated })
       if (json.token) {
         window.localStorage.setItem(AUTH_TOKEN_STORAGE_KEY, json.token);
       }
-      onAuthenticated(json.data);
+      onAuthenticated({
+        ...json.data,
+        role_code: 'PARENT',
+        login_mode: 'PARENT'
+      });
     } catch (err) {
       setError(err instanceof Error ? err.message : 'เกิดข้อผิดพลาดในการตรวจสอบข้อมูลผู้ปกครอง');
     } finally {
@@ -715,25 +737,52 @@ export const AuthLoginView: React.FC<AuthLoginViewProps> = ({ onAuthenticated })
             {activeRoleTab === 'STUDENT_PORTAL' && (
               <form onSubmit={handleStudentLoginSubmit} className="space-y-4">
                 <div className="pb-3 border-b border-slate-100 space-y-2">
-                  <div className="text-[11px] font-bold text-emerald-700 uppercase tracking-wider">
-                    2. นักเรียน / นักศึกษา (Student Portal)
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                    <div>
+                      <div className="text-[11px] font-bold text-emerald-700 uppercase tracking-wider">
+                        2. นักเรียน / นักศึกษา (Student Portal)
+                      </div>
+                      <h2 className="text-base sm:text-lg font-extrabold text-slate-900">
+                        {studentSubMode === 'login'
+                          ? 'เข้าสู่ระบบด้วยรหัสนักศึกษา (ปวช. / ปวส. 10 สาขาวิชา)'
+                          : 'สมัครสมาชิกใหม่สำหรับนักเรียน / นักศึกษา'}
+                      </h2>
+                      <p className="text-xs text-slate-600">
+                        เข้าสู่หน้า Student Dashboard ทันที (บัตรนักศึกษาบาร์โค้ดดิจิทัล, ห้องสมุดของฉัน, ตารางเรียนวันนี้ & แชท TRCT Connect)
+                      </p>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setStudentSubMode(studentSubMode === 'login' ? 'register' : 'login');
+                        setError(null);
+                      }}
+                      className="px-3.5 py-2 rounded-xl text-xs font-bold border border-emerald-300 bg-emerald-50 hover:bg-white text-emerald-800 flex items-center gap-1.5 self-start sm:self-center shrink-0 cursor-pointer"
+                    >
+                      {studentSubMode === 'login' ? (
+                        <>
+                          <UserPlus className="w-3.5 h-3.5 text-emerald-600" />
+                          <span>สมัครสมาชิกนักศึกษาใหม่</span>
+                        </>
+                      ) : (
+                        <>
+                          <LogIn className="w-3.5 h-3.5 text-emerald-600" />
+                          <span>กลับหน้าล็อกอินนักศึกษา</span>
+                        </>
+                      )}
+                    </button>
                   </div>
-                  <h2 className="text-base sm:text-lg font-extrabold text-slate-900">
-                    เข้าสู่ระบบด้วยรหัสนักศึกษา (ปวช. / ปวส. 10 สาขาวิชา)
-                  </h2>
-                  <p className="text-xs text-slate-600">
-                    เพื่อดูตารางเรียน เช็กชื่อเข้าเรียน สืบค้นห้องสมุดอัจฉริยะ OPAC และใช้งานแชท TRCT Connect
-                  </p>
 
                   {/* Feature Badges for Students */}
                   <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1">
                     <div className="p-2 rounded-xl bg-emerald-50 border border-emerald-200 text-[11px] font-bold text-emerald-900 flex items-center gap-1.5">
                       <CalendarCheck className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                      <span>ดูตารางเรียน & เช็กชื่อ</span>
+                      <span>ตารางเรียน & เช็กชื่อ</span>
                     </div>
                     <div className="p-2 rounded-xl bg-sky-50 border border-sky-200 text-[11px] font-bold text-sky-900 flex items-center gap-1.5">
                       <BookOpen className="w-3.5 h-3.5 text-sky-600 shrink-0" />
-                      <span>สืบค้นห้องสมุด OPAC</span>
+                      <span>บัตรห้องสมุด & OPAC</span>
                     </div>
                     <div className="p-2 rounded-xl bg-indigo-50 border border-indigo-200 text-[11px] font-bold text-indigo-900 flex items-center gap-1.5">
                       <MessageSquare className="w-3.5 h-3.5 text-indigo-600 shrink-0" />
@@ -745,6 +794,58 @@ export const AuthLoginView: React.FC<AuthLoginViewProps> = ({ onAuthenticated })
                     </div>
                   </div>
                 </div>
+
+                {studentSubMode === 'register' && (
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 p-3.5 bg-emerald-50/60 border border-emerald-200 rounded-2xl">
+                    <div>
+                      <label className="block text-xs font-bold text-slate-700 mb-1">
+                        ชื่อ-นามสกุลนักศึกษา *
+                      </label>
+                      <input
+                        type="text"
+                        required
+                        value={studentRegName}
+                        onChange={(e) => setStudentRegName(e.target.value)}
+                        placeholder="เช่น นายสมชาย รักเรียน"
+                        className="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl text-xs text-slate-900 focus:outline-none focus:border-emerald-600"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-bold text-slate-700 mb-1">
+                        สาขาวิชา (10 สาขา)
+                      </label>
+                      <select
+                        value={studentRegMajor}
+                        onChange={(e) => setStudentRegMajor(e.target.value)}
+                        className="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl text-xs text-slate-900 focus:outline-none focus:border-emerald-600"
+                      >
+                        <option value="สาขาวิชาช่างยนต์">1. สาขาวิชาช่างยนต์</option>
+                        <option value="สาขาวิชาช่างกลโรงงาน">2. สาขาวิชาช่างกลโรงงาน</option>
+                        <option value="สาขาวิชาช่างไฟฟ้ากำลัง">3. สาขาวิชาช่างไฟฟ้ากำลัง</option>
+                        <option value="สาขาวิชาเมคคาทรอนิกส์และหุ่นยนต์">4. สาขาวิชาเมคคาทรอนิกส์และหุ่นยนต์</option>
+                        <option value="สาขาวิชาการจัดการธุรกิจค้าปลีก">5. สาขาวิชาการจัดการธุรกิจค้าปลีก</option>
+                        <option value="สาขาวิชาการโรงแรม">6. สาขาวิชาการโรงแรม</option>
+                        <option value="สาขาวิชาการท่องเที่ยว">7. สาขาวิชาการท่องเที่ยว</option>
+                        <option value="สาขาวิชาเทคนิคการผลิต">8. สาขาวิชาเทคนิคการผลิต</option>
+                        <option value="สาขาวิชาไฟฟ้า">9. สาขาวิชาไฟฟ้า</option>
+                        <option value="สาขาวิชาเทคนิคยานยนต์ไฟฟ้า (EV)">10. สาขาวิชาเทคนิคยานยนต์ไฟฟ้า (EV)</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block text-xs font-bold text-slate-700 mb-1">
+                        ระดับชั้น
+                      </label>
+                      <select
+                        value={studentRegLevel}
+                        onChange={(e) => setStudentRegLevel(e.target.value)}
+                        className="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl text-xs text-slate-900 focus:outline-none focus:border-emerald-600"
+                      >
+                        <option value="ปวช.">ปวช. (ประกาศนียบัตรวิชาชีพ)</option>
+                        <option value="ปวส.">ปวส. (ประกาศนียบัตรวิชาชีพชั้นสูง)</option>
+                      </select>
+                    </div>
+                  </div>
+                )}
 
                 <div>
                   <label className="block text-xs font-bold text-slate-700 mb-1.5">
@@ -788,12 +889,16 @@ export const AuthLoginView: React.FC<AuthLoginViewProps> = ({ onAuthenticated })
                   {submitting ? (
                     <>
                       <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-                      <span>กำลังตรวจสอบรหัสนักศึกษา...</span>
+                      <span>กำลังเปิดหน้า Student Dashboard...</span>
                     </>
                   ) : (
                     <>
                       <GraduationCap className="w-4 h-4 text-amber-200" />
-                      <span>เข้าสู่ระบบพอร์ทัลนักเรียน / นักศึกษา (Student Portal)</span>
+                      <span>
+                        {studentSubMode === 'register'
+                          ? 'ยืนยันสมัครสมาชิกและเข้าสู่ Student Dashboard ทันที'
+                          : 'เข้าสู่ระบบ Student Dashboard (พอร์ทัลนักเรียน / นักศึกษา)'}
+                      </span>
                     </>
                   )}
                 </button>
@@ -806,32 +911,90 @@ export const AuthLoginView: React.FC<AuthLoginViewProps> = ({ onAuthenticated })
             {activeRoleTab === 'PARENT_PORTAL' && (
               <form onSubmit={handleParentLoginSubmit} className="space-y-4">
                 <div className="pb-3 border-b border-slate-100 space-y-2">
-                  <div className="text-[11px] font-bold text-amber-700 uppercase tracking-wider">
-                    3. ผู้ปกครอง (Parent Portal)
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                    <div>
+                      <div className="text-[11px] font-bold text-amber-700 uppercase tracking-wider">
+                        3. ผู้ปกครอง (Parent Portal)
+                      </div>
+                      <h2 className="text-base sm:text-lg font-extrabold text-slate-900">
+                        {parentSubMode === 'login'
+                          ? 'เข้าสู่ระบบด้วยเลขประจำตัวนักเรียนของบุตรหลาน'
+                          : 'สมัครสมาชิกใหม่สำหรับผู้ปกครอง'}
+                      </h2>
+                      <p className="text-xs text-slate-600">
+                        เข้าสู่หน้า Parent Dashboard ทันที (ติดตามเวลาเข้า-ออก Smart-Gate, ติดตามหนังสือห้องสมุด, แจ้งลาเรียนออนไลน์ & ติดต่อครูที่ปรึกษา)
+                      </p>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setParentSubMode(parentSubMode === 'login' ? 'register' : 'login');
+                        setError(null);
+                      }}
+                      className="px-3.5 py-2 rounded-xl text-xs font-bold border border-amber-300 bg-amber-50 hover:bg-white text-amber-900 flex items-center gap-1.5 self-start sm:self-center shrink-0 cursor-pointer"
+                    >
+                      {parentSubMode === 'login' ? (
+                        <>
+                          <UserPlus className="w-3.5 h-3.5 text-amber-600" />
+                          <span>สมัครสมาชิกผู้ปกครองใหม่</span>
+                        </>
+                      ) : (
+                        <>
+                          <LogIn className="w-3.5 h-3.5 text-amber-600" />
+                          <span>กลับหน้าล็อกอินผู้ปกครอง</span>
+                        </>
+                      )}
+                    </button>
                   </div>
-                  <h2 className="text-base sm:text-lg font-extrabold text-slate-900">
-                    เข้าสู่ระบบด้วยเลขประจำตัวนักเรียนของบุตรหลาน
-                  </h2>
-                  <p className="text-xs text-slate-600">
-                    เพื่อติดตามเวลาเข้า-ออกสถานศึกษา พิกัดความปลอดภัย GPS & SOS และรับข่าวสารแจ้งเตือนจากทางวิทยาลัยฯ
-                  </p>
 
                   {/* Feature Badges for Parents */}
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-1">
                     <div className="p-2 rounded-xl bg-amber-50 border border-amber-200 text-[11px] font-bold text-amber-900 flex items-center gap-1.5">
                       <CalendarCheck className="w-3.5 h-3.5 text-amber-600 shrink-0" />
-                      <span>ติดตามเวลาเข้า-ออกสถานศึกษา</span>
+                      <span>เวลาเข้า-ออกสถานศึกษา (Smart-Gate)</span>
                     </div>
                     <div className="p-2 rounded-xl bg-rose-50 border border-rose-200 text-[11px] font-bold text-rose-900 flex items-center gap-1.5">
-                      <MapPin className="w-3.5 h-3.5 text-rose-600 shrink-0" />
-                      <span>พิกัดความปลอดภัย GPS & SOS</span>
+                      <BookOpen className="w-3.5 h-3.5 text-rose-600 shrink-0" />
+                      <span>ติดตามการยืมหนังสือห้องสมุด</span>
                     </div>
                     <div className="p-2 rounded-xl bg-sky-50 border border-sky-200 text-[11px] font-bold text-sky-900 flex items-center gap-1.5">
                       <BellRing className="w-3.5 h-3.5 text-sky-600 shrink-0" />
-                      <span>รับข่าวสารแจ้งเตือนและผลการเรียน</span>
+                      <span>แจ้งลาเรียนออนไลน์ & ติดต่อครูที่ปรึกษา</span>
                     </div>
                   </div>
                 </div>
+
+                {parentSubMode === 'register' && (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3.5 bg-amber-50/60 border border-amber-200 rounded-2xl">
+                    <div>
+                      <label className="block text-xs font-bold text-slate-700 mb-1">
+                        ชื่อ-นามสกุลผู้ปกครอง *
+                      </label>
+                      <input
+                        type="text"
+                        required
+                        value={parentRegName}
+                        onChange={(e) => setParentRegName(e.target.value)}
+                        placeholder="เช่น นายสมศักดิ์ รักเรียน"
+                        className="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl text-xs text-slate-900 focus:outline-none focus:border-amber-600"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-bold text-slate-700 mb-1">
+                        เบอร์โทรศัพท์ติดต่อผู้ปกครอง *
+                      </label>
+                      <input
+                        type="text"
+                        required
+                        value={parentRegPhone}
+                        onChange={(e) => setParentRegPhone(e.target.value)}
+                        placeholder="เช่น 089-123-4567"
+                        className="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl text-xs text-slate-900 focus:outline-none focus:border-amber-600 font-mono"
+                      />
+                    </div>
+                  </div>
+                )}
 
                 <div>
                   <label className="block text-xs font-bold text-slate-700 mb-1.5">
@@ -875,12 +1038,16 @@ export const AuthLoginView: React.FC<AuthLoginViewProps> = ({ onAuthenticated })
                   {submitting ? (
                     <>
                       <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-                      <span>กำลังตรวจสอบข้อมูลนักเรียนสำหรับผู้ปกครอง...</span>
+                      <span>กำลังเปิดหน้า Parent Dashboard...</span>
                     </>
                   ) : (
                     <>
                       <Users className="w-4 h-4 text-amber-100" />
-                      <span>เข้าสู่ระบบพอร์ทัลผู้ปกครอง (Parent Portal)</span>
+                      <span>
+                        {parentSubMode === 'register'
+                          ? 'ยืนยันสมัครสมาชิกและเข้าสู่ Parent Dashboard ทันที'
+                          : 'เข้าสู่ระบบ Parent Dashboard (พอร์ทัลผู้ปกครอง)'}
+                      </span>
                     </>
                   )}
                 </button>

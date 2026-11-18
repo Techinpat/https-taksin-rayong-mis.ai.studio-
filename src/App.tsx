@@ -46,12 +46,23 @@ import { ExecutivePersonnelDirectoryView } from './components/directory/Executiv
 import { TrctSmartLibraryView } from './components/library/TrctSmartLibraryView.tsx';
 import { TrctEduSmartView } from './components/edusmart/TrctEduSmartView.tsx';
 import { Std02WebhookSyncView } from './components/std02/Std02WebhookSyncView.tsx';
+import { OnlineInventoryControlView } from './components/inventory/OnlineInventoryControlView.tsx';
 import {
   RoleTaskDelegationView,
   UserDelegationProfile,
   resolveDelegationForUser
 } from './components/delegation/RoleTaskDelegationView.tsx';
-import { CheckCircle2, AlertTriangle } from 'lucide-react';
+import {
+  CheckCircle2,
+  AlertTriangle,
+  Eye,
+  ShieldCheck,
+  GraduationCap,
+  Users,
+  Sparkles,
+  BookOpen,
+  ArrowLeft
+} from 'lucide-react';
 import {
   COLLEGE_LOGO_SRC,
   PAO_RAYONG_LOGO_SRC,
@@ -61,6 +72,8 @@ import {
   handlePaoLogoError
 } from './constants/brandingAssets.ts';
 import { canUserUploadAvatarForAnyone } from './utils/avatarUpload.ts';
+
+export type AdminPreviewRoleMode = 'ADMIN' | 'STUDENT' | 'PARENT' | 'EXTERNAL';
 
 export function getAllowedTabsForUser(
   user: EnrichedAuthUser | null,
@@ -73,18 +86,16 @@ export function getAllowedTabsForUser(
     ? userDelegation.assigned_sidebar_tabs
     : [];
 
-  // 1. กฎการแสดงผลเมนูด้านข้าง (Strict Menu Visibility):
-  // เมนู "TRCT EduSmart (ควบคุมการเรียนการสอน)", "ติดตามพิกัด GPS & SOS",
-  // "ทะเบียนนักเรียน ศธ.02" และ "เชื่อมต่อระบบ ศธ.02 (STD02 Sync)"
-  // แสดงผลเป็นค่าเริ่มต้นเฉพาะ "แอดมินหลัก (Super Admin)" และ "แอดมินรอง (Deputy Admin)" เท่านั้น
-  // ส่วนผู้ใช้งานทั่วไปให้ซ่อนเมนูเหล่านี้ทั้งหมดจนกว่าจะได้รับมอบหมาย
+  if (user.login_mode === 'EXTERNAL_GUEST') {
+    return ['smart_library', 'profile'];
+  }
+
+  // ซ่อนเมนูของแอดมินและบุคลากรทั้งหมดเมื่อเข้าใช้งานในบทบาท นักเรียน/นักศึกษา หรือ ผู้ปกครอง
   if (role === 'STUDENT' || role === 'PARENT') {
     return Array.from(
       new Set([
         'student_portal',
         'smart_library',
-        'org_chart',
-        'personnel_directory',
         'profile',
         ...delegatedTabs
       ])
@@ -98,6 +109,7 @@ export function getAllowedTabsForUser(
       'operations',
       'org_chart',
       'personnel_directory',
+      'inventory_online_report',
       'smart_library',
       'gps_tracking',
       'student_registry',
@@ -119,6 +131,7 @@ export function getAllowedTabsForUser(
       'operations',
       'org_chart',
       'personnel_directory',
+      'inventory_online_report',
       'smart_library',
       'gps_tracking',
       'student_registry',
@@ -135,6 +148,12 @@ export function getAllowedTabsForUser(
     user.department_id === 'dept-resource' ||
     /บุคลากร|บุคคล|ทรัพยากร|hr/i.test(user.position_title || '') ||
     /hr/i.test(user.username || '');
+  const isResourceDeptMember =
+    user.department_id === 'dept-resource' ||
+    Boolean(userDelegation?.assigned_department_ids?.includes('dept-resource')) ||
+    Boolean(userDelegation?.assigned_module_codes?.includes('MOD-RESC-09')) ||
+    /บริหารทรัพยากร|พัสดุ|บุคลากร|บุคคล|สารบรรณ|การเงิน|อาคาร/i.test(user.position_title || '') ||
+    /hr|resc|procure/i.test(user.username || '');
   const isGroupAdmin =
     role === 'DEPARTMENT_ADMIN' || Boolean(userDelegation?.is_group_admin);
   const canAccessDelegationMenu = isHrStaff || isGroupAdmin;
@@ -146,6 +165,7 @@ export function getAllowedTabsForUser(
         'operations',
         'org_chart',
         'personnel_directory',
+        ...(isResourceDeptMember ? ['inventory_online_report'] : []),
         'smart_library',
         'workflow',
         'role_task_delegation',
@@ -157,12 +177,14 @@ export function getAllowedTabsForUser(
   }
 
   // STAFF, MODULE_LEAD, TEACHER -> ซ่อน 4 เมนูควบคุมพิเศษเป็นค่าเริ่มต้น จนกว่าจะได้รับมอบหมายใน delegatedTabs
+  // ส่วน "ระบบควบคุมและรายงานพัสดุออนไลน์" แสดงเป็นค่าเริ่มต้นสำหรับบุคลากรในกลุ่มงานบริหารทรัพยากร และผู้ที่ได้รับมอบหมายสิทธิ์เพิ่มเติม
   return Array.from(
     new Set([
       'my_workspace',
       'operations',
       'org_chart',
       'personnel_directory',
+      ...(isResourceDeptMember ? ['inventory_online_report'] : []),
       'smart_library',
       ...(canAccessDelegationMenu ? ['role_task_delegation'] : []),
       ...(isHrStaff ? ['users'] : []),
@@ -174,6 +196,9 @@ export function getAllowedTabsForUser(
 
 export function getDefaultTabForUser(user: EnrichedAuthUser | null): string {
   if (!user) return 'my_workspace';
+  if (user.login_mode === 'EXTERNAL_GUEST') {
+    return 'smart_library';
+  }
   if (user.role_code === 'STUDENT' || user.role_code === 'PARENT') {
     return 'student_portal';
   }
@@ -182,6 +207,7 @@ export function getDefaultTabForUser(user: EnrichedAuthUser | null): string {
 
 export default function App() {
   const [activeTab, setActiveTab] = useState<string>('my_workspace');
+  const [adminPreviewMode, setAdminPreviewMode] = useState<AdminPreviewRoleMode>('ADMIN');
   const [departments, setDepartments] = useState<Department[]>([]);
   const [modules, setModules] = useState<(SystemModule & { current_department?: Department | null; active_assignment_id?: string })[]>([]);
   const [assignments, setAssignments] = useState<ModuleAssignment[]>([]);
@@ -381,6 +407,7 @@ export default function App() {
   }, []);
 
   const handleAuthenticated = async (user: EnrichedAuthUser) => {
+    setAdminPreviewMode('ADMIN');
     setCurrentUser(user);
     setActiveTab(getDefaultTabForUser(user));
     setLoading(false);
@@ -405,6 +432,7 @@ export default function App() {
       // Proceed with local token cleanup even if request fails
     }
     window.localStorage.removeItem(AUTH_TOKEN_STORAGE_KEY);
+    setAdminPreviewMode('ADMIN');
     setCurrentUser(null);
     setUsers([]);
     setRecords([]);
@@ -509,6 +537,8 @@ export default function App() {
         setActiveTab('operations');
       } else if (code === 'MOD-RESC-07' || mod.id === 'mod-resc-07') {
         setActiveTab('gps_tracking');
+      } else if (code === 'MOD-RESC-09' || mod.id === 'mod-resc-09') {
+        setActiveTab('inventory_online_report');
       } else if (code.startsWith('MOD-PLAN-01')) {
         setOperationsSubTab('prompt9');
         setActiveTab('operations');
@@ -575,8 +605,67 @@ export default function App() {
     );
   }
 
-  const allowedTabs = getAllowedTabsForUser(currentUser, delegationsMap);
-  const effectiveTab = allowedTabs.includes(activeTab) ? activeTab : getDefaultTabForUser(currentUser);
+  const isRealAdminUser =
+    currentUser.role_code === 'SUPER_ADMIN' ||
+    currentUser.role_code === 'DEPUTY_ADMIN' ||
+    currentUser.role_code === 'DEPARTMENT_ADMIN';
+
+  const effectiveUser: EnrichedAuthUser =
+    isRealAdminUser && adminPreviewMode === 'STUDENT'
+      ? {
+          ...currentUser,
+          full_name: 'นายสมชาย รักเรียน (มุมมองทดสอบนักศึกษา)',
+          position_title: 'นักศึกษา ปวช. 1/1 • สาขาวิชาช่างยนต์',
+          role_code: 'STUDENT',
+          student_code: '6720101001',
+          login_mode: 'STUDENT'
+        }
+      : isRealAdminUser && adminPreviewMode === 'PARENT'
+      ? {
+          ...currentUser,
+          full_name: 'นายสมศักดิ์ รักเรียน (มุมมองทดสอบผู้ปกครอง)',
+          position_title: 'ผู้ปกครองนักศึกษาในปกครอง',
+          role_code: 'PARENT',
+          student_code: '6720101001',
+          login_mode: 'PARENT'
+        }
+      : isRealAdminUser && adminPreviewMode === 'EXTERNAL'
+      ? {
+          ...currentUser,
+          full_name: 'นายวิชัย รัตนวิจิตร (มุมมองทดสอบบุคคลภายนอก)',
+          position_title: 'สมาชิกห้องสมุดบุคคลภายนอก / ประชาชนทั่วไป',
+          role_code: 'STUDENT',
+          student_code: 'EXT-69-0001',
+          login_mode: 'EXTERNAL_GUEST'
+        }
+      : currentUser;
+
+  const isNonStaffPortalView =
+    effectiveUser.role_code === 'STUDENT' ||
+    effectiveUser.role_code === 'PARENT' ||
+    effectiveUser.login_mode === 'EXTERNAL_GUEST';
+
+  const allowedTabs = getAllowedTabsForUser(effectiveUser, delegationsMap);
+  const effectiveTab = allowedTabs.includes(activeTab)
+    ? activeTab
+    : getDefaultTabForUser(effectiveUser);
+
+  const handleSwitchAdminPreview = (mode: AdminPreviewRoleMode) => {
+    setAdminPreviewMode(mode);
+    if (mode === 'ADMIN') {
+      setActiveTab('my_workspace');
+      showToast('สลับกลับสู่มุมมองผู้ดูแลระบบ (แอดมิน) เรียบร้อยแล้ว');
+    } else if (mode === 'STUDENT') {
+      setActiveTab('student_portal');
+      showToast('สลับมุมมองทดสอบ: นักเรียน/นักศึกษา (Student Dashboard)');
+    } else if (mode === 'PARENT') {
+      setActiveTab('student_portal');
+      showToast('สลับมุมมองทดสอบ: ผู้ปกครอง (Parent Dashboard)');
+    } else if (mode === 'EXTERNAL') {
+      setActiveTab('smart_library');
+      showToast('สลับมุมมองทดสอบ: บุคคลภายนอก (TRCT Smart Library & OPAC)');
+    }
+  };
 
   return (
     <div className="h-dvh overflow-hidden print:h-auto print:overflow-visible bg-[#f4f8fc] text-slate-900 flex flex-col font-sans selection:bg-sky-200 selection:text-sky-900">
@@ -604,6 +693,78 @@ export default function App() {
         </div>
       )}
 
+      {/* Top Bar Preview Switcher (แสดงเฉพาะตอนแอดมินล็อกอิน) */}
+      {isRealAdminUser && (
+        <div className="bg-slate-900 text-white px-4 py-2 border-b border-slate-800 print:hidden shrink-0 z-40">
+          <div className="max-w-[1600px] mx-auto flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div className="flex items-center gap-2 text-xs font-extrabold">
+              <span className="px-2 py-0.5 rounded bg-amber-400 text-slate-950 font-mono text-[10px] font-extrabold flex items-center gap-1">
+                <Eye className="w-3 h-3" />
+                <span>ADMIN PREVIEW</span>
+              </span>
+              <span className="text-amber-300">สลับมุมมองทดสอบ:</span>
+              <span className="hidden md:inline text-slate-300 font-normal text-[11px]">
+                คลิกเพื่อดูหน้าจอใช้งานจริงของแต่ละบทบาทใน 1 คลิก
+              </span>
+            </div>
+
+            <div className="flex items-center gap-1.5 flex-wrap">
+              <button
+                type="button"
+                onClick={() => handleSwitchAdminPreview('ADMIN')}
+                className={`px-3 py-1.5 rounded-lg text-xs font-extrabold flex items-center gap-1.5 transition cursor-pointer ${
+                  adminPreviewMode === 'ADMIN'
+                    ? 'bg-amber-400 text-slate-950 shadow-xs'
+                    : 'bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700'
+                }`}
+              >
+                <ShieldCheck className="w-3.5 h-3.5" />
+                <span>แอดมิน</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => handleSwitchAdminPreview('STUDENT')}
+                className={`px-3 py-1.5 rounded-lg text-xs font-extrabold flex items-center gap-1.5 transition cursor-pointer ${
+                  adminPreviewMode === 'STUDENT'
+                    ? 'bg-emerald-500 text-slate-950 shadow-xs'
+                    : 'bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700'
+                }`}
+              >
+                <GraduationCap className="w-3.5 h-3.5" />
+                <span>นักเรียน/นักศึกษา</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => handleSwitchAdminPreview('PARENT')}
+                className={`px-3 py-1.5 rounded-lg text-xs font-extrabold flex items-center gap-1.5 transition cursor-pointer ${
+                  adminPreviewMode === 'PARENT'
+                    ? 'bg-amber-500 text-slate-950 shadow-xs'
+                    : 'bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700'
+                }`}
+              >
+                <Users className="w-3.5 h-3.5" />
+                <span>ผู้ปกครอง</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => handleSwitchAdminPreview('EXTERNAL')}
+                className={`px-3 py-1.5 rounded-lg text-xs font-extrabold flex items-center gap-1.5 transition cursor-pointer ${
+                  adminPreviewMode === 'EXTERNAL'
+                    ? 'bg-rose-500 text-white shadow-xs'
+                    : 'bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700'
+                }`}
+              >
+                <Sparkles className="w-3.5 h-3.5" />
+                <span>บุคคลภายนอก</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Clean Top Header */}
       <Header
         stats={stats}
@@ -612,7 +773,7 @@ export default function App() {
         setActiveTab={setActiveTab}
         allowedTabs={allowedTabs}
         isSyncing={isSyncing}
-        currentUser={currentUser}
+        currentUser={effectiveUser}
         onLogout={handleLogout}
         systemConfig={systemConfig}
         onToggleGlobalMaintenance={handleToggleGlobalMaintenance}
@@ -626,25 +787,105 @@ export default function App() {
         onCycleFontScale={handleCycleFontScale}
       />
 
-      {/* Body Layout: Collapsible Left Sidebar + Independently Scrollable Main Content Area */}
+      {/* Body Layout: Collapsible Left Sidebar (Hidden for Student / Parent / External views) + Main Content Area */}
       <div className="flex-1 flex min-h-0 w-full overflow-hidden print:block print:overflow-visible">
-        <Sidebar
-          activeTab={effectiveTab}
-          setActiveTab={setActiveTab}
-          allowedTabs={allowedTabs}
-          isCollapsed={isSidebarCollapsed}
-          onToggleCollapse={() => setIsSidebarCollapsed((prev) => !prev)}
-          isMobileOpen={isMobileSidebarOpen}
-          onCloseMobile={() => setIsMobileSidebarOpen(false)}
-        />
+        {!isNonStaffPortalView && (
+          <Sidebar
+            activeTab={effectiveTab}
+            setActiveTab={setActiveTab}
+            allowedTabs={allowedTabs}
+            isCollapsed={isSidebarCollapsed}
+            onToggleCollapse={() => setIsSidebarCollapsed((prev) => !prev)}
+            isMobileOpen={isMobileSidebarOpen}
+            onCloseMobile={() => setIsMobileSidebarOpen(false)}
+          />
+        )}
 
         {/* Main Content Area */}
-        <main className="flex-1 min-w-0 h-full overflow-y-auto overflow-x-hidden print:h-auto print:overflow-visible">
-          <div className="max-w-[1600px] w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 pb-16 min-h-full flex flex-col">
+        <main
+          className={`flex-1 min-w-0 h-full ${
+            effectiveTab === 'inventory_online_report'
+              ? 'overflow-hidden flex flex-col'
+              : 'overflow-y-auto overflow-x-hidden print:h-auto print:overflow-visible'
+          }`}
+        >
+          {effectiveTab === 'inventory_online_report' ? (
+            <OnlineInventoryControlView onShowToast={showToast} />
+          ) : (
+            <div className="max-w-[1600px] w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 pb-16 min-h-full flex flex-col">
+            {/* Quick Role Navigation Strip when in Student / Parent / External mode */}
+            {isNonStaffPortalView && (
+              <div className="mb-5 bg-white border border-slate-200 rounded-2xl px-4 py-3 shadow-2xs flex flex-wrap items-center justify-between gap-3 print:hidden">
+                <div className="flex items-center gap-2.5">
+                  <span
+                    className={`px-3 py-1 rounded-xl text-xs font-extrabold flex items-center gap-1.5 ${
+                      effectiveUser.login_mode === 'EXTERNAL_GUEST'
+                        ? 'bg-rose-100 text-rose-900 border border-rose-300'
+                        : effectiveUser.role_code === 'PARENT'
+                        ? 'bg-amber-100 text-amber-900 border border-amber-300'
+                        : 'bg-emerald-100 text-emerald-900 border border-emerald-300'
+                    }`}
+                  >
+                    {effectiveUser.login_mode === 'EXTERNAL_GUEST' ? (
+                      <>
+                        <Sparkles className="w-3.5 h-3.5" />
+                        <span>มุมมองบุคคลภายนอก (External Patron Portal)</span>
+                      </>
+                    ) : effectiveUser.role_code === 'PARENT' ? (
+                      <>
+                        <Users className="w-3.5 h-3.5" />
+                        <span>มุมมองผู้ปกครอง (Parent Dashboard)</span>
+                      </>
+                    ) : (
+                      <>
+                        <GraduationCap className="w-3.5 h-3.5" />
+                        <span>มุมมองนักเรียน/นักศึกษา (Student Dashboard)</span>
+                      </>
+                    )}
+                  </span>
+                  <span className="text-xs text-slate-500 hidden sm:inline">
+                    ซ่อนเมนูของแอดมินและบุคลากรทั้งหมดตามสิทธิ์ของบทบาท
+                  </span>
+                </div>
+
+                <div className="flex items-center gap-2 flex-wrap">
+                  {effectiveUser.login_mode !== 'EXTERNAL_GUEST' && (
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab('student_portal')}
+                      className={`px-3.5 py-1.5 rounded-xl text-xs font-extrabold flex items-center gap-1.5 transition cursor-pointer ${
+                        effectiveTab === 'student_portal'
+                          ? 'bg-[#0F2C59] text-white'
+                          : 'bg-slate-100 hover:bg-slate-200 text-slate-800'
+                      }`}
+                    >
+                      <ArrowLeft className="w-3.5 h-3.5" />
+                      <span>
+                        หน้าหลักแดชบอร์ด ({effectiveUser.role_code === 'PARENT' ? 'Parent' : 'Student'} Dashboard)
+                      </span>
+                    </button>
+                  )}
+
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('smart_library')}
+                    className={`px-3.5 py-1.5 rounded-xl text-xs font-extrabold flex items-center gap-1.5 transition cursor-pointer ${
+                      effectiveTab === 'smart_library'
+                        ? 'bg-emerald-700 text-white'
+                        : 'bg-emerald-50 hover:bg-emerald-100 text-emerald-900 border border-emerald-200'
+                    }`}
+                  >
+                    <BookOpen className="w-3.5 h-3.5" />
+                    <span>ห้องสมุดอัจฉริยะ (OPAC / Kiosk / สมัครสมาชิก)</span>
+                  </button>
+                </div>
+              </div>
+            )}
+
             <div className="flex-1">
         {effectiveTab === 'my_workspace' && (
           <MyWorkspaceView
-            currentUser={currentUser}
+            currentUser={effectiveUser}
             departments={departments}
             modules={modules}
             allowedTabs={allowedTabs}
@@ -656,7 +897,7 @@ export default function App() {
 
         {effectiveTab === 'trct_edusmart' && (
           <TrctEduSmartView
-            currentUser={currentUser}
+            currentUser={effectiveUser}
             onNavigateTab={setActiveTab}
             onShowToast={showToast}
           />
@@ -664,14 +905,14 @@ export default function App() {
 
         {effectiveTab === 'executive_dashboard' && (
           <ExecutiveDashboardView
-            currentUser={currentUser}
+            currentUser={effectiveUser}
             onNavigateToWorkflow={() => setActiveTab('workflow')}
           />
         )}
 
         {effectiveTab === 'operations' && (
           <OperationsConsole
-            currentUser={currentUser}
+            currentUser={effectiveUser}
             departments={departments}
             modules={modules}
             initialSubTab={operationsSubTab}
@@ -686,7 +927,7 @@ export default function App() {
 
         {effectiveTab === 'org_chart' && (
           <OfficialOrgChartView
-            currentUser={currentUser}
+            currentUser={effectiveUser}
             departments={departments}
             users={users}
             onShowToast={showToast}
@@ -695,21 +936,21 @@ export default function App() {
 
         {effectiveTab === 'personnel_directory' && (
           <ExecutivePersonnelDirectoryView
-            currentUser={currentUser}
+            currentUser={effectiveUser}
             onShowToast={showToast}
           />
         )}
 
         {effectiveTab === 'smart_library' && (
           <TrctSmartLibraryView
-            currentUser={currentUser}
+            currentUser={effectiveUser}
             onShowToast={showToast}
           />
         )}
 
         {effectiveTab === 'gps_tracking' && (
           <GpsTrackingEmergencyView
-            currentUser={currentUser}
+            currentUser={effectiveUser}
             onShowToast={showToast}
           />
         )}
@@ -720,7 +961,7 @@ export default function App() {
 
         {effectiveTab === 'std02_sync' && (
           <Std02WebhookSyncView
-            currentUser={currentUser}
+            currentUser={effectiveUser}
             onShowToast={showToast}
             onSharedDataChanged={() => fetchProtectedData(currentUser)}
             onSwitchAcademicModule={(targetSubTab) => {
@@ -738,7 +979,7 @@ export default function App() {
 
         {effectiveTab === 'workflow' && (
           <ApprovalWorkflowView
-            currentUser={currentUser}
+            currentUser={effectiveUser}
             modules={modules}
             departments={departments}
             preselectedModuleId={workflowPreselectedModuleId}
@@ -758,7 +999,7 @@ export default function App() {
 
         {effectiveTab === 'role_task_delegation' && (
           <RoleTaskDelegationView
-            currentUser={currentUser}
+            currentUser={effectiveUser}
             users={users}
             departments={departments}
             modules={modules}
@@ -773,7 +1014,7 @@ export default function App() {
             users={users}
             roles={roles}
             departments={departments}
-            currentUser={currentUser}
+            currentUser={effectiveUser}
             onOpenCreateUserModal={() => setIsCreateUserModalOpen(true)}
             onRefreshData={() => fetchProtectedData(currentUser)}
             onShowToast={(msg) => showToast(msg)}
@@ -781,12 +1022,23 @@ export default function App() {
         )}
 
         {effectiveTab === 'student_portal' && (
-          <StudentParentPortalView currentUser={currentUser} />
+          <StudentParentPortalView
+            currentUser={effectiveUser}
+            forcedPortalRole={
+              effectiveUser.role_code === 'PARENT'
+                ? 'PARENT'
+                : effectiveUser.role_code === 'STUDENT'
+                ? 'STUDENT'
+                : null
+            }
+            onNavigateToLibraryOpac={() => setActiveTab('smart_library')}
+            onShowToast={showToast}
+          />
         )}
 
         {effectiveTab === 'profile' && (
           <UserProfileView
-            currentUser={currentUser}
+            currentUser={effectiveUser}
             onProfileUpdated={(updated) => {
               setCurrentUser(updated);
               setUsers((prev) =>
@@ -860,6 +1112,7 @@ export default function App() {
               </div>
             </footer>
           </div>
+          )}
         </main>
       </div>
 

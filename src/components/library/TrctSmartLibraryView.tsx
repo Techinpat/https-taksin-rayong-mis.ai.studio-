@@ -15,7 +15,7 @@
  * 5. งานวารสาร ตรวจนับสต็อก และรายงานสถิติ (Serial Control, Stock Take & Reporting)
  */
 
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import {
   BookOpen,
   Search,
@@ -45,7 +45,12 @@ import {
   Download,
   Award,
   Settings2,
-  Wand2
+  Wand2,
+  UserPlus,
+  History,
+  ScanLine,
+  ShieldCheck,
+  Users
 } from 'lucide-react';
 import { EnrichedAuthUser } from '../AuthLoginView.tsx';
 import {
@@ -63,7 +68,8 @@ export type SlimsMemberCategoryCode =
   | 'EXECUTIVE_TEACHER'
   | 'SUPPORT_STAFF'
   | 'STUDENT_VOC'
-  | 'STUDENT_HVOC';
+  | 'STUDENT_HVOC'
+  | 'EXTERNAL_PUBLIC';
 
 export interface SlimsMemberPrivilegeRule {
   category_code: SlimsMemberCategoryCode;
@@ -101,15 +107,38 @@ export interface SlimsCatalogItem {
 }
 
 export interface SlimsMemberRecord {
-  member_id: string; // รหัสประจำตัวนักศึกษา หรือรหัสบุคลากร
+  member_id: string; // รหัสประจำตัวนักศึกษา หรือรหัสบุคลากร หรือรหัสสมาชิกบุคคลภายนอก
   full_name: string;
   member_type: SlimsMemberCategoryCode;
-  level_label: string; // ผู้บริหาร/ครู, บุคลากรสายสนับสนุน, นักศึกษา ปวช., นักศึกษา ปวส.
+  level_label: string; // ผู้บริหาร/ครู, บุคลากรสายสนับสนุน, นักศึกษา ปวช., นักศึกษา ปวส., สมาชิกบุคคลภายนอก
   major_code: string;
   major_name: string;
   max_loan_limit: number;
   loan_days_limit: number;
   phone?: string;
+  deposit_amount_baht?: number;
+  citizen_id?: string;
+}
+
+export interface SlimsExternalMemberRequest {
+  id: string;
+  request_date: string;
+  full_name: string;
+  citizen_id: string;
+  phone: string;
+  email: string;
+  occupation_org: string;
+  address: string;
+  applicant_category: 'ประชาชนทั่วไปในจังหวัดระยอง' | 'ศิษย์เก่า วทอ.ตากสินระยอง' | 'บุคลากรสถานประกอบการ EEC' | 'นักเรียน/นักศึกษาต่างสถาบัน';
+  interested_major_code: string;
+  interested_major_name: string;
+  deposit_amount_baht: number;
+  approved_max_books: number;
+  approved_loan_days: number;
+  assigned_member_barcode: string;
+  status: 'PENDING' | 'APPROVED' | 'REJECTED';
+  approved_by?: string;
+  approved_at?: string;
 }
 
 export interface SlimsLoanTransaction {
@@ -172,6 +201,7 @@ export interface TrctSmartLibraryState {
   reservations: SlimsReservationRecord[];
   privilege_rules: SlimsMemberPrivilegeRule[];
   custom_members: SlimsMemberRecord[];
+  external_member_requests?: SlimsExternalMemberRequest[];
   serials: SlimsSerialSubscription[];
   stock_take_records: SlimsStockTakeAuditRecord[];
   stock_take_year_be: string;
@@ -277,6 +307,17 @@ const INITIAL_PRIVILEGE_RULES: SlimsMemberPrivilegeRule[] = [
     max_renew_times: 2,
     fine_per_day_baht: 5,
     badge_color: 'bg-[#8B1E1E] text-amber-200'
+  },
+  {
+    category_code: 'EXTERNAL_PUBLIC',
+    category_name_th: '5. สมาชิกบุคคลภายนอก / ชุมชน EEC',
+    target_group_desc: 'ประชาชนในจังหวัดระยอง ศิษย์เก่า และบุคลากรสถานประกอบการเครือข่าย EEC',
+    total_members_count: 12,
+    max_loan_books: 2,
+    loan_days_limit: 7,
+    max_renew_times: 1,
+    fine_per_day_baht: 10,
+    badge_color: 'bg-amber-600 text-white'
   }
 ];
 
@@ -535,6 +576,38 @@ const INITIAL_LOAN_TRANSACTIONS: SlimsLoanTransaction[] = [
     renew_count: 1,
     fine_per_day: 5,
     status: 'BORROWED'
+  },
+  {
+    id: 'loan-seed-04',
+    item_code: 'TRCT-BK-629.8-002',
+    book_id: 'cat-02',
+    book_title: 'การเขียนโปรแกรมควบคุมหุ่นยนต์อุตสาหกรรมและระบบ PLC อัตโนมัติในเขตพัฒนาพิเศษภาคตะวันออก (EEC)',
+    ddc_call_no: '629.892 น618ก',
+    major_name: '4. สาขาวิชาเมคคาทรอนิกส์และหุ่นยนต์',
+    member_id: '6720101001',
+    member_name: 'นายสมชาย รักเรียน',
+    member_type_label: 'นักศึกษา ปวช.1 • สาขาวิชาช่างยนต์',
+    loan_date: getRelativeDateISO(-6),
+    due_date: getRelativeDateISO(1),
+    renew_count: 0,
+    fine_per_day: 5,
+    status: 'BORROWED'
+  },
+  {
+    id: 'loan-seed-05',
+    item_code: 'TRCT-AV-629.2-006',
+    book_id: 'cat-06',
+    book_title: '[สื่อโสตทัศน์ 3D Interactive] ชุดจำลองการวิเคราะห์ปัญหาเครื่องยนต์เบนซินและดีเซลควบคุมด้วยอิเล็กทรอนิกส์ (ECU)',
+    ddc_call_no: '629.2504 ก278ช',
+    major_name: '1. สาขาวิชาช่างยนต์',
+    member_id: '6720101001',
+    member_name: 'นายสมชาย รักเรียน',
+    member_type_label: 'นักศึกษา ปวช.1 • สาขาวิชาช่างยนต์',
+    loan_date: getRelativeDateISO(-3),
+    due_date: getRelativeDateISO(4),
+    renew_count: 0,
+    fine_per_day: 5,
+    status: 'BORROWED'
   }
 ];
 
@@ -692,6 +765,16 @@ const BASE_MEMBER_DIRECTORY: SlimsMemberRecord[] = [
     loan_days_limit: 14
   },
   {
+    member_id: '6720101001',
+    full_name: 'นายสมชาย รักเรียน',
+    member_type: 'STUDENT_VOC',
+    level_label: 'นักศึกษา ปวช.1',
+    major_code: '20101',
+    major_name: '1. สาขาวิชาช่างยนต์',
+    max_loan_limit: 3,
+    loan_days_limit: 7
+  },
+  {
     member_id: '67301430001',
     full_name: 'นายกิตติพงศ์ วงศ์สุวรรณ',
     member_type: 'STUDENT_HVOC',
@@ -790,6 +873,78 @@ const BASE_MEMBER_DIRECTORY: SlimsMemberRecord[] = [
     major_name: '9. สาขาวิชาไฟฟ้า',
     max_loan_limit: 5,
     loan_days_limit: 10
+  },
+  {
+    member_id: 'EXT-69-0001',
+    full_name: 'นายวิชัย รัตนวิจิตร (วิศวกรนิคมฯ มาบตาพุด)',
+    member_type: 'EXTERNAL_PUBLIC',
+    level_label: 'สมาชิกบุคคลภายนอก / ชุมชน EEC',
+    major_code: '30143',
+    major_name: '10. สาขาวิชาเทคนิคยานยนต์ไฟฟ้า (EV)',
+    max_loan_limit: 2,
+    loan_days_limit: 7,
+    phone: '089-452-8811',
+    deposit_amount_baht: 500,
+    citizen_id: '3210100458912'
+  }
+];
+
+const INITIAL_EXTERNAL_MEMBER_REQUESTS: SlimsExternalMemberRequest[] = [
+  {
+    id: 'ext-req-01',
+    request_date: getRelativeDateISO(-1),
+    full_name: 'นางสาวกานต์พิชชา วัฒนศิริ',
+    citizen_id: '1219900451823',
+    phone: '081-945-2310',
+    email: 'kanpitcha.eec@gmail.com',
+    occupation_org: 'เจ้าหน้าที่เทคนิค บริษัท อีอีซี ออโตเมชั่น ระยอง จำกัด',
+    address: '99/14 ต.เชิงเนิน อ.เมืองระยอง จ.ระยอง 21000',
+    applicant_category: 'บุคลากรสถานประกอบการ EEC',
+    interested_major_code: '20127',
+    interested_major_name: '4. สาขาวิชาเมคคาทรอนิกส์และหุ่นยนต์',
+    deposit_amount_baht: 500,
+    approved_max_books: 3,
+    approved_loan_days: 7,
+    assigned_member_barcode: 'EXT-69-0002',
+    status: 'PENDING'
+  },
+  {
+    id: 'ext-req-02',
+    request_date: getRelativeDateISO(0),
+    full_name: 'นายสมพงษ์ เจริญผล',
+    citizen_id: '3210100894127',
+    phone: '086-332-7190',
+    email: 'sompong.rayong@hotmail.com',
+    occupation_org: 'ศิษย์เก่าสาขาช่างไฟฟ้ากำลัง / ผู้ประกอบการระบบโซลาร์เซลล์ จ.ระยอง',
+    address: '45/8 ต.นาตาขวัญ อ.เมืองระยอง จ.ระยอง 21000',
+    applicant_category: 'ศิษย์เก่า วทอ.ตากสินระยอง',
+    interested_major_code: '30104',
+    interested_major_name: '9. สาขาวิชาไฟฟ้า',
+    deposit_amount_baht: 500,
+    approved_max_books: 3,
+    approved_loan_days: 10,
+    assigned_member_barcode: 'EXT-69-0003',
+    status: 'PENDING'
+  },
+  {
+    id: 'ext-req-03',
+    request_date: getRelativeDateISO(-5),
+    full_name: 'นายวิชัย รัตนวิจิตร',
+    citizen_id: '3210100458912',
+    phone: '089-452-8811',
+    email: 'wichai.ev@rayongeec.co.th',
+    occupation_org: 'วิศวกรซ่อมบำรุง นิคมอุตสาหกรรมมาบตาพุด',
+    address: '128/5 ต.ห้วยโป่ง อ.เมืองระยอง จ.ระยอง 21150',
+    applicant_category: 'บุคลากรสถานประกอบการ EEC',
+    interested_major_code: '30143',
+    interested_major_name: '10. สาขาวิชาเทคนิคยานยนต์ไฟฟ้า (EV)',
+    deposit_amount_baht: 500,
+    approved_max_books: 2,
+    approved_loan_days: 7,
+    assigned_member_barcode: 'EXT-69-0001',
+    status: 'APPROVED',
+    approved_by: 'นางสาวศิริวดี ภูมี',
+    approved_at: getRelativeDateISO(-4)
   }
 ];
 
@@ -799,6 +954,7 @@ export const DEFAULT_SMART_LIBRARY_STATE: TrctSmartLibraryState = {
   reservations: INITIAL_RESERVATIONS,
   privilege_rules: INITIAL_PRIVILEGE_RULES,
   custom_members: [],
+  external_member_requests: INITIAL_EXTERNAL_MEMBER_REQUESTS,
   serials: INITIAL_SERIAL_SUBSCRIPTIONS,
   stock_take_records: INITIAL_STOCK_TAKE_RECORDS,
   stock_take_year_be: String(new Date().getFullYear() + 543),
@@ -851,10 +1007,21 @@ export interface TrctSmartLibraryViewProps {
 
 type SlimsSubModuleTab =
   | 'OPAC_SEARCH'
+  | 'SELF_SERVICE_KIOSK'
+  | 'EXTERNAL_MEMBER_REGISTER'
+  | 'MY_LOAN_HISTORY'
   | 'CIRCULATION_DESK'
   | 'BIBLIOGRAPHY_CATALOGING'
   | 'MEMBERSHIP_MANAGEMENT'
   | 'SERIAL_STOCKTAKE_REPORTS';
+
+export interface BarcodeScanStatusBanner {
+  type: 'success' | 'error';
+  title: string;
+  detail: string;
+  scannedCode: string;
+  timestamp: string;
+}
 
 export const TrctSmartLibraryView: React.FC<TrctSmartLibraryViewProps> = ({
   currentUser,
@@ -867,16 +1034,67 @@ export const TrctSmartLibraryView: React.FC<TrctSmartLibraryViewProps> = ({
   const [sharedStudents, setSharedStudents] = useState<any[]>([]);
   const [isSaving, setIsSaving] = useState<boolean>(false);
 
-  // 1. OPAC Search & Filter States
+  // 1. OPAC Search & Filter States (Title, Author, DDC Category, Major, Status: Available / Borrowed / Reserved)
   const [opacQuery, setOpacQuery] = useState<string>('');
   const [selectedMajorFilter, setSelectedMajorFilter] = useState<string>('ALL');
+  const [selectedDdcFilter, setSelectedDdcFilter] = useState<string>('ALL');
   const [selectedGmdFilter, setSelectedGmdFilter] = useState<string>('ALL');
-  const [selectedStatusFilter, setSelectedStatusFilter] = useState<'ALL' | 'AVAILABLE' | 'BORROWED'>('ALL');
+  const [selectedStatusFilter, setSelectedStatusFilter] = useState<
+    'ALL' | 'AVAILABLE' | 'BORROWED' | 'RESERVED'
+  >('ALL');
 
-  // 2. Circulation (Loan / Return / Renew / Reserve) States
+  // 2. Staff Circulation Desk (เคาน์เตอร์ยืม-คืน เจ้าหน้าที่) + Auto Barcode Scanner States
   const [memberScanInput, setMemberScanInput] = useState<string>('67301430001');
   const [itemBarcodeInput, setItemBarcodeInput] = useState<string>('TRCT-BK-629.8-002');
   const [loanDaysDuration, setLoanDaysDuration] = useState<number>(7);
+  const [staffScanMode, setStaffScanMode] = useState<'AUTO_SMART' | 'LOAN_ONLY' | 'RETURN_ONLY'>(
+    'AUTO_SMART'
+  );
+  const [staffAutoFocusLock, setStaffAutoFocusLock] = useState<boolean>(true);
+  const [staffScannerBanner, setStaffScannerBanner] = useState<BarcodeScanStatusBanner | null>({
+    type: 'success',
+    title: 'พร้อมสแกนบาร์โค้ดอัตโนมัติ (Auto-Focus Barcode Scanner Ready)',
+    detail:
+      'ยิงเครื่องสแกนบาร์โค้ดหรือพิมพ์รหัสแล้วกดปุ่ม Enter ระบบจะประมวลผลดึงข้อมูลสมาชิกหรือยืม-คืนทันทีโดยไม่ต้องคลิกเมาส์',
+    scannedCode: 'READY-SCANNER',
+    timestamp: new Date().toLocaleTimeString('th-TH')
+  });
+  const staffMemberInputRef = useRef<HTMLInputElement | null>(null);
+  const staffBookInputRef = useRef<HTMLInputElement | null>(null);
+
+  // 2B. Self-Service Kiosk (จุดบริการยืม-คืนอัตโนมัติ สำหรับผู้ยืม) + Auto Barcode Scanner States
+  const [kioskMemberInput, setKioskMemberInput] = useState<string>('67301430001');
+  const [kioskBookInput, setKioskBookInput] = useState<string>('');
+  const [kioskActionMode, setKioskActionMode] = useState<'AUTO_SMART' | 'BORROW' | 'RETURN'>(
+    'AUTO_SMART'
+  );
+  const [kioskAutoFocusLock, setKioskAutoFocusLock] = useState<boolean>(true);
+  const [kioskScannerBanner, setKioskScannerBanner] = useState<BarcodeScanStatusBanner | null>({
+    type: 'success',
+    title: 'ตู้ Kiosk พร้อมสแกนบาร์โค้ดบัตรสมาชิกและบาร์โค้ดหนังสืออัตโนมัติ',
+    detail:
+      'สแกนบาร์โค้ดบัตรสมาชิกแล้วตามด้วยบาร์โค้ดหนังสือ (กด Enter จากเครื่องสแกน) ระบบจะทำรายการและเคลียร์ช่องสแกนเล่มถัดไปให้อัตโนมัติ',
+    scannedCode: 'KIOSK-READY',
+    timestamp: new Date().toLocaleTimeString('th-TH')
+  });
+  const kioskMemberInputRef = useRef<HTMLInputElement | null>(null);
+  const kioskBookInputRef = useRef<HTMLInputElement | null>(null);
+
+  // 2C. External Member Registration Form (สมัครสมาชิกห้องสมุด สำหรับบุคคลภายนอก)
+  const [externalRegForm, setExternalRegForm] = useState({
+    full_name: '',
+    citizen_id: '',
+    phone: '',
+    email: '',
+    occupation_org: '',
+    address: '',
+    applicant_category: 'ประชาชนทั่วไปในจังหวัดระยอง' as SlimsExternalMemberRequest['applicant_category'],
+    interested_major_code: '30143',
+    deposit_amount_baht: 500
+  });
+
+  // 2D. My Loan History (ประวัติการยืมของฉัน)
+  const [myHistoryMemberId, setMyHistoryMemberId] = useState<string>('67301430001');
 
   // 3. Bibliography & Cataloging + Spine Label / Barcode Print States
   const [catalogForm, setCatalogForm] = useState({
@@ -900,7 +1118,10 @@ export const TrctSmartLibraryView: React.FC<TrctSmartLibraryViewProps> = ({
   ]);
   const [spinePrintModalItems, setSpinePrintModalItems] = useState<SlimsCatalogItem[] | null>(null);
 
-  // 4. Membership Privileges & Digital Member Card States
+  // 4. Membership Privileges, External Member Approval Tab & Digital Member Card States
+  const [membershipInnerTab, setMembershipInnerTab] = useState<
+    'DIRECTORY_PRIVILEGES' | 'EXTERNAL_APPROVAL'
+  >('DIRECTORY_PRIVILEGES');
   const [memberSearchQuery, setMemberSearchQuery] = useState<string>('');
   const [memberTypeFilter, setMemberTypeFilter] = useState<'ALL' | SlimsMemberCategoryCode>('ALL');
   const [digitalCardMember, setDigitalCardMember] = useState<SlimsMemberRecord | null>(null);
@@ -927,13 +1148,26 @@ export const TrctSmartLibraryView: React.FC<TrctSmartLibraryViewProps> = ({
       const json = await res.json();
       if (json.success) {
         if (json.data && Array.isArray(json.data.catalog) && json.data.catalog.length > 0) {
+          const loadedRules =
+            Array.isArray(json.data.privilege_rules) && json.data.privilege_rules.length > 0
+              ? json.data.privilege_rules
+              : INITIAL_PRIVILEGE_RULES;
+          const hasExternalRule = loadedRules.some(
+            (r: SlimsMemberPrivilegeRule) => r.category_code === 'EXTERNAL_PUBLIC'
+          );
+          const mergedRules = hasExternalRule
+            ? loadedRules
+            : [...loadedRules, INITIAL_PRIVILEGE_RULES[4]];
+
           setLibraryState({
             ...DEFAULT_SMART_LIBRARY_STATE,
             ...json.data,
-            privilege_rules:
-              Array.isArray(json.data.privilege_rules) && json.data.privilege_rules.length > 0
-                ? json.data.privilege_rules
-                : INITIAL_PRIVILEGE_RULES,
+            privilege_rules: mergedRules,
+            external_member_requests:
+              Array.isArray(json.data.external_member_requests) &&
+              json.data.external_member_requests.length > 0
+                ? json.data.external_member_requests
+                : INITIAL_EXTERNAL_MEMBER_REQUESTS,
             serials:
               Array.isArray(json.data.serials) && json.data.serials.length > 0
                 ? json.data.serials
@@ -958,6 +1192,30 @@ export const TrctSmartLibraryView: React.FC<TrctSmartLibraryViewProps> = ({
   useEffect(() => {
     loadLibraryState();
   }, [loadLibraryState]);
+
+  // Auto-Focus management when switching to Circulation Desk or Self-Service Kiosk
+  useEffect(() => {
+    if (activeSubTab === 'CIRCULATION_DESK' && staffAutoFocusLock) {
+      const timer = setTimeout(() => {
+        if (!memberScanInput.trim()) {
+          staffMemberInputRef.current?.focus();
+        } else {
+          staffBookInputRef.current?.focus();
+        }
+      }, 80);
+      return () => clearTimeout(timer);
+    }
+    if (activeSubTab === 'SELF_SERVICE_KIOSK' && kioskAutoFocusLock) {
+      const timer = setTimeout(() => {
+        if (!kioskMemberInput.trim()) {
+          kioskMemberInputRef.current?.focus();
+        } else {
+          kioskBookInputRef.current?.focus();
+        }
+      }, 80);
+      return () => clearTimeout(timer);
+    }
+  }, [activeSubTab, staffAutoFocusLock, kioskAutoFocusLock, memberScanInput, kioskMemberInput]);
 
   const persistLibraryState = async (
     nextState: TrctSmartLibraryState,
@@ -1000,8 +1258,18 @@ export const TrctSmartLibraryView: React.FC<TrctSmartLibraryViewProps> = ({
       const rule = privilegeRuleMap.get(m.member_type);
       map.set(m.member_id, {
         ...m,
-        max_loan_limit: rule ? rule.max_loan_books : m.max_loan_limit,
-        loan_days_limit: rule ? rule.loan_days_limit : m.loan_days_limit
+        max_loan_limit:
+          m.member_type === 'EXTERNAL_PUBLIC' && m.max_loan_limit
+            ? m.max_loan_limit
+            : rule
+            ? rule.max_loan_books
+            : m.max_loan_limit,
+        loan_days_limit:
+          m.member_type === 'EXTERNAL_PUBLIC' && m.loan_days_limit
+            ? m.loan_days_limit
+            : rule
+            ? rule.loan_days_limit
+            : m.loan_days_limit
       });
     }
     for (const st of sharedStudents) {
@@ -1027,7 +1295,7 @@ export const TrctSmartLibraryView: React.FC<TrctSmartLibraryViewProps> = ({
     return Array.from(map.values());
   }, [sharedStudents, libraryState.custom_members, privilegeRuleMap]);
 
-  // Active selected member in Circulation tab
+  // Active selected member in Staff Circulation tab
   const selectedMember = useMemo<SlimsMemberRecord | null>(() => {
     const q = memberScanInput.trim().toLowerCase();
     if (!q) return null;
@@ -1040,7 +1308,20 @@ export const TrctSmartLibraryView: React.FC<TrctSmartLibraryViewProps> = ({
     );
   }, [allLibraryMembers, memberScanInput]);
 
-  // Active scanned book item in Circulation tab
+  // Active selected member in Self-Service Kiosk tab
+  const selectedKioskMember = useMemo<SlimsMemberRecord | null>(() => {
+    const q = kioskMemberInput.trim().toLowerCase();
+    if (!q) return null;
+    return (
+      allLibraryMembers.find(
+        (m) =>
+          m.member_id.toLowerCase() === q ||
+          m.full_name.toLowerCase().includes(q)
+      ) || null
+    );
+  }, [allLibraryMembers, kioskMemberInput]);
+
+  // Active scanned book item in Staff Circulation tab
   const scannedCatalogItem = useMemo<SlimsCatalogItem | null>(() => {
     const q = itemBarcodeInput.trim().toLowerCase();
     if (!q) return null;
@@ -1054,17 +1335,62 @@ export const TrctSmartLibraryView: React.FC<TrctSmartLibraryViewProps> = ({
     );
   }, [libraryState.catalog, itemBarcodeInput]);
 
-  // Filtered OPAC items
+  // Active scanned book item in Self-Service Kiosk tab
+  const scannedKioskCatalogItem = useMemo<SlimsCatalogItem | null>(() => {
+    const q = kioskBookInput.trim().toLowerCase();
+    if (!q) return null;
+    return (
+      libraryState.catalog.find(
+        (b) =>
+          b.item_code.toLowerCase() === q ||
+          b.isbn.toLowerCase() === q ||
+          b.title.toLowerCase().includes(q)
+      ) || null
+    );
+  }, [libraryState.catalog, kioskBookInput]);
+
+  // Helper to check if an item has active reservation
+  const activeReservationsByItemCode = useMemo(() => {
+    const map = new Map<string, SlimsReservationRecord>();
+    for (const r of libraryState.reservations || []) {
+      if (r.status === 'ACTIVE') {
+        map.set(r.item_code.toUpperCase(), r);
+      }
+    }
+    return map;
+  }, [libraryState.reservations]);
+
+  // Filtered OPAC items (supports Title, Author, DDC Main Class, Major, GMD, and 3 Statuses: ว่าง / ถูกยืม / ติดจอง)
   const filteredOpacCatalog = useMemo(() => {
     const q = opacQuery.trim().toLowerCase();
     return libraryState.catalog.filter((item) => {
       if (selectedMajorFilter !== 'ALL' && item.major_code !== selectedMajorFilter) {
         return false;
       }
+      if (selectedDdcFilter !== 'ALL') {
+        const ddcPrefix = selectedDdcFilter.slice(0, 1);
+        const itemDdcClean = item.ddc_call_no.trim();
+        if (
+          !itemDdcClean.startsWith(selectedDdcFilter.slice(0, 2)) &&
+          !itemDdcClean.startsWith(ddcPrefix)
+        ) {
+          return false;
+        }
+      }
       if (selectedGmdFilter !== 'ALL' && item.gmd_type !== selectedGmdFilter) {
         return false;
       }
-      if (selectedStatusFilter !== 'ALL' && item.status !== selectedStatusFilter) {
+      const isReserved =
+        Boolean(item.reserved_by_name) ||
+        activeReservationsByItemCode.has(item.item_code.toUpperCase());
+
+      if (selectedStatusFilter === 'AVAILABLE' && (item.status !== 'AVAILABLE' || isReserved)) {
+        return false;
+      }
+      if (selectedStatusFilter === 'BORROWED' && item.status !== 'BORROWED') {
+        return false;
+      }
+      if (selectedStatusFilter === 'RESERVED' && !isReserved) {
         return false;
       }
       if (!q) return true;
@@ -1081,8 +1407,10 @@ export const TrctSmartLibraryView: React.FC<TrctSmartLibraryViewProps> = ({
     libraryState.catalog,
     opacQuery,
     selectedMajorFilter,
+    selectedDdcFilter,
     selectedGmdFilter,
-    selectedStatusFilter
+    selectedStatusFilter,
+    activeReservationsByItemCode
   ]);
 
   // Active borrowed loans & total fines
@@ -1099,37 +1427,239 @@ export const TrctSmartLibraryView: React.FC<TrctSmartLibraryViewProps> = ({
     return onlyMemberLoans.length > 0 ? onlyMemberLoans : activeLoans;
   }, [activeLoans, selectedMember]);
 
+  const kioskMemberActiveLoans = useMemo(() => {
+    const memberId = (selectedKioskMember?.member_id || kioskMemberInput).trim().toUpperCase();
+    if (!memberId) return [];
+    return activeLoans.filter((l) => l.member_id.toUpperCase() === memberId);
+  }, [activeLoans, selectedKioskMember, kioskMemberInput]);
+
+  const myHistoryMemberObj = useMemo(() => {
+    const q = myHistoryMemberId.trim().toLowerCase();
+    return (
+      allLibraryMembers.find(
+        (m) => m.member_id.toLowerCase() === q || m.full_name.toLowerCase().includes(q)
+      ) || allLibraryMembers[6] || allLibraryMembers[0]
+    );
+  }, [allLibraryMembers, myHistoryMemberId]);
+
+  const myActiveLoans = useMemo(() => {
+    if (!myHistoryMemberObj) return [];
+    return activeLoans.filter(
+      (l) => l.member_id.toLowerCase() === myHistoryMemberObj.member_id.toLowerCase()
+    );
+  }, [activeLoans, myHistoryMemberObj]);
+
+  const myReturnedLoans = useMemo(() => {
+    if (!myHistoryMemberObj) return [];
+    return libraryState.loans.filter(
+      (l) =>
+        l.status === 'RETURNED' &&
+        l.member_id.toLowerCase() === myHistoryMemberObj.member_id.toLowerCase()
+    );
+  }, [libraryState.loans, myHistoryMemberObj]);
+
+  const myActiveReservations = useMemo(() => {
+    if (!myHistoryMemberObj) return [];
+    return (libraryState.reservations || []).filter(
+      (r) =>
+        r.status === 'ACTIVE' &&
+        r.member_id.toLowerCase() === myHistoryMemberObj.member_id.toLowerCase()
+    );
+  }, [libraryState.reservations, myHistoryMemberObj]);
+
   const summaryStats = useMemo(() => {
     const totalItems = libraryState.catalog.length;
+    const reservedCount = libraryState.catalog.filter(
+      (i) =>
+        Boolean(i.reserved_by_name) ||
+        activeReservationsByItemCode.has(i.item_code.toUpperCase())
+    ).length;
     const availableCount = libraryState.catalog.filter((i) => i.status === 'AVAILABLE').length;
     const borrowedCount = libraryState.catalog.filter((i) => i.status === 'BORROWED').length;
+    const pendingExternalCount = (
+      libraryState.external_member_requests || INITIAL_EXTERNAL_MEMBER_REQUESTS
+    ).filter((r) => r.status === 'PENDING').length;
+
     let overdueCount = 0;
     let totalAccruedFine = 0;
     for (const loan of activeLoans) {
       const overdueDays = calculateOverdueDays(loan.due_date);
       if (overdueDays > 0) {
         overdueCount += 1;
-        totalAccruedFine += overdueDays * (loan.fine_per_day || libraryState.fine_rate_per_day || 5);
+        totalAccruedFine +=
+          overdueDays * (loan.fine_per_day || libraryState.fine_rate_per_day || 5);
       }
     }
     return {
       totalItems,
       availableCount,
       borrowedCount,
+      reservedCount,
+      pendingExternalCount,
       overdueCount,
       totalAccruedFine
     };
-  }, [libraryState.catalog, activeLoans, libraryState.fine_rate_per_day]);
+  }, [
+    libraryState.catalog,
+    libraryState.external_member_requests,
+    activeLoans,
+    libraryState.fine_rate_per_day,
+    activeReservationsByItemCode
+  ]);
 
   // ---------------------------------------------------------------------------
-  // Sub-Tab 2: Circulation Actions
+  // Sub-Tab 2 & Kiosk: Unified Barcode Scan Engine (Member Lookup + Borrow / Return)
   // ---------------------------------------------------------------------------
-  const handleCheckoutBook = async () => {
-    const member =
-      selectedMember || {
-        member_id: memberScanInput.trim() || '67201010001',
-        full_name: `นักศึกษา/บุคลากร (${memberScanInput.trim() || '67201010001'})`,
-        member_type: 'STUDENT_VOC' as SlimsMemberCategoryCode,
+  const executeBarcodeCirculationScan = async (params: {
+    rawBarcode: string;
+    memberRecord: SlimsMemberRecord | null;
+    fallbackMemberId: string;
+    mode: 'AUTO_SMART' | 'LOAN_ONLY' | 'RETURN_ONLY' | 'BORROW' | 'RETURN';
+    source: 'STAFF_DESK' | 'SELF_KIOSK';
+  }) => {
+    const code = params.rawBarcode.trim().toUpperCase();
+    const setBanner =
+      params.source === 'STAFF_DESK' ? setStaffScannerBanner : setKioskScannerBanner;
+    const clearBookInput =
+      params.source === 'STAFF_DESK'
+        ? () => setItemBarcodeInput('')
+        : () => setKioskBookInput('');
+    const focusBookInput = () => {
+      setTimeout(() => {
+        if (params.source === 'STAFF_DESK') {
+          staffBookInputRef.current?.focus();
+        } else {
+          kioskBookInputRef.current?.focus();
+        }
+      }, 40);
+    };
+
+    if (!code) {
+      setBanner({
+        type: 'error',
+        title: 'ไม่พบรหัสบาร์โค้ดหนังสือ',
+        detail: 'กรุณายิงบาร์โค้ดหนังสือ (Item Code) หรือพิมพ์รหัสแล้วกด Enter',
+        scannedCode: '-',
+        timestamp: new Date().toLocaleTimeString('th-TH')
+      });
+      focusBookInput();
+      return;
+    }
+
+    const foundBook = libraryState.catalog.find(
+      (b) => b.item_code.toUpperCase() === code || b.isbn.toUpperCase() === code
+    );
+
+    if (!foundBook) {
+      setBanner({
+        type: 'error',
+        title: `สแกนไม่สำเร็จ: ไม่พบรหัสบาร์โค้ด "${code}" ในระบบคลังหนังสือ`,
+        detail: 'ระบบเคลียร์ช่องกรอกให้อัตโนมัติแล้ว กรุณายิงบาร์โค้ดหนังสือเล่มถัดไป',
+        scannedCode: code,
+        timestamp: new Date().toLocaleTimeString('th-TH')
+      });
+      onShowToast(`ไม่พบรหัสบาร์โค้ดหนังสือ "${code}" ในคลัง OPAC`, 'error');
+      clearBookInput();
+      focusBookInput();
+      return;
+    }
+
+    const activeLoanForBook = activeLoans.find(
+      (l) => l.item_code.toUpperCase() === foundBook.item_code.toUpperCase()
+    );
+
+    const shouldReturn =
+      params.mode === 'RETURN_ONLY' ||
+      params.mode === 'RETURN' ||
+      (params.mode === 'AUTO_SMART' && foundBook.status === 'BORROWED' && Boolean(activeLoanForBook));
+
+    if (shouldReturn) {
+      if (!activeLoanForBook) {
+        setBanner({
+          type: 'error',
+          title: `ไม่สามารถรับคืนได้: หนังสือ "${foundBook.item_code}" ไม่ได้อยู่ในสถานะถูกยืม`,
+          detail: `ชื่อเรื่อง: ${foundBook.title} (สถานะปัจจุบัน: ว่างพร้อมยืม)`,
+          scannedCode: foundBook.item_code,
+          timestamp: new Date().toLocaleTimeString('th-TH')
+        });
+        clearBookInput();
+        focusBookInput();
+        return;
+      }
+
+      const overdueDays = calculateOverdueDays(activeLoanForBook.due_date);
+      const fineAmount =
+        overdueDays *
+        (activeLoanForBook.fine_per_day || libraryState.fine_rate_per_day || 5);
+      const todayIso = getRelativeDateISO(0);
+
+      const nextLoans = libraryState.loans.map((l) =>
+        l.id === activeLoanForBook.id
+          ? {
+              ...l,
+              status: 'RETURNED' as const,
+              return_date: todayIso,
+              paid_fine_amount: fineAmount
+            }
+          : l
+      );
+
+      const nextCatalog = libraryState.catalog.map((item) =>
+        item.id === foundBook.id
+          ? {
+              ...item,
+              status: 'AVAILABLE' as const,
+              current_loan_id: undefined,
+              borrower_id: undefined,
+              borrower_name: undefined,
+              due_date: undefined
+            }
+          : item
+      );
+
+      clearBookInput();
+      setBanner({
+        type: 'success',
+        title: `สแกนรับคืนสำเร็จ (Check-in): ${foundBook.item_code} — ${foundBook.title}`,
+        detail:
+          fineAmount > 0
+            ? `ผู้คืน: ${activeLoanForBook.member_name} • เกินกำหนด ${overdueDays} วัน (ค่าปรับอัตโนมัติ ${fineAmount} บาท) • พร้อมสแกนเล่มถัดไปทันที`
+            : `ผู้คืน: ${activeLoanForBook.member_name} • ส่งคืนตามกำหนด ไม่มีค่าปรับ • พร้อมสแกนเล่มถัดไปทันที`,
+        scannedCode: foundBook.item_code,
+        timestamp: new Date().toLocaleTimeString('th-TH')
+      });
+
+      await persistLibraryState(
+        { ...libraryState, catalog: nextCatalog, loans: nextLoans },
+        `สแกนรับคืนหนังสือ "${foundBook.item_code}" เรียบร้อยแล้ว`
+      );
+      focusBookInput();
+      return;
+    }
+
+    // Otherwise process Loan (Check-out)
+    if (foundBook.status === 'BORROWED') {
+      setBanner({
+        type: 'error',
+        title: `ไม่สามารถยืมได้: หนังสือ "${foundBook.item_code}" กำลังถูกยืมอยู่`,
+        detail: `ผู้ยืมปัจจุบัน: ${foundBook.borrower_name || foundBook.borrower_id} (กำหนดส่งคืน ${formatThaiDateShort(foundBook.due_date)})`,
+        scannedCode: foundBook.item_code,
+        timestamp: new Date().toLocaleTimeString('th-TH')
+      });
+      onShowToast(
+        `หนังสือ "${foundBook.title}" ถูกยืมอยู่ กรุณาเปลี่ยนโหมดเป็นรับคืนหรือกดจองหนังสือ`,
+        'error'
+      );
+      clearBookInput();
+      focusBookInput();
+      return;
+    }
+
+    const member: SlimsMemberRecord =
+      params.memberRecord || {
+        member_id: params.fallbackMemberId.trim() || '67301430001',
+        full_name: `สมาชิกห้องสมุด (${params.fallbackMemberId.trim() || '67301430001'})`,
+        member_type: 'STUDENT_VOC',
         level_label: 'นักศึกษา วทอ.ตากสินระยอง',
         major_code: '20101',
         major_name: '1. สาขาวิชาช่างยนต์',
@@ -1137,30 +1667,42 @@ export const TrctSmartLibraryView: React.FC<TrctSmartLibraryViewProps> = ({
         loan_days_limit: 7
       };
 
-    if (!scannedCatalogItem) {
-      onShowToast('ไม่พบรหัสบาร์โค้ดหนังสือ (Item Code) ที่ระบุ กรุณาเลือกหรือสแกนใหม่', 'error');
-      return;
-    }
+    const currentMemberBorrowedCount = activeLoans.filter(
+      (l) => l.member_id.toUpperCase() === member.member_id.toUpperCase()
+    ).length;
 
-    if (scannedCatalogItem.status === 'BORROWED') {
+    if (currentMemberBorrowedCount >= member.max_loan_limit) {
+      setBanner({
+        type: 'error',
+        title: `สแกนยืมไม่สำเร็จ: สมาชิก ${member.full_name} ยืมครบสิทธิ์สูงสุด (${member.max_loan_limit} เล่ม) แล้ว`,
+        detail: `กรุณาคืนหนังสือเดิมก่อนทำรายการยืมเล่มใหม่ • พร้อมสแกนรายการถัดไป`,
+        scannedCode: foundBook.item_code,
+        timestamp: new Date().toLocaleTimeString('th-TH')
+      });
       onShowToast(
-        `หนังสือ "${scannedCatalogItem.title}" ถูกยืมอยู่ (กำหนดส่งคืน ${formatThaiDateShort(scannedCatalogItem.due_date)}) สามารถกด "จองหนังสือ" แทนได้`,
+        `สมาชิก ${member.full_name} ยืมหนังสือครบโควตา ${member.max_loan_limit} เล่มแล้ว`,
         'error'
       );
+      clearBookInput();
+      focusBookInput();
       return;
     }
 
     const todayIso = getRelativeDateISO(0);
-    const dueIso = getRelativeDateISO(loanDaysDuration || member.loan_days_limit || 7);
+    const daysToBorrow =
+      params.source === 'STAFF_DESK'
+        ? loanDaysDuration || member.loan_days_limit || 7
+        : member.loan_days_limit || 7;
+    const dueIso = getRelativeDateISO(daysToBorrow);
     const newLoanId = `loan-${Date.now()}`;
 
     const newLoan: SlimsLoanTransaction = {
       id: newLoanId,
-      item_code: scannedCatalogItem.item_code,
-      book_id: scannedCatalogItem.id,
-      book_title: scannedCatalogItem.title,
-      ddc_call_no: scannedCatalogItem.ddc_call_no,
-      major_name: scannedCatalogItem.major_name,
+      item_code: foundBook.item_code,
+      book_id: foundBook.id,
+      book_title: foundBook.title,
+      ddc_call_no: foundBook.ddc_call_no,
+      major_name: foundBook.major_name,
       member_id: member.member_id,
       member_name: member.full_name,
       member_type_label: `${member.level_label} • ${member.major_name.replace(/^\d+\.\s*/, '')}`,
@@ -1172,7 +1714,7 @@ export const TrctSmartLibraryView: React.FC<TrctSmartLibraryViewProps> = ({
     };
 
     const nextCatalog = libraryState.catalog.map((item) =>
-      item.id === scannedCatalogItem.id
+      item.id === foundBook.id
         ? {
             ...item,
             status: 'BORROWED' as const,
@@ -1180,30 +1722,148 @@ export const TrctSmartLibraryView: React.FC<TrctSmartLibraryViewProps> = ({
             current_loan_id: newLoanId,
             borrower_id: member.member_id,
             borrower_name: member.full_name,
-            due_date: dueIso
+            due_date: dueIso,
+            reserved_by_id:
+              item.reserved_by_id === member.member_id ? undefined : item.reserved_by_id,
+            reserved_by_name:
+              item.reserved_by_id === member.member_id ? undefined : item.reserved_by_name
           }
         : item
     );
 
     const nextReservations = libraryState.reservations.map((r) =>
-      r.item_code === scannedCatalogItem.item_code &&
+      r.item_code === foundBook.item_code &&
       r.member_id === member.member_id &&
       r.status === 'ACTIVE'
         ? { ...r, status: 'FULFILLED' as const }
         : r
     );
 
-    const nextState: TrctSmartLibraryState = {
-      ...libraryState,
-      catalog: nextCatalog,
-      loans: [newLoan, ...libraryState.loans],
-      reservations: nextReservations
-    };
+    clearBookInput();
+    setBanner({
+      type: 'success',
+      title: `สแกนยืมหนังสือสำเร็จ (Check-out): ${foundBook.item_code} — ${foundBook.title}`,
+      detail: `ผู้ยืม: ${member.full_name} (${member.member_id}) • วันกำหนดส่งคืน: ${formatThaiDateShort(dueIso)} • เคลียร์ช่องพร้อมสแกนเล่มถัดไปทันที`,
+      scannedCode: foundBook.item_code,
+      timestamp: new Date().toLocaleTimeString('th-TH')
+    });
 
     await persistLibraryState(
-      nextState,
-      `บันทึกการยืมหนังสือ "${scannedCatalogItem.item_code}" ให้แก่ ${member.full_name} สำเร็จ (กำหนดส่งคืน ${formatThaiDateShort(dueIso)})`
+      {
+        ...libraryState,
+        catalog: nextCatalog,
+        loans: [newLoan, ...libraryState.loans],
+        reservations: nextReservations
+      },
+      `สแกนยืมหนังสือ "${foundBook.item_code}" ให้แก่ ${member.full_name} สำเร็จ (กำหนดส่ง ${formatThaiDateShort(dueIso)})`
     );
+    focusBookInput();
+  };
+
+  // Handler when pressing Enter inside Member Barcode Input (Staff or Self-Service Kiosk)
+  const handleMemberBarcodeKeyDown = (
+    e: React.KeyboardEvent<HTMLInputElement>,
+    source: 'STAFF_DESK' | 'SELF_KIOSK'
+  ) => {
+    if (e.key !== 'Enter') return;
+    e.preventDefault();
+    const rawCode = (
+      source === 'STAFF_DESK' ? memberScanInput : kioskMemberInput
+    ).trim();
+    const setBanner =
+      source === 'STAFF_DESK' ? setStaffScannerBanner : setKioskScannerBanner;
+
+    if (!rawCode) {
+      setBanner({
+        type: 'error',
+        title: 'กรุณาสแกนบาร์โค้ดบัตรสมาชิกก่อน',
+        detail: 'ยังไม่ได้ป้อนรหัสประจำตัวนักศึกษา บุคลากร หรือรหัสสมาชิกบุคคลภายนอก',
+        scannedCode: '-',
+        timestamp: new Date().toLocaleTimeString('th-TH')
+      });
+      return;
+    }
+
+    const foundMember = allLibraryMembers.find(
+      (m) =>
+        m.member_id.toLowerCase() === rawCode.toLowerCase() ||
+        m.full_name.toLowerCase().includes(rawCode.toLowerCase())
+    );
+
+    if (foundMember) {
+      if (source === 'STAFF_DESK') {
+        setMemberScanInput(foundMember.member_id);
+        setLoanDaysDuration(foundMember.loan_days_limit || 7);
+        setTimeout(() => staffBookInputRef.current?.focus(), 40);
+      } else {
+        setKioskMemberInput(foundMember.member_id);
+        setTimeout(() => kioskBookInputRef.current?.focus(), 40);
+      }
+
+      setBanner({
+        type: 'success',
+        title: `สแกนบัตรสมาชิกสำเร็จ: ${foundMember.full_name} (${foundMember.member_id})`,
+        detail: `ประเภท: ${foundMember.level_label} • สิทธิ์ยืมสูงสุด ${foundMember.max_loan_limit} เล่ม (${foundMember.loan_days_limit} วัน) • ระบบย้ายเคอร์เซอร์ไปช่องสแกนหนังสือให้อัตโนมัติแล้ว`,
+        scannedCode: foundMember.member_id,
+        timestamp: new Date().toLocaleTimeString('th-TH')
+      });
+      onShowToast(
+        `ดึงข้อมูลสมาชิก "${foundMember.full_name}" สำเร็จ พร้อมยิงบาร์โค้ดหนังสือต่อทันที`
+      );
+    } else {
+      setBanner({
+        type: 'error',
+        title: `ไม่พบรหัสบัตรสมาชิก "${rawCode}" ในฐานข้อมูลห้องสมุด`,
+        detail:
+          'กรุณาตรวจสอบรหัสประจำตัวนักศึกษา/บุคลากร หรือตรวจสอบการอนุมัติบัตรสมาชิกบุคคลภายนอก',
+        scannedCode: rawCode,
+        timestamp: new Date().toLocaleTimeString('th-TH')
+      });
+      onShowToast(`ไม่พบรหัสสมาชิก "${rawCode}" ในระบบ`, 'error');
+      if (source === 'STAFF_DESK') {
+        setMemberScanInput('');
+        setTimeout(() => staffMemberInputRef.current?.focus(), 40);
+      } else {
+        setKioskMemberInput('');
+        setTimeout(() => kioskMemberInputRef.current?.focus(), 40);
+      }
+    }
+  };
+
+  // Handler when pressing Enter inside Book Barcode Input (Staff or Self-Service Kiosk)
+  const handleBookBarcodeKeyDown = async (
+    e: React.KeyboardEvent<HTMLInputElement>,
+    source: 'STAFF_DESK' | 'SELF_KIOSK'
+  ) => {
+    if (e.key !== 'Enter') return;
+    e.preventDefault();
+    if (source === 'STAFF_DESK') {
+      await executeBarcodeCirculationScan({
+        rawBarcode: itemBarcodeInput,
+        memberRecord: selectedMember,
+        fallbackMemberId: memberScanInput,
+        mode: staffScanMode,
+        source: 'STAFF_DESK'
+      });
+    } else {
+      await executeBarcodeCirculationScan({
+        rawBarcode: kioskBookInput,
+        memberRecord: selectedKioskMember,
+        fallbackMemberId: kioskMemberInput,
+        mode: kioskActionMode,
+        source: 'SELF_KIOSK'
+      });
+    }
+  };
+
+  const handleCheckoutBook = async () => {
+    await executeBarcodeCirculationScan({
+      rawBarcode: itemBarcodeInput,
+      memberRecord: selectedMember,
+      fallbackMemberId: memberScanInput,
+      mode: 'LOAN_ONLY',
+      source: 'STAFF_DESK'
+    });
   };
 
   const handleReturnBook = async (loan: SlimsLoanTransaction) => {
@@ -1245,6 +1905,14 @@ export const TrctSmartLibraryView: React.FC<TrctSmartLibraryViewProps> = ({
       fineAmount > 0
         ? ` (เกินกำหนด ${overdueDays} วัน • ชำระค่าปรับอัตโนมัติ ${fineAmount} บาท เรียบร้อย)`
         : ' (ส่งคืนตามกำหนด ไม่มีค่าปรับ)';
+
+    setStaffScannerBanner({
+      type: 'success',
+      title: `รับคืนหนังสือสำเร็จ: ${loan.item_code} — ${loan.book_title}`,
+      detail: `ผู้คืน: ${loan.member_name} (${loan.member_id})${fineNotice}`,
+      scannedCode: loan.item_code,
+      timestamp: new Date().toLocaleTimeString('th-TH')
+    });
 
     await persistLibraryState(
       nextState,
@@ -1344,10 +2012,175 @@ export const TrctSmartLibraryView: React.FC<TrctSmartLibraryViewProps> = ({
   };
 
   const handleCancelReservation = async (resvId: string) => {
+    const targetResv = libraryState.reservations.find((r) => r.id === resvId);
     const nextReservations = libraryState.reservations.filter((r) => r.id !== resvId);
+    const nextCatalog = targetResv
+      ? libraryState.catalog.map((c) =>
+          c.item_code === targetResv.item_code && c.reserved_by_id === targetResv.member_id
+            ? { ...c, reserved_by_id: undefined, reserved_by_name: undefined }
+            : c
+        )
+      : libraryState.catalog;
+
     await persistLibraryState(
-      { ...libraryState, reservations: nextReservations },
+      { ...libraryState, catalog: nextCatalog, reservations: nextReservations },
       'ยกเลิกรายการจองหนังสือเรียบร้อยแล้ว'
+    );
+  };
+
+  // ---------------------------------------------------------------------------
+  // External Member Online Registration & Librarian Approval Handlers
+  // ---------------------------------------------------------------------------
+  const handleSubmitExternalRegistration = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleanCitizenId = externalRegForm.citizen_id.replace(/\D/g, '');
+    if (!externalRegForm.full_name.trim() || cleanCitizenId.length !== 13) {
+      onShowToast(
+        'กรุณากรอกชื่อ-นามสกุล และเลขบัตรประจำตัวประชาชนให้ครบ 13 หลัก',
+        'error'
+      );
+      return;
+    }
+
+    const majorObj =
+      TRCT_10_MAJORS.find((m) => m.code === externalRegForm.interested_major_code) ||
+      TRCT_10_MAJORS[9];
+
+    const existingRequests =
+      libraryState.external_member_requests || INITIAL_EXTERNAL_MEMBER_REQUESTS;
+    const nextSeq = String(existingRequests.length + 1).padStart(4, '0');
+    const generatedBarcode = `EXT-69-${nextSeq}`;
+    const defaultBooks =
+      externalRegForm.deposit_amount_baht >= 1000
+        ? 5
+        : externalRegForm.deposit_amount_baht >= 500
+        ? 3
+        : 2;
+
+    const newRequest: SlimsExternalMemberRequest = {
+      id: `ext-req-${Date.now()}`,
+      request_date: getRelativeDateISO(0),
+      full_name: externalRegForm.full_name.trim(),
+      citizen_id: cleanCitizenId,
+      phone: externalRegForm.phone.trim() || '08X-XXX-XXXX',
+      email: externalRegForm.email.trim() || 'external@rayong.go.th',
+      occupation_org:
+        externalRegForm.occupation_org.trim() || 'ประชาชนทั่วไป จังหวัดระยอง',
+      address: externalRegForm.address.trim() || 'อ.เมืองระยอง จ.ระยอง',
+      applicant_category: externalRegForm.applicant_category,
+      interested_major_code: majorObj.code,
+      interested_major_name: majorObj.name,
+      deposit_amount_baht: Number(externalRegForm.deposit_amount_baht) || 500,
+      approved_max_books: defaultBooks,
+      approved_loan_days: 7,
+      assigned_member_barcode: generatedBarcode,
+      status: 'PENDING'
+    };
+
+    const nextState: TrctSmartLibraryState = {
+      ...libraryState,
+      external_member_requests: [newRequest, ...existingRequests]
+    };
+
+    setExternalRegForm({
+      full_name: '',
+      citizen_id: '',
+      phone: '',
+      email: '',
+      occupation_org: '',
+      address: '',
+      applicant_category: 'ประชาชนทั่วไปในจังหวัดระยอง',
+      interested_major_code: '30143',
+      deposit_amount_baht: 500
+    });
+
+    await persistLibraryState(
+      nextState,
+      `ส่งคำขอสมัครสมาชิกห้องสมุดสำหรับบุคคลภายนอก (${newRequest.full_name}) สำเร็จ รอบรรณารักษ์อนุมัติสิทธิ์`
+    );
+  };
+
+  const handleUpdateExternalRequestField = (
+    reqId: string,
+    field:
+      | 'deposit_amount_baht'
+      | 'approved_max_books'
+      | 'approved_loan_days'
+      | 'assigned_member_barcode',
+    value: string | number
+  ) => {
+    const currentList =
+      libraryState.external_member_requests || INITIAL_EXTERNAL_MEMBER_REQUESTS;
+    const nextList = currentList.map((r) =>
+      r.id === reqId ? { ...r, [field]: value } : r
+    );
+    setLibraryState((prev) => ({
+      ...prev,
+      external_member_requests: nextList
+    }));
+  };
+
+  const handleApproveExternalMemberRequest = async (req: SlimsExternalMemberRequest) => {
+    const barcodeId = (req.assigned_member_barcode || `EXT-69-${Date.now().toString().slice(-4)}`)
+      .trim()
+      .toUpperCase();
+    const todayIso = getRelativeDateISO(0);
+
+    const currentList =
+      libraryState.external_member_requests || INITIAL_EXTERNAL_MEMBER_REQUESTS;
+    const nextRequests = currentList.map((r) =>
+      r.id === req.id
+        ? {
+            ...r,
+            assigned_member_barcode: barcodeId,
+            status: 'APPROVED' as const,
+            approved_by: currentUser.full_name,
+            approved_at: todayIso
+          }
+        : r
+    );
+
+    const newExternalMember: SlimsMemberRecord = {
+      member_id: barcodeId,
+      full_name: `${req.full_name} (${req.applicant_category})`,
+      member_type: 'EXTERNAL_PUBLIC',
+      level_label: `สมาชิกบุคคลภายนอก (มัดจำ ${req.deposit_amount_baht.toLocaleString()} ฿)`,
+      major_code: req.interested_major_code,
+      major_name: req.interested_major_name,
+      max_loan_limit: Number(req.approved_max_books) || 2,
+      loan_days_limit: Number(req.approved_loan_days) || 7,
+      phone: req.phone,
+      deposit_amount_baht: Number(req.deposit_amount_baht) || 500,
+      citizen_id: req.citizen_id
+    };
+
+    const existingCustom = (libraryState.custom_members || []).filter(
+      (m) => m.member_id.toUpperCase() !== barcodeId
+    );
+
+    const nextState: TrctSmartLibraryState = {
+      ...libraryState,
+      external_member_requests: nextRequests,
+      custom_members: [newExternalMember, ...existingCustom]
+    };
+
+    setDigitalCardMember(newExternalMember);
+
+    await persistLibraryState(
+      nextState,
+      `อนุมัติสมาชิกบุคคลภายนอก "${req.full_name}" และออกรหัสบาร์โค้ดบัตรสมาชิก ${barcodeId} เรียบร้อยแล้ว`
+    );
+  };
+
+  const handleRejectExternalMemberRequest = async (reqId: string) => {
+    const currentList =
+      libraryState.external_member_requests || INITIAL_EXTERNAL_MEMBER_REQUESTS;
+    const nextRequests = currentList.map((r) =>
+      r.id === reqId ? { ...r, status: 'REJECTED' as const } : r
+    );
+    await persistLibraryState(
+      { ...libraryState, external_member_requests: nextRequests },
+      'ปรับสถานะคำขอสมัครสมาชิกบุคคลภายนอกเป็นไม่อนุมัติเรียบร้อยแล้ว'
     );
   };
 
@@ -1798,39 +2631,43 @@ export const TrctSmartLibraryView: React.FC<TrctSmartLibraryViewProps> = ({
             </div>
           </div>
 
-          <div className="flex items-center gap-2.5 flex-wrap shrink-0">
-            <button
-              type="button"
-              onClick={() => setActiveSubTab('BIBLIOGRAPHY_CATALOGING')}
-              className="px-4 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-[#0F2C59] text-xs font-extrabold flex items-center gap-2 shadow-sm transition cursor-pointer"
-            >
-              <Plus className="w-4 h-4" />
-              <span>ลงรายการบรรณานุกรม & พิมพ์บาร์โค้ด</span>
-            </button>
+          {currentUser.role_code !== 'STUDENT' &&
+            currentUser.role_code !== 'PARENT' &&
+            currentUser.login_mode !== 'EXTERNAL_GUEST' && (
+              <div className="flex items-center gap-2.5 flex-wrap shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setActiveSubTab('BIBLIOGRAPHY_CATALOGING')}
+                  className="px-4 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-[#0F2C59] text-xs font-extrabold flex items-center gap-2 shadow-sm transition cursor-pointer"
+                >
+                  <Plus className="w-4 h-4" />
+                  <span>ลงรายการบรรณานุกรม & พิมพ์บาร์โค้ด</span>
+                </button>
 
-            <button
-              type="button"
-              onClick={handleExportLibraryReportCsv}
-              className="px-3.5 py-2.5 rounded-xl bg-white/15 hover:bg-white/25 text-white border border-white/20 text-xs font-extrabold flex items-center gap-1.5 transition cursor-pointer"
-            >
-              <Download className="w-4 h-4 text-amber-300" />
-              <span>ส่งออกสถิติ Excel (.csv)</span>
-            </button>
+                <button
+                  type="button"
+                  onClick={handleExportLibraryReportCsv}
+                  className="px-3.5 py-2.5 rounded-xl bg-white/15 hover:bg-white/25 text-white border border-white/20 text-xs font-extrabold flex items-center gap-1.5 transition cursor-pointer"
+                >
+                  <Download className="w-4 h-4 text-amber-300" />
+                  <span>ส่งออกสถิติ Excel (.csv)</span>
+                </button>
 
-            <button
-              type="button"
-              onClick={() =>
-                persistLibraryState(
-                  DEFAULT_SMART_LIBRARY_STATE,
-                  'รีเซ็ตข้อมูลห้องสมุด SLiMS กลับเป็นชุดข้อมูลมาตรฐาน 10 สาขาวิชาเรียบร้อยแล้ว'
-                )
-              }
-              title="คืนค่าข้อมูลเริ่มต้น"
-              className="p-2.5 rounded-xl bg-white/10 hover:bg-white/20 text-white border border-white/20 text-xs font-bold transition cursor-pointer"
-            >
-              <RotateCcw className="w-4 h-4" />
-            </button>
-          </div>
+                <button
+                  type="button"
+                  onClick={() =>
+                    persistLibraryState(
+                      DEFAULT_SMART_LIBRARY_STATE,
+                      'รีเซ็ตข้อมูลห้องสมุด SLiMS กลับเป็นชุดข้อมูลมาตรฐาน 10 สาขาวิชาเรียบร้อยแล้ว'
+                    )
+                  }
+                  title="คืนค่าข้อมูลเริ่มต้น"
+                  className="p-2.5 rounded-xl bg-white/10 hover:bg-white/20 text-white border border-white/20 text-xs font-bold transition cursor-pointer"
+                >
+                  <RotateCcw className="w-4 h-4" />
+                </button>
+              </div>
+            )}
         </div>
 
         {/* Summary KPI Strip */}
@@ -1878,84 +2715,167 @@ export const TrctSmartLibraryView: React.FC<TrctSmartLibraryViewProps> = ({
       </div>
 
       {/* =====================================================================
-          Sub-Module Navigation Tabs (1. OPAC / 2. Circulation / 3. Bibliography / 4. Membership / 5. Serial & Reports)
+          Dual-Perspective Navigation Tabs (มุมมองผู้ใช้งานทั่วไป & มุมมองเจ้าหน้าที่บรรณารักษ์)
          ===================================================================== */}
-      <div className="bg-white border border-slate-200 rounded-2xl p-2.5 shadow-xs print:hidden">
-        <div className="flex items-center gap-2 overflow-x-auto pb-1">
-          <button
-            type="button"
-            onClick={() => setActiveSubTab('OPAC_SEARCH')}
-            className={`px-3.5 py-2.5 rounded-xl text-xs font-extrabold flex items-center gap-2 transition cursor-pointer whitespace-nowrap ${
-              activeSubTab === 'OPAC_SEARCH'
-                ? 'bg-[#0F2C59] text-white shadow-sm'
-                : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
-            }`}
-          >
-            <BookOpen className="w-4 h-4 text-amber-300 shrink-0" />
-            <span>1. สืบค้นทรัพยากร (OPAC)</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setActiveSubTab('CIRCULATION_DESK')}
-            className={`px-3.5 py-2.5 rounded-xl text-xs font-extrabold flex items-center gap-2 transition cursor-pointer whitespace-nowrap ${
-              activeSubTab === 'CIRCULATION_DESK'
-                ? 'bg-[#8B1E1E] text-white shadow-sm'
-                : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
-            }`}
-          >
-            <ArrowLeftRight className="w-4 h-4 text-amber-300 shrink-0" />
-            <span>2. บริการยืม-คืน และจองหนังสือ (Circulation)</span>
-            {summaryStats.overdueCount > 0 && (
-              <span className="px-1.5 py-0.5 rounded bg-amber-300 text-slate-950 text-[10px] font-mono font-extrabold">
-                ค้างส่ง {summaryStats.overdueCount}
+      <div className="bg-white border border-slate-200 rounded-3xl p-4 shadow-xs space-y-3 print:hidden">
+        {/* Perspective Group 1: มุมมองสำหรับผู้ใช้งานทั่วไป (นักเรียน, นักศึกษา, ครู, บุคลากร และบุคคลภายนอก) */}
+        <div className="space-y-2">
+          <div className="flex items-center justify-between gap-2 flex-wrap">
+            <div className="flex items-center gap-2 text-xs font-extrabold text-[#0F2C59]">
+              <Users className="w-4 h-4 text-amber-600" />
+              <span>
+                มุมมองที่ 1: สำหรับผู้ใช้งานทั่วไป (นักเรียน, นักศึกษา, ครู, บุคลากร และบุคคลภายนอก)
               </span>
-            )}
-          </button>
+            </div>
+            <span className="text-[11px] font-semibold text-slate-500">
+              SLiMS Patron Portal & Self-Service Kiosk
+            </span>
+          </div>
 
-          <button
-            type="button"
-            onClick={() => setActiveSubTab('BIBLIOGRAPHY_CATALOGING')}
-            className={`px-3.5 py-2.5 rounded-xl text-xs font-extrabold flex items-center gap-2 transition cursor-pointer whitespace-nowrap ${
-              activeSubTab === 'BIBLIOGRAPHY_CATALOGING'
-                ? 'bg-[#0F2C59] text-white shadow-sm'
-                : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
-            }`}
-          >
-            <Tags className="w-4 h-4 text-amber-300 shrink-0" />
-            <span>3. งานลงรายการบรรณานุกรมและบาร์โค้ด (Bibliography & Cataloging)</span>
-          </button>
+          <div className="flex items-center gap-2 overflow-x-auto pb-1">
+            <button
+              type="button"
+              onClick={() => setActiveSubTab('OPAC_SEARCH')}
+              className={`px-3.5 py-2.5 rounded-xl text-xs font-extrabold flex items-center gap-2 transition cursor-pointer whitespace-nowrap ${
+                activeSubTab === 'OPAC_SEARCH'
+                  ? 'bg-[#0F2C59] text-white shadow-sm'
+                  : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+              }`}
+            >
+              <BookOpen className="w-4 h-4 text-amber-300 shrink-0" />
+              <span>สืบค้นทรัพยากรห้องสมุด (OPAC)</span>
+            </button>
 
-          <button
-            type="button"
-            onClick={() => setActiveSubTab('MEMBERSHIP_MANAGEMENT')}
-            className={`px-3.5 py-2.5 rounded-xl text-xs font-extrabold flex items-center gap-2 transition cursor-pointer whitespace-nowrap ${
-              activeSubTab === 'MEMBERSHIP_MANAGEMENT'
-                ? 'bg-[#8B1E1E] text-white shadow-sm'
-                : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
-            }`}
-          >
-            <IdCard className="w-4 h-4 text-amber-300 shrink-0" />
-            <span>4. ทะเบียนสมาชิกห้องสมุด (Membership)</span>
-          </button>
+            <button
+              type="button"
+              onClick={() => setActiveSubTab('SELF_SERVICE_KIOSK')}
+              className={`px-3.5 py-2.5 rounded-xl text-xs font-extrabold flex items-center gap-2 transition cursor-pointer whitespace-nowrap ${
+                activeSubTab === 'SELF_SERVICE_KIOSK'
+                  ? 'bg-emerald-700 text-white shadow-sm'
+                  : 'bg-emerald-50 text-emerald-900 border border-emerald-200 hover:bg-emerald-100'
+              }`}
+            >
+              <ScanLine className="w-4 h-4 text-amber-300 shrink-0" />
+              <span>จุดบริการยืม-คืนอัตโนมัติ (Self-Service Kiosk)</span>
+              <span className="px-1.5 py-0.5 rounded bg-amber-300 text-slate-950 text-[10px] font-mono font-extrabold">
+                Auto-Barcode
+              </span>
+            </button>
 
-          <button
-            type="button"
-            onClick={() => setActiveSubTab('SERIAL_STOCKTAKE_REPORTS')}
-            className={`px-3.5 py-2.5 rounded-xl text-xs font-extrabold flex items-center gap-2 transition cursor-pointer whitespace-nowrap ${
-              activeSubTab === 'SERIAL_STOCKTAKE_REPORTS'
-                ? 'bg-[#0F2C59] text-white shadow-sm'
-                : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
-            }`}
-          >
-            <BarChart3 className="w-4 h-4 text-amber-300 shrink-0" />
-            <span>5. งานวารสาร ตรวจนับสต็อก และรายงานสถิติ (Serial, Stock Take & Reporting)</span>
-          </button>
+            <button
+              type="button"
+              onClick={() => setActiveSubTab('EXTERNAL_MEMBER_REGISTER')}
+              className={`px-3.5 py-2.5 rounded-xl text-xs font-extrabold flex items-center gap-2 transition cursor-pointer whitespace-nowrap ${
+                activeSubTab === 'EXTERNAL_MEMBER_REGISTER'
+                  ? 'bg-amber-600 text-white shadow-sm'
+                  : 'bg-amber-50 text-amber-900 border border-amber-200 hover:bg-amber-100'
+              }`}
+            >
+              <UserPlus className="w-4 h-4 shrink-0" />
+              <span>สมัครสมาชิกห้องสมุด (สำหรับบุคคลภายนอก)</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setActiveSubTab('MY_LOAN_HISTORY')}
+              className={`px-3.5 py-2.5 rounded-xl text-xs font-extrabold flex items-center gap-2 transition cursor-pointer whitespace-nowrap ${
+                activeSubTab === 'MY_LOAN_HISTORY'
+                  ? 'bg-[#0F2C59] text-white shadow-sm'
+                  : 'bg-sky-50 text-sky-900 border border-sky-200 hover:bg-sky-100'
+              }`}
+            >
+              <History className="w-4 h-4 text-amber-400 shrink-0" />
+              <span>ประวัติการยืมของฉัน & กดยืมต่อ (Renew)</span>
+            </button>
+          </div>
         </div>
+
+        {/* Perspective Group 2: มุมมองสำหรับบรรณารักษ์และเจ้าหน้าที่ห้องสมุด */}
+        {currentUser.role_code !== 'STUDENT' &&
+          currentUser.role_code !== 'PARENT' &&
+          currentUser.login_mode !== 'EXTERNAL_GUEST' && (
+            <div className="pt-2.5 border-t border-slate-200/80 space-y-2">
+              <div className="flex items-center justify-between gap-2 flex-wrap">
+                <div className="flex items-center gap-2 text-xs font-extrabold text-[#8B1E1E]">
+                  <ShieldCheck className="w-4 h-4 text-[#8B1E1E]" />
+                  <span>
+                    มุมมองที่ 2: สำหรับเจ้าหน้าที่และบรรณารักษ์ (SLiMS Back-Office & Auto Barcode Console)
+                  </span>
+                </div>
+                <span className="text-[11px] font-semibold text-slate-500">
+                  รองรับเครื่องยิงบาร์โค้ดอัตโนมัติ (Auto-Focus & Enter Key Trigger)
+                </span>
+              </div>
+
+              <div className="flex items-center gap-2 overflow-x-auto pb-1">
+                <button
+                  type="button"
+                  onClick={() => setActiveSubTab('CIRCULATION_DESK')}
+                  className={`px-3.5 py-2.5 rounded-xl text-xs font-extrabold flex items-center gap-2 transition cursor-pointer whitespace-nowrap ${
+                    activeSubTab === 'CIRCULATION_DESK'
+                      ? 'bg-[#8B1E1E] text-white shadow-sm'
+                      : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                  }`}
+                >
+                  <ArrowLeftRight className="w-4 h-4 text-amber-300 shrink-0" />
+                  <span>เคาน์เตอร์ยืม-คืน (เจ้าหน้าที่ - Circulation)</span>
+                  {summaryStats.overdueCount > 0 && (
+                    <span className="px-1.5 py-0.5 rounded bg-amber-300 text-slate-950 text-[10px] font-mono font-extrabold">
+                      ค้างส่ง {summaryStats.overdueCount}
+                    </span>
+                  )}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setActiveSubTab('BIBLIOGRAPHY_CATALOGING')}
+                  className={`px-3.5 py-2.5 rounded-xl text-xs font-extrabold flex items-center gap-2 transition cursor-pointer whitespace-nowrap ${
+                    activeSubTab === 'BIBLIOGRAPHY_CATALOGING'
+                      ? 'bg-[#0F2C59] text-white shadow-sm'
+                      : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                  }`}
+                >
+                  <Tags className="w-4 h-4 text-amber-300 shrink-0" />
+                  <span>งานลงรายการบรรณานุกรมและบาร์โค้ด (Bibliography & Cataloging)</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setActiveSubTab('MEMBERSHIP_MANAGEMENT')}
+                  className={`px-3.5 py-2.5 rounded-xl text-xs font-extrabold flex items-center gap-2 transition cursor-pointer whitespace-nowrap ${
+                    activeSubTab === 'MEMBERSHIP_MANAGEMENT'
+                      ? 'bg-[#8B1E1E] text-white shadow-sm'
+                      : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                  }`}
+                >
+                  <IdCard className="w-4 h-4 text-amber-300 shrink-0" />
+                  <span>ทะเบียนสมาชิกห้องสมุด & อนุมัติสมาชิกบุคคลภายนอก</span>
+                  {summaryStats.pendingExternalCount > 0 && (
+                    <span className="px-1.5 py-0.5 rounded bg-amber-300 text-slate-950 text-[10px] font-mono font-extrabold">
+                      รออนุมัติ {summaryStats.pendingExternalCount}
+                    </span>
+                  )}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setActiveSubTab('SERIAL_STOCKTAKE_REPORTS')}
+                  className={`px-3.5 py-2.5 rounded-xl text-xs font-extrabold flex items-center gap-2 transition cursor-pointer whitespace-nowrap ${
+                    activeSubTab === 'SERIAL_STOCKTAKE_REPORTS'
+                      ? 'bg-[#0F2C59] text-white shadow-sm'
+                      : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                  }`}
+                >
+                  <BarChart3 className="w-4 h-4 text-amber-300 shrink-0" />
+                  <span>งานวารสาร ตรวจนับสต็อก และรายงานสถิติ (Serial, Stock Take & Reporting)</span>
+                </button>
+              </div>
+            </div>
+          )}
       </div>
 
       {/* =====================================================================
-          SUB-MODULE 1: หน้าสืบค้นทรัพยากรสารสนเทศ (OPAC - Online Public Access Catalog)
+          PATRON VIEW 1: หน้าสืบค้นทรัพยากรห้องสมุด (OPAC - Online Public Access Catalog)
          ===================================================================== */}
       {activeSubTab === 'OPAC_SEARCH' && (
         <section className="space-y-5">
@@ -1967,7 +2887,7 @@ export const TrctSmartLibraryView: React.FC<TrctSmartLibraryViewProps> = ({
                   SLiMS OPAC • Online Public Access Catalog
                 </div>
                 <h2 className="text-lg font-extrabold text-slate-900">
-                  สืบค้นหนังสือ สื่อโสตทัศน์ และโครงงานวิชาชีพ (10 สาขาวิชา)
+                  สืบค้นทรัพยากรห้องสมุด (OPAC) จากชื่อเรื่อง ผู้แต่ง หมวดหมู่ DDC และ 10 สาขาวิชา
                 </h2>
               </div>
               <div className="text-xs font-bold text-slate-600">
@@ -1975,15 +2895,15 @@ export const TrctSmartLibraryView: React.FC<TrctSmartLibraryViewProps> = ({
               </div>
             </div>
 
-            {/* Search Input */}
+            {/* Search Input + DDC Category + Major + GMD */}
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-3">
-              <div className="lg:col-span-6 relative">
+              <div className="lg:col-span-5 relative">
                 <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
                 <input
                   type="text"
                   value={opacQuery}
                   onChange={(e) => setOpacQuery(e.target.value)}
-                  placeholder="ค้นหาจาก ชื่อเรื่อง, ผู้แต่ง, เลขเรียกหนังสือ DDC (เช่น 629.2), ISBN, บาร์โค้ด หรือสาขาวิชา..."
+                  placeholder="ค้นหาจาก ชื่อเรื่อง, ผู้แต่ง, เลขหมู่ DDC, ISBN, บาร์โค้ด หรือสาขาวิชา..."
                   className="w-full pl-10 pr-9 py-2.5 rounded-xl border border-slate-300 bg-slate-50 focus:bg-white text-xs sm:text-sm text-slate-900 focus:outline-none focus:border-[#0F2C59]"
                 />
                 {opacQuery && (
@@ -1997,14 +2917,30 @@ export const TrctSmartLibraryView: React.FC<TrctSmartLibraryViewProps> = ({
                 )}
               </div>
 
-              {/* Filter by 10 Majors */}
+              {/* Filter by DDC Classification */}
               <div className="lg:col-span-3">
+                <select
+                  value={selectedDdcFilter}
+                  onChange={(e) => setSelectedDdcFilter(e.target.value)}
+                  className="w-full px-3 py-2.5 rounded-xl border border-slate-300 bg-white text-xs font-bold text-slate-800"
+                >
+                  <option value="ALL">ทุกหมวดหมู่ทศนิยมดิวอี้ (DDC 000-900)</option>
+                  {DDC_STANDARD_CLASSES.map((c) => (
+                    <option key={c.code} value={c.code}>
+                      หมวด {c.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              {/* Filter by 10 Majors */}
+              <div className="lg:col-span-2">
                 <select
                   value={selectedMajorFilter}
                   onChange={(e) => setSelectedMajorFilter(e.target.value)}
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-xs sm:text-sm font-bold text-slate-800"
+                  className="w-full px-3 py-2.5 rounded-xl border border-slate-300 bg-white text-xs font-bold text-slate-800"
                 >
-                  <option value="ALL">ทุกสาขาวิชา (ครบทั้ง 10 สาขาวิชา)</option>
+                  <option value="ALL">ทุกสาขาวิชา (10 สาขา)</option>
                   {TRCT_10_MAJORS.map((m) => (
                     <option key={m.code} value={m.code}>
                       {m.name} ({m.level})
@@ -2014,32 +2950,33 @@ export const TrctSmartLibraryView: React.FC<TrctSmartLibraryViewProps> = ({
               </div>
 
               {/* Filter by Resource Type (GMD) */}
-              <div className="lg:col-span-3">
+              <div className="lg:col-span-2">
                 <select
                   value={selectedGmdFilter}
                   onChange={(e) => setSelectedGmdFilter(e.target.value)}
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-xs sm:text-sm font-bold text-slate-800"
+                  className="w-full px-3 py-2.5 rounded-xl border border-slate-300 bg-white text-xs font-bold text-slate-800"
                 >
-                  <option value="ALL">ทุกประเภทสื่อ (หนังสือ / โสตทัศน์ / โครงงาน)</option>
-                  <option value="BOOK">หนังสือ / ตำราเรียนอาชีวศึกษา (Book)</option>
-                  <option value="AUDIOVISUAL">สื่อโสตทัศน์ / มัลติมีเดีย (Audiovisual)</option>
-                  <option value="VOCATIONAL_PROJECT">โครงงานวิชาชีพ / สิ่งประดิษฐ์ (Project)</option>
+                  <option value="ALL">ทุกประเภทสื่อ</option>
+                  <option value="BOOK">หนังสือ / ตำราเรียน</option>
+                  <option value="AUDIOVISUAL">สื่อโสตทัศน์ / AV</option>
+                  <option value="VOCATIONAL_PROJECT">โครงงานวิชาชีพ</option>
                 </select>
               </div>
             </div>
 
-            {/* Availability Filter Pills */}
+            {/* Availability Filter Pills (ว่าง / ถูกยืม / ติดจอง) */}
             <div className="flex items-center justify-between flex-wrap gap-2 pt-1">
               <div className="flex items-center gap-2 flex-wrap">
                 <span className="text-xs font-bold text-slate-500 flex items-center gap-1">
                   <Filter className="w-3.5 h-3.5" />
-                  <span>กรองสถานะ:</span>
+                  <span>กรองสถานะหนังสือ:</span>
                 </span>
                 {(
                   [
                     { id: 'ALL', label: `ทั้งหมด (${libraryState.catalog.length})` },
-                    { id: 'AVAILABLE', label: `ว่างพร้อมยืม (${summaryStats.availableCount})` },
-                    { id: 'BORROWED', label: `ถูกยืมอยู่ (${summaryStats.borrowedCount})` }
+                    { id: 'AVAILABLE', label: `ว่าง (${summaryStats.availableCount})` },
+                    { id: 'BORROWED', label: `ถูกยืม (${summaryStats.borrowedCount})` },
+                    { id: 'RESERVED', label: `ติดจอง (${summaryStats.reservedCount})` }
                   ] as const
                 ).map((st) => (
                   <button
@@ -2059,7 +2996,7 @@ export const TrctSmartLibraryView: React.FC<TrctSmartLibraryViewProps> = ({
 
               <div className="text-[11px] text-slate-500 flex items-center gap-1.5">
                 <Sparkles className="w-3.5 h-3.5 text-amber-600" />
-                <span>มาตรฐานการจัดหมวดหมู่ระบบทศนิยมดิวอี้ (Dewey Decimal Classification - DDC)</span>
+                <span>แสดงสถานะหนังสือครบทั้ง 3 สถานะ (ว่าง / ถูกยืม / ติดจอง) พร้อมปุ่มกดจองหนังสือทันที</span>
               </div>
             </div>
           </div>
@@ -2069,6 +3006,9 @@ export const TrctSmartLibraryView: React.FC<TrctSmartLibraryViewProps> = ({
             {filteredOpacCatalog.map((item) => {
               const gmdBadge = getGmdBadge(item.gmd_type);
               const isAvailable = item.status === 'AVAILABLE';
+              const activeResv = activeReservationsByItemCode.get(item.item_code.toUpperCase());
+              const isReserved = Boolean(item.reserved_by_name) || Boolean(activeResv);
+              const reservedByLabel = item.reserved_by_name || activeResv?.member_name;
               const overdueDays =
                 !isAvailable && item.due_date ? calculateOverdueDays(item.due_date) : 0;
 
@@ -2078,16 +3018,31 @@ export const TrctSmartLibraryView: React.FC<TrctSmartLibraryViewProps> = ({
                   className="bg-white border border-slate-200 rounded-2xl p-5 shadow-xs hover:border-slate-300 transition flex flex-col justify-between gap-4"
                 >
                   <div className="space-y-3">
-                    {/* Top Metadata Row: GMD Badge + DDC Call No */}
+                    {/* Top Metadata Row: GMD Badge + DDC Call No + Status Pill (ว่าง / ถูกยืม / ติดจอง) */}
                     <div className="flex items-center justify-between gap-2 flex-wrap">
                       <span
                         className={`px-2.5 py-0.5 rounded-lg border text-[11px] font-bold ${gmdBadge.className}`}
                       >
                         {gmdBadge.label}
                       </span>
-                      <span className="px-2.5 py-0.5 rounded-lg bg-slate-100 text-slate-800 font-mono text-[11px] font-extrabold">
-                        DDC: {item.ddc_call_no}
-                      </span>
+                      <div className="flex items-center gap-1.5">
+                        {isReserved ? (
+                          <span className="px-2 py-0.5 rounded-lg bg-amber-100 text-amber-900 border border-amber-300 text-[11px] font-extrabold">
+                            สถานะ: ติดจอง
+                          </span>
+                        ) : isAvailable ? (
+                          <span className="px-2 py-0.5 rounded-lg bg-emerald-100 text-emerald-800 border border-emerald-300 text-[11px] font-extrabold">
+                            สถานะ: ว่าง
+                          </span>
+                        ) : (
+                          <span className="px-2 py-0.5 rounded-lg bg-rose-100 text-rose-800 border border-rose-300 text-[11px] font-extrabold">
+                            สถานะ: ถูกยืม
+                          </span>
+                        )}
+                        <span className="px-2.5 py-0.5 rounded-lg bg-slate-100 text-slate-800 font-mono text-[11px] font-extrabold">
+                          DDC: {item.ddc_call_no}
+                        </span>
+                      </div>
                     </div>
 
                     {/* Title & Author */}
@@ -2136,15 +3091,31 @@ export const TrctSmartLibraryView: React.FC<TrctSmartLibraryViewProps> = ({
                   {/* Bottom Availability Status Badge + Direct Action Buttons */}
                   <div className="pt-3 border-t border-slate-100 space-y-2.5">
                     {isAvailable ? (
-                      <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 flex items-center justify-between gap-2">
+                      <div
+                        className={`p-3 rounded-xl border flex items-center justify-between gap-2 ${
+                          isReserved
+                            ? 'bg-amber-50 border-amber-200'
+                            : 'bg-emerald-50 border-emerald-200'
+                        }`}
+                      >
                         <div className="flex items-center gap-2">
-                          <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                          <CheckCircle2
+                            className={`w-4 h-4 shrink-0 ${
+                              isReserved ? 'text-amber-600' : 'text-emerald-600'
+                            }`}
+                          />
                           <div>
-                            <div className="text-xs font-extrabold text-emerald-900">
-                              สถานะ: ว่างพร้อมยืม
+                            <div
+                              className={`text-xs font-extrabold ${
+                                isReserved ? 'text-amber-900' : 'text-emerald-900'
+                              }`}
+                            >
+                              {isReserved
+                                ? `สถานะ: ติดจอง (ผู้จอง: ${reservedByLabel})`
+                                : 'สถานะ: ว่าง (พร้อมให้ยืมทันที)'}
                             </div>
-                            <div className="text-[11px] text-emerald-700">
-                              พร้อมให้บริการยืมทันทีที่เคาน์เตอร์ Circulation
+                            <div className="text-[11px] text-slate-600">
+                              สามารถยืมที่จุดบริการ Self-Service Kiosk หรือกดจองล่วงหน้าได้
                             </div>
                           </div>
                         </div>
@@ -2155,7 +3126,7 @@ export const TrctSmartLibraryView: React.FC<TrctSmartLibraryViewProps> = ({
                           <div className="flex items-center gap-1.5 text-xs font-extrabold text-rose-900">
                             <Clock className="w-4 h-4 text-rose-600 shrink-0" />
                             <span>
-                              สถานะ: ถูกยืมอยู่ (กำหนดส่งคืน: {formatThaiDateShort(item.due_date)})
+                              สถานะ: {isReserved ? 'ถูกยืม & ติดจอง' : 'ถูกยืม'} (กำหนดส่ง: {formatThaiDateShort(item.due_date)})
                             </span>
                           </div>
                         </div>
@@ -2167,55 +3138,42 @@ export const TrctSmartLibraryView: React.FC<TrctSmartLibraryViewProps> = ({
                             </span>
                           )}
                         </div>
-                        {item.reserved_by_name && (
+                        {reservedByLabel && (
                           <div className="text-[11px] font-bold text-amber-800 pt-0.5">
-                            • คิวจองถัดไป: {item.reserved_by_name}
+                            • ติดคิวจองโดย: {reservedByLabel}
                           </div>
                         )}
                       </div>
                     )}
 
-                    {/* Action Button Row */}
+                    {/* Action Button Row (Includes จองหนังสือ on all cards + Self-Service Kiosk shortcut) */}
                     <div className="flex items-center gap-2">
-                      {isAvailable ? (
+                      {isAvailable && (
                         <button
                           type="button"
                           onClick={() => {
+                            setKioskBookInput(item.item_code);
                             setItemBarcodeInput(item.item_code);
-                            setActiveSubTab('CIRCULATION_DESK');
+                            setActiveSubTab('SELF_SERVICE_KIOSK');
                             onShowToast(
-                              `ส่งรหัสหนังสือ "${item.item_code}" ไปยังระบบบริการยืม-คืน (Circulation) แล้ว`
+                              `ส่งรหัสหนังสือ "${item.item_code}" ไปยังจุดบริการยืม-คืนอัตโนมัติ (Self-Service Kiosk) แล้ว`
                             );
                           }}
                           className="flex-1 py-2 px-3 rounded-xl bg-[#0F2C59] hover:bg-[#193d75] text-white text-xs font-extrabold flex items-center justify-center gap-1.5 transition cursor-pointer"
                         >
-                          <ArrowLeftRight className="w-3.5 h-3.5 text-amber-300" />
-                          <span>ทำรายการยืมหนังสือเล่มนี้</span>
+                          <ScanLine className="w-3.5 h-3.5 text-amber-300" />
+                          <span>ยืมที่ตู้ Kiosk</span>
                         </button>
-                      ) : (
-                        <>
-                          <button
-                            type="button"
-                            onClick={() => handleReserveBook(item)}
-                            className="flex-1 py-2 px-3 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-extrabold flex items-center justify-center gap-1.5 transition cursor-pointer"
-                          >
-                            <BookmarkCheck className="w-3.5 h-3.5" />
-                            <span>จองหนังสือ (Reserve)</span>
-                          </button>
-
-                          <button
-                            type="button"
-                            onClick={() => {
-                              if (item.borrower_id) setMemberScanInput(item.borrower_id);
-                              setItemBarcodeInput(item.item_code);
-                              setActiveSubTab('CIRCULATION_DESK');
-                            }}
-                            className="py-2 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold transition cursor-pointer"
-                          >
-                            รับคืน/ยืมต่อ
-                          </button>
-                        </>
                       )}
+
+                      <button
+                        type="button"
+                        onClick={() => handleReserveBook(item)}
+                        className="flex-1 py-2 px-3 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-extrabold flex items-center justify-center gap-1.5 transition cursor-pointer"
+                      >
+                        <BookmarkCheck className="w-3.5 h-3.5" />
+                        <span>จองหนังสือ</span>
+                      </button>
 
                       <button
                         type="button"
@@ -2235,13 +3193,941 @@ export const TrctSmartLibraryView: React.FC<TrctSmartLibraryViewProps> = ({
       )}
 
       {/* =====================================================================
-          SUB-MODULE 2: ระบบบริการยืม-คืน และจองหนังสือ (Circulation)
+          PATRON VIEW 2: จุดบริการยืม-คืนอัตโนมัติ (Self-Service Kiosk) + Auto Barcode Scanner
+         ===================================================================== */}
+      {activeSubTab === 'SELF_SERVICE_KIOSK' && (
+        <section className="space-y-6">
+          {/* Live Green/Red Barcode Scanner Status Banner */}
+          {kioskScannerBanner && (
+            <div
+              className={`rounded-3xl p-4 sm:p-5 border-2 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3 transition ${
+                kioskScannerBanner.type === 'success'
+                  ? 'bg-emerald-50 border-emerald-500 text-emerald-950'
+                  : 'bg-rose-50 border-rose-500 text-rose-950'
+              }`}
+            >
+              <div className="flex items-start sm:items-center gap-3.5">
+                <div
+                  className={`w-11 h-11 rounded-2xl flex items-center justify-center shrink-0 text-white font-extrabold ${
+                    kioskScannerBanner.type === 'success' ? 'bg-emerald-600' : 'bg-rose-600'
+                  }`}
+                >
+                  {kioskScannerBanner.type === 'success' ? (
+                    <CheckCircle2 className="w-6 h-6" />
+                  ) : (
+                    <AlertTriangle className="w-6 h-6" />
+                  )}
+                </div>
+                <div>
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span
+                      className={`px-2 py-0.5 rounded text-[10px] font-mono font-extrabold uppercase ${
+                        kioskScannerBanner.type === 'success'
+                          ? 'bg-emerald-600 text-white'
+                          : 'bg-rose-600 text-white'
+                      }`}
+                    >
+                      {kioskScannerBanner.type === 'success'
+                        ? 'BARCODE SCAN SUCCESS'
+                        : 'BARCODE SCAN ERROR'}
+                    </span>
+                    <span className="text-xs font-mono font-bold opacity-75">
+                      รหัสที่สแกน: {kioskScannerBanner.scannedCode} • เวลา {kioskScannerBanner.timestamp}
+                    </span>
+                  </div>
+                  <div className="text-sm sm:text-base font-extrabold mt-0.5">
+                    {kioskScannerBanner.title}
+                  </div>
+                  <div className="text-xs font-semibold opacity-90 mt-0.5">
+                    {kioskScannerBanner.detail}
+                  </div>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setKioskAutoFocusLock((prev) => !prev);
+                    setTimeout(() => kioskBookInputRef.current?.focus(), 50);
+                  }}
+                  className={`px-3 py-2 rounded-xl text-xs font-extrabold border cursor-pointer ${
+                    kioskAutoFocusLock
+                      ? 'bg-[#0F2C59] text-amber-300 border-[#0F2C59]'
+                      : 'bg-white text-slate-700 border-slate-300'
+                  }`}
+                >
+                  {kioskAutoFocusLock ? 'Auto-Focus: เปิดทำงานตลอดเวลา' : 'Auto-Focus: ปิดชั่วคราว'}
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* Self-Service Kiosk Dual Barcode Scanner Console */}
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+            {/* Step 1: Member Card Barcode Scanner */}
+            <div className="lg:col-span-5 bg-white border border-slate-200 rounded-3xl p-5 sm:p-6 shadow-xs space-y-4">
+              <div className="flex items-center justify-between gap-2 border-b border-slate-100 pb-3">
+                <div className="flex items-center gap-2.5">
+                  <div className="w-10 h-10 rounded-2xl bg-[#0F2C59] text-amber-300 flex items-center justify-center shrink-0">
+                    <IdCard className="w-5 h-5" />
+                  </div>
+                  <div>
+                    <div className="text-[11px] font-bold text-[#8B1E1E] uppercase">
+                      Kiosk Step 1 • สแกนบัตรสมาชิก
+                    </div>
+                    <h3 className="text-base font-extrabold text-slate-900">
+                      ยิงบาร์โค้ดบัตรสมาชิกห้องสมุด (กด Enter)
+                    </h3>
+                  </div>
+                </div>
+                <span className="px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-800 border border-emerald-200 text-[11px] font-bold">
+                  Auto-Focus
+                </span>
+              </div>
+
+              <div className="space-y-2">
+                <label className="block text-xs font-bold text-slate-700">
+                  ช่องยิงบาร์โค้ดบัตรสมาชิก (นักศึกษา / ครู / บุคลากร / บุคคลภายนอก)
+                </label>
+                <div className="flex items-center gap-2">
+                  <div className="relative flex-1">
+                    <QrCode className="w-4 h-4 text-[#0F2C59] absolute left-3.5 top-1/2 -translate-y-1/2" />
+                    <input
+                      ref={kioskMemberInputRef}
+                      type="text"
+                      value={kioskMemberInput}
+                      onChange={(e) => setKioskMemberInput(e.target.value)}
+                      onKeyDown={(e) => handleMemberBarcodeKeyDown(e, 'SELF_KIOSK')}
+                      placeholder="ยิงบาร์โค้ดบัตรสมาชิกแล้วกด Enter..."
+                      className="w-full pl-10 pr-3.5 py-3 rounded-xl border-2 border-[#0F2C59] bg-sky-50/40 focus:bg-white text-sm font-mono font-extrabold text-slate-900 focus:outline-none"
+                    />
+                  </div>
+                  <select
+                    value={selectedKioskMember?.member_id || ''}
+                    onChange={(e) => {
+                      if (e.target.value) {
+                        setKioskMemberInput(e.target.value);
+                        setTimeout(() => kioskBookInputRef.current?.focus(), 50);
+                      }
+                    }}
+                    className="px-2.5 py-3 rounded-xl border border-slate-300 bg-white text-xs font-bold text-slate-800 max-w-[180px]"
+                  >
+                    <option value="">จำลองสแกนบัตร...</option>
+                    {allLibraryMembers.map((m) => (
+                      <option key={m.member_id} value={m.member_id}>
+                        {m.member_id} - {m.full_name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              {selectedKioskMember ? (
+                <div className="p-4 rounded-2xl bg-gradient-to-r from-[#0F2C59] to-[#173A73] text-white space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="px-2.5 py-0.5 rounded-md bg-amber-400 text-[#0F2C59] text-[11px] font-mono font-extrabold">
+                      รหัสบัตร: {selectedKioskMember.member_id}
+                    </span>
+                    <span className="text-xs font-bold text-emerald-300">
+                      กำลังยืม {kioskMemberActiveLoans.length}/{selectedKioskMember.max_loan_limit} เล่ม
+                    </span>
+                  </div>
+                  <div className="text-base font-extrabold">{selectedKioskMember.full_name}</div>
+                  <div className="text-xs text-slate-200 flex items-center justify-between flex-wrap gap-1">
+                    <span>{selectedKioskMember.level_label}</span>
+                    <span className="text-amber-300 font-bold">
+                      กำหนดส่งคืน {selectedKioskMember.loan_days_limit} วัน/เล่ม
+                    </span>
+                  </div>
+                </div>
+              ) : (
+                <div className="p-4 rounded-2xl bg-rose-50 border border-rose-200 text-xs text-rose-900 font-bold">
+                  กรุณายิงบาร์โค้ดบัตรสมาชิกแล้วกดปุ่ม Enter เพื่อดึงข้อมูลผู้ยืมอัตโนมัติ
+                </div>
+              )}
+            </div>
+
+            {/* Step 2: Book Barcode Auto-Scanner (Continuous Enter Scan & Auto Clear) */}
+            <div className="lg:col-span-7 bg-white border border-slate-200 rounded-3xl p-5 sm:p-6 shadow-xs space-y-4">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-100 pb-3">
+                <div className="flex items-center gap-2.5">
+                  <div className="w-10 h-10 rounded-2xl bg-emerald-700 text-amber-300 flex items-center justify-center shrink-0">
+                    <ScanLine className="w-5 h-5" />
+                  </div>
+                  <div>
+                    <div className="text-[11px] font-bold text-emerald-800 uppercase">
+                      Kiosk Step 2 • ยิงบาร์โค้ดหนังสือด้วยตนเอง (Continuous Auto-Scan)
+                    </div>
+                    <h3 className="text-base font-extrabold text-slate-900">
+                      สแกนบาร์โค้ดหนังสือ (กด Enter เพื่อยืม/คืนทันทีและเคลียร์ช่องอัตโนมัติ)
+                    </h3>
+                  </div>
+                </div>
+
+                {/* Kiosk Mode Selector */}
+                <div className="flex items-center gap-1 bg-slate-100 p-1 rounded-xl">
+                  {(
+                    [
+                      { id: 'AUTO_SMART', label: 'อัตโนมัติ (ยืม/คืน)' },
+                      { id: 'BORROW', label: 'ยืมหนังสือ' },
+                      { id: 'RETURN', label: 'คืนหนังสือ' }
+                    ] as const
+                  ).map((m) => (
+                    <button
+                      key={m.id}
+                      type="button"
+                      onClick={() => {
+                        setKioskActionMode(m.id);
+                        setTimeout(() => kioskBookInputRef.current?.focus(), 40);
+                      }}
+                      className={`px-2.5 py-1.5 rounded-lg text-xs font-extrabold transition cursor-pointer ${
+                        kioskActionMode === m.id
+                          ? 'bg-[#0F2C59] text-white'
+                          : 'text-slate-700 hover:bg-white'
+                      }`}
+                    >
+                      {m.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="space-y-2.5">
+                <label className="block text-xs font-bold text-slate-700">
+                  ช่องรับสัญญาณเครื่องสแกนบาร์โค้ดหนังสือ (Auto-Focus • กดปุ่ม Enter เพื่อทำรายการทันทีโดยไม่ต้องคลิกเมาส์)
+                </label>
+                <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+                  <div className="relative flex-1">
+                    <Barcode className="w-5 h-5 text-emerald-700 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                    <input
+                      ref={kioskBookInputRef}
+                      type="text"
+                      autoFocus
+                      value={kioskBookInput}
+                      onChange={(e) => setKioskBookInput(e.target.value)}
+                      onBlur={() => {
+                        if (kioskAutoFocusLock && activeSubTab === 'SELF_SERVICE_KIOSK') {
+                          setTimeout(() => {
+                            if (
+                              document.activeElement !== kioskMemberInputRef.current &&
+                              document.activeElement?.tagName !== 'SELECT'
+                            ) {
+                              kioskBookInputRef.current?.focus();
+                            }
+                          }, 120);
+                        }
+                      }}
+                      onKeyDown={(e) => handleBookBarcodeKeyDown(e, 'SELF_KIOSK')}
+                      placeholder="ยิงบาร์โค้ดหนังสือ เช่น TRCT-BK-629.8-002 แล้วกด Enter..."
+                      className="w-full pl-11 pr-4 py-3 rounded-xl border-2 border-emerald-600 bg-emerald-50/30 focus:bg-white text-sm font-mono font-extrabold text-slate-900 focus:outline-none"
+                    />
+                  </div>
+
+                  {/* Quick Simulator Selector for Testing Without Physical Scanner */}
+                  <select
+                    value=""
+                    onChange={async (e) => {
+                      const code = e.target.value;
+                      if (!code) return;
+                      await executeBarcodeCirculationScan({
+                        rawBarcode: code,
+                        memberRecord: selectedKioskMember,
+                        fallbackMemberId: kioskMemberInput,
+                        mode: kioskActionMode,
+                        source: 'SELF_KIOSK'
+                      });
+                    }}
+                    className="px-3 py-3 rounded-xl border border-slate-300 bg-white text-xs font-bold text-slate-800 sm:max-w-[240px]"
+                  >
+                    <option value="">จำลองยิงบาร์โค้ดหนังสือด่วน...</option>
+                    {libraryState.catalog.map((b) => (
+                      <option key={b.id} value={b.item_code}>
+                        [{b.status === 'AVAILABLE' ? 'ว่าง-ยืมได้' : 'ถูกยืม-คืนได้'}] {b.item_code} - {b.title.slice(0, 22)}...
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              {scannedKioskCatalogItem && (
+                <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 flex items-center justify-between gap-3">
+                  <div>
+                    <div className="text-xs font-mono font-extrabold text-[#0F2C59]">
+                      กำลังเตรียมสแกน: {scannedKioskCatalogItem.item_code}
+                    </div>
+                    <div className="text-sm font-extrabold text-slate-900">
+                      {scannedKioskCatalogItem.title}
+                    </div>
+                  </div>
+                  <span className="px-3 py-1 rounded-xl bg-amber-100 text-amber-900 text-xs font-extrabold">
+                    กด Enter เพื่อทำรายการทันที
+                  </span>
+                </div>
+              )}
+
+              {/* Summary Receipt Table of Currently Borrowed Books & Due Dates */}
+              <div className="pt-2 space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <h4 className="text-xs sm:text-sm font-extrabold text-slate-900 flex items-center gap-1.5">
+                    <ClipboardCheck className="w-4 h-4 text-emerald-700" />
+                    <span>
+                      สรุปรายการหนังสือที่ยืมและวันกำหนดส่งคืนของสมาชิก ({kioskMemberActiveLoans.length} รายการ)
+                    </span>
+                  </h4>
+                  <span className="text-[11px] font-bold text-slate-500">
+                    สแกนบาร์โค้ดซ้ำที่ช่องด้านบนเพื่อคืนหนังสืออัตโนมัติ
+                  </span>
+                </div>
+
+                {kioskMemberActiveLoans.length === 0 ? (
+                  <div className="p-5 rounded-2xl bg-slate-50 border border-slate-200 text-center text-xs text-slate-500 font-semibold">
+                    ยังไม่มีรายการหนังสือที่กำลังยืมสำหรับรหัสสมาชิกนี้ (ยิงบาร์โค้ดหนังสือในช่องด้านบนแล้วกด Enter เพื่อยืมทันที)
+                  </div>
+                ) : (
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left border-collapse text-xs">
+                      <thead>
+                        <tr className="border-b border-slate-200 bg-slate-50 text-[11px] font-extrabold text-slate-600 uppercase">
+                          <th className="py-2.5 px-3">รหัสบาร์โค้ด</th>
+                          <th className="py-2.5 px-3">ชื่อเรื่อง</th>
+                          <th className="py-2.5 px-3">วันที่ยืม</th>
+                          <th className="py-2.5 px-3">วันกำหนดส่งคืน</th>
+                          <th className="py-2.5 px-3 text-right">สแกนคืนด่วน</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-200">
+                        {kioskMemberActiveLoans.map((loan) => (
+                          <tr key={loan.id} className="hover:bg-slate-50">
+                            <td className="py-2.5 px-3 font-mono font-extrabold text-[#0F2C59]">
+                              {loan.item_code}
+                            </td>
+                            <td className="py-2.5 px-3 font-bold text-slate-900">
+                              {loan.book_title}
+                            </td>
+                            <td className="py-2.5 px-3 font-mono text-slate-600">
+                              {formatThaiDateShort(loan.loan_date)}
+                            </td>
+                            <td className="py-2.5 px-3 font-mono font-extrabold text-emerald-700">
+                              {formatThaiDateShort(loan.due_date)}
+                            </td>
+                            <td className="py-2.5 px-3 text-right">
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  executeBarcodeCirculationScan({
+                                    rawBarcode: loan.item_code,
+                                    memberRecord: selectedKioskMember,
+                                    fallbackMemberId: kioskMemberInput,
+                                    mode: 'RETURN',
+                                    source: 'SELF_KIOSK'
+                                  })
+                                }
+                                className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-extrabold cursor-pointer"
+                              >
+                                คืนเล่มนี้
+                              </button>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+        </section>
+      )}
+
+      {/* =====================================================================
+          PATRON VIEW 3: สมัครสมาชิกห้องสมุด (สำหรับบุคคลภายนอก - External Member Registration)
+         ===================================================================== */}
+      {activeSubTab === 'EXTERNAL_MEMBER_REGISTER' && (
+        <section className="space-y-6">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+            {/* Online Registration Form for External Public / Alumni / EEC Workforce */}
+            <form
+              onSubmit={handleSubmitExternalRegistration}
+              className="lg:col-span-7 bg-white border border-slate-200 rounded-3xl p-6 shadow-xs space-y-4"
+            >
+              <div className="flex items-center justify-between gap-2 border-b border-slate-100 pb-3">
+                <div>
+                  <div className="text-xs font-bold text-amber-700 uppercase tracking-wider">
+                    SLiMS External Patron Registration
+                  </div>
+                  <h2 className="text-lg font-extrabold text-slate-900">
+                    แบบฟอร์มสมัครสมาชิกห้องสมุดออนไลน์ (สำหรับบุคคลภายนอก / ศิษย์เก่า / ชุมชนระยอง)
+                  </h2>
+                </div>
+                <span className="px-2.5 py-1 rounded-lg bg-amber-50 text-amber-900 border border-amber-200 text-[11px] font-bold">
+                  ส่งคำขออนุมัติสิทธิ์การยืม
+                </span>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                <div className="space-y-1">
+                  <label className="block text-xs font-bold text-slate-700">
+                    ชื่อ - นามสกุล ผู้สมัคร *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={externalRegForm.full_name}
+                    onChange={(e) =>
+                      setExternalRegForm((prev) => ({ ...prev, full_name: e.target.value }))
+                    }
+                    placeholder="เช่น นายกิตติศักดิ์ สายชล"
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-slate-50 focus:bg-white text-xs sm:text-sm font-semibold text-slate-900"
+                  />
+                </div>
+
+                <div className="space-y-1">
+                  <label className="block text-xs font-bold text-slate-700">
+                    เลขบัตรประจำตัวประชาชน (13 หลัก) *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    maxLength={13}
+                    value={externalRegForm.citizen_id}
+                    onChange={(e) =>
+                      setExternalRegForm((prev) => ({
+                        ...prev,
+                        citizen_id: e.target.value.replace(/\D/g, '').slice(0, 13)
+                      }))
+                    }
+                    placeholder="กรอกเลขบัตรประชาชน 13 หลัก"
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-slate-50 focus:bg-white font-mono text-xs sm:text-sm font-bold text-slate-900"
+                  />
+                </div>
+
+                <div className="space-y-1">
+                  <label className="block text-xs font-bold text-slate-700">
+                    เบอร์โทรศัพท์ติดต่อ *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={externalRegForm.phone}
+                    onChange={(e) =>
+                      setExternalRegForm((prev) => ({ ...prev, phone: e.target.value }))
+                    }
+                    placeholder="เช่น 089-XXX-XXXX"
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-slate-50 focus:bg-white text-xs sm:text-sm text-slate-900"
+                  />
+                </div>
+
+                <div className="space-y-1">
+                  <label className="block text-xs font-bold text-slate-700">
+                    อีเมล (Email)
+                  </label>
+                  <input
+                    type="email"
+                    value={externalRegForm.email}
+                    onChange={(e) =>
+                      setExternalRegForm((prev) => ({ ...prev, email: e.target.value }))
+                    }
+                    placeholder="example@email.com"
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-slate-50 focus:bg-white text-xs sm:text-sm text-slate-900"
+                  />
+                </div>
+
+                <div className="space-y-1">
+                  <label className="block text-xs font-bold text-slate-700">
+                    ประเภทผู้สมัครบุคคลภายนอก *
+                  </label>
+                  <select
+                    value={externalRegForm.applicant_category}
+                    onChange={(e) =>
+                      setExternalRegForm((prev) => ({
+                        ...prev,
+                        applicant_category: e.target.value as SlimsExternalMemberRequest['applicant_category']
+                      }))
+                    }
+                    className="w-full px-3 py-2.5 rounded-xl border border-slate-300 bg-white text-xs font-bold text-slate-900"
+                  >
+                    <option value="ประชาชนทั่วไปในจังหวัดระยอง">ประชาชนทั่วไปในจังหวัดระยอง</option>
+                    <option value="ศิษย์เก่า วทอ.ตากสินระยอง">ศิษย์เก่า วทอ.ตากสินระยอง</option>
+                    <option value="บุคลากรสถานประกอบการ EEC">บุคลากรสถานประกอบการเครือข่าย EEC</option>
+                    <option value="นักเรียน/นักศึกษาต่างสถาบัน">นักเรียน / นักศึกษาต่างสถาบัน</option>
+                  </select>
+                </div>
+
+                <div className="space-y-1">
+                  <label className="block text-xs font-bold text-slate-700">
+                    วงเงินประกัน/มัดจำการยืมที่ต้องการเลือก *
+                  </label>
+                  <select
+                    value={externalRegForm.deposit_amount_baht}
+                    onChange={(e) =>
+                      setExternalRegForm((prev) => ({
+                        ...prev,
+                        deposit_amount_baht: Number(e.target.value)
+                      }))
+                    }
+                    className="w-full px-3 py-2.5 rounded-xl border border-slate-300 bg-white text-xs font-extrabold text-[#0F2C59]"
+                  >
+                    <option value={300}>มัดจำ 300 บาท (สิทธิ์ยืมสูงสุด 2 เล่ม / 7 วัน)</option>
+                    <option value={500}>มัดจำ 500 บาท (สิทธิ์ยืมสูงสุด 3 เล่ม / 7 วัน)</option>
+                    <option value={1000}>มัดจำ 1,000 บาท (สิทธิ์ยืมสูงสุด 5 เล่ม / 14 วัน)</option>
+                  </select>
+                </div>
+
+                <div className="space-y-1">
+                  <label className="block text-xs font-bold text-slate-700">
+                    อาชีพ / ชื่อหน่วยงาน / สถานประกอบการ *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={externalRegForm.occupation_org}
+                    onChange={(e) =>
+                      setExternalRegForm((prev) => ({
+                        ...prev,
+                        occupation_org: e.target.value
+                      }))
+                    }
+                    placeholder="ระบุชื่อบริษัท หน่วยงาน หรืออาชีพปัจจุบัน"
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-slate-50 focus:bg-white text-xs sm:text-sm text-slate-900"
+                  />
+                </div>
+
+                <div className="space-y-1">
+                  <label className="block text-xs font-bold text-slate-700">
+                    หมวดสาขาวิชาที่สนใจสืบค้นและยืมหนังสือ
+                  </label>
+                  <select
+                    value={externalRegForm.interested_major_code}
+                    onChange={(e) =>
+                      setExternalRegForm((prev) => ({
+                        ...prev,
+                        interested_major_code: e.target.value
+                      }))
+                    }
+                    className="w-full px-3 py-2.5 rounded-xl border border-slate-300 bg-white text-xs font-bold text-slate-900"
+                  >
+                    {TRCT_10_MAJORS.map((m) => (
+                      <option key={m.code} value={m.code}>
+                        {m.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="sm:col-span-2 space-y-1">
+                  <label className="block text-xs font-bold text-slate-700">
+                    ที่อยู่ปัจจุบันที่สามารถติดต่อได้ *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={externalRegForm.address}
+                    onChange={(e) =>
+                      setExternalRegForm((prev) => ({ ...prev, address: e.target.value }))
+                    }
+                    placeholder="บ้านเลขที่ ตำบล อำเภอ จังหวัด รหัสไปรษณีย์"
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-slate-50 focus:bg-white text-xs sm:text-sm text-slate-900"
+                  />
+                </div>
+              </div>
+
+              <div className="flex items-center justify-end gap-3 pt-2">
+                <button
+                  type="submit"
+                  disabled={isSaving}
+                  className="px-6 py-3 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs sm:text-sm font-extrabold flex items-center gap-2 shadow-sm cursor-pointer"
+                >
+                  <UserPlus className="w-4 h-4" />
+                  <span>ส่งคำขอสมัครสมาชิกห้องสมุด (สำหรับบุคคลภายนอก)</span>
+                </button>
+              </div>
+            </form>
+
+            {/* Right Column: External Application Status Tracker & Issued Barcode Cards */}
+            <div className="lg:col-span-5 bg-white border border-slate-200 rounded-3xl p-6 shadow-xs space-y-4">
+              <div className="flex items-center justify-between gap-2 border-b border-slate-100 pb-3">
+                <div>
+                  <div className="text-xs font-bold text-[#0F2C59] uppercase">
+                    Application Status & Digital Barcode Pass
+                  </div>
+                  <h3 className="text-base font-extrabold text-slate-900">
+                    ตรวจสอบสถานะคำขอสมัครสมาชิกบุคคลภายนอก
+                  </h3>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMembershipInnerTab('EXTERNAL_APPROVAL');
+                    setActiveSubTab('MEMBERSHIP_MANAGEMENT');
+                  }}
+                  className="px-3 py-1.5 rounded-xl bg-[#8B1E1E] text-white text-[11px] font-extrabold cursor-pointer"
+                >
+                  ไปหน้าอนุมัติ (บรรณารักษ์)
+                </button>
+              </div>
+
+              <div className="space-y-3 max-h-[460px] overflow-y-auto pr-1">
+                {(
+                  libraryState.external_member_requests || INITIAL_EXTERNAL_MEMBER_REQUESTS
+                ).map((req) => (
+                  <div
+                    key={req.id}
+                    className="p-4 rounded-2xl border border-slate-200 bg-slate-50/70 space-y-2 text-xs"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-extrabold text-slate-900 text-sm">
+                        {req.full_name}
+                      </span>
+                      {req.status === 'APPROVED' ? (
+                        <span className="px-2.5 py-0.5 rounded-lg bg-emerald-100 text-emerald-800 font-extrabold text-[11px]">
+                          อนุมัติแล้ว • {req.assigned_member_barcode}
+                        </span>
+                      ) : req.status === 'REJECTED' ? (
+                        <span className="px-2.5 py-0.5 rounded-lg bg-rose-100 text-rose-800 font-extrabold text-[11px]">
+                          ไม่อนุมัติ
+                        </span>
+                      ) : (
+                        <span className="px-2.5 py-0.5 rounded-lg bg-amber-100 text-amber-900 font-extrabold text-[11px]">
+                          รอบรรณารักษ์อนุมัติ
+                        </span>
+                      )}
+                    </div>
+
+                    <div className="text-slate-600">
+                      ประเภท: <span className="font-bold text-slate-800">{req.applicant_category}</span> • ยื่นเมื่อ {formatThaiDateShort(req.request_date)}
+                    </div>
+                    <div className="text-slate-600">
+                      วงเงินมัดจำ: <span className="font-mono font-extrabold text-[#0F2C59]">{req.deposit_amount_baht.toLocaleString()} บาท</span> • สิทธิ์ยืม {req.approved_max_books} เล่ม ({req.approved_loan_days} วัน)
+                    </div>
+
+                    {req.status === 'APPROVED' && (
+                      <div className="pt-2 border-t border-slate-200 flex items-center justify-between gap-2">
+                        <span className="font-mono text-[11px] font-extrabold text-[#0F2C59]">
+                          บาร์โค้ดบัตรสมาชิก: {req.assigned_member_barcode}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setDigitalCardMember({
+                              member_id: req.assigned_member_barcode,
+                              full_name: req.full_name,
+                              member_type: 'EXTERNAL_PUBLIC',
+                              level_label: `สมาชิกบุคคลภายนอก (มัดจำ ${req.deposit_amount_baht} บาท)`,
+                              major_code: req.interested_major_code,
+                              major_name: req.interested_major_name,
+                              max_loan_limit: req.approved_max_books,
+                              loan_days_limit: req.approved_loan_days
+                            })
+                          }
+                          className="px-3 py-1.5 rounded-xl bg-[#0F2C59] text-white text-[11px] font-extrabold flex items-center gap-1.5 cursor-pointer"
+                        >
+                          <IdCard className="w-3.5 h-3.5 text-amber-300" />
+                          <span>ดูบัตรสมาชิกบาร์โค้ด</span>
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        </section>
+      )}
+
+      {/* =====================================================================
+          PATRON VIEW 4: ประวัติการยืมของฉัน (My Loan History & Renew)
+         ===================================================================== */}
+      {activeSubTab === 'MY_LOAN_HISTORY' && (
+        <section className="space-y-6">
+          {/* Top Member Selector & Patron Summary Card */}
+          <div className="bg-white border border-slate-200 rounded-3xl p-5 sm:p-6 shadow-xs space-y-4">
+            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-slate-100 pb-4">
+              <div>
+                <div className="text-xs font-bold text-[#8B1E1E] uppercase tracking-wider">
+                  SLiMS My Library Account & Online Renewal
+                </div>
+                <h2 className="text-lg font-extrabold text-slate-900">
+                  ประวัติการยืมของฉัน • รายการหนังสือที่กำลังยืม วันครบกำหนด และปุ่มกดยืมต่อ (Renew)
+                </h2>
+              </div>
+
+              <div className="flex items-center gap-2 flex-wrap">
+                <span className="text-xs font-bold text-slate-600">แสดงข้อมูลของสมาชิก:</span>
+                <select
+                  value={myHistoryMemberObj?.member_id || ''}
+                  onChange={(e) => setMyHistoryMemberId(e.target.value)}
+                  className="px-3.5 py-2 rounded-xl border border-slate-300 bg-slate-50 text-xs font-extrabold text-[#0F2C59]"
+                >
+                  {allLibraryMembers.map((m) => (
+                    <option key={m.member_id} value={m.member_id}>
+                      {m.member_id} - {m.full_name} ({m.level_label})
+                    </option>
+                  ))}
+                </select>
+                {myHistoryMemberObj && (
+                  <button
+                    type="button"
+                    onClick={() => setDigitalCardMember(myHistoryMemberObj)}
+                    className="px-3.5 py-2 rounded-xl bg-[#0F2C59] text-white text-xs font-extrabold flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <IdCard className="w-3.5 h-3.5 text-amber-300" />
+                    <span>บัตรสมาชิกของฉัน</span>
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {myHistoryMemberObj && (
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+                <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200">
+                  <div className="text-xs font-bold text-slate-500">ชื่อสมาชิก / รหัสบาร์โค้ด</div>
+                  <div className="text-base font-extrabold text-slate-900 mt-0.5">
+                    {myHistoryMemberObj.full_name}
+                  </div>
+                  <div className="text-xs font-mono font-bold text-[#0F2C59] mt-0.5">
+                    รหัสสมาชิก: {myHistoryMemberObj.member_id} • {myHistoryMemberObj.level_label}
+                  </div>
+                </div>
+
+                <div className="p-4 rounded-2xl bg-emerald-50 border border-emerald-200">
+                  <div className="text-xs font-bold text-emerald-800">หนังสือที่กำลังยืมอยู่ในปัจจุบัน</div>
+                  <div className="text-xl font-extrabold font-mono text-emerald-950 mt-0.5">
+                    {myActiveLoans.length} / {myHistoryMemberObj.max_loan_limit} เล่ม
+                  </div>
+                  <div className="text-xs text-emerald-700">
+                    สิทธิ์ยืมได้สูงสุด {myHistoryMemberObj.loan_days_limit} วันต่อครั้ง
+                  </div>
+                </div>
+
+                <div className="p-4 rounded-2xl bg-amber-50 border border-amber-200">
+                  <div className="text-xs font-bold text-amber-900">ประวัติการยืมสะสม & รายการจอง</div>
+                  <div className="text-xl font-extrabold font-mono text-amber-950 mt-0.5">
+                    คืนแล้ว {myReturnedLoans.length} เล่ม • จอง {myActiveReservations.length} เล่ม
+                  </div>
+                  <div className="text-xs text-amber-800">
+                    สามารถกดปุ่ม &ldquo;ยืมต่อ (Renew)&rdquo; ขยายเวลาส่งคืนได้ทันที
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* Currently Borrowed Books with Due Date & Renew Button */}
+            <div className="space-y-3 pt-2">
+              <h3 className="text-sm font-extrabold text-slate-900 flex items-center gap-2">
+                <BookOpen className="w-4 h-4 text-[#0F2C59]" />
+                <span>1) หนังสือที่กำลังยืมอยู่ • วันครบกำหนดส่ง • ปุ่มกดยืมต่อ (Renew)</span>
+              </h3>
+
+              {myActiveLoans.length === 0 ? (
+                <div className="p-6 rounded-2xl bg-slate-50 border border-slate-200 text-center text-xs text-slate-500 font-semibold">
+                  ปัจจุบันไม่มีหนังสือที่กำลังยืมอยู่ในชื่อของสมาชิกท่านนี้
+                </div>
+              ) : (
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left border-collapse text-xs">
+                    <thead>
+                      <tr className="border-b border-slate-200 bg-slate-50 text-[11px] font-extrabold text-slate-600 uppercase">
+                        <th className="py-3 px-3.5">รหัสบาร์โค้ด</th>
+                        <th className="py-3 px-3.5">ชื่อเรื่อง / หมวดสาขาวิชา</th>
+                        <th className="py-3 px-3.5">วันที่ยืม</th>
+                        <th className="py-3 px-3.5">วันครบกำหนดส่ง</th>
+                        <th className="py-3 px-3.5">สถานะ / จำนวนครั้งที่ยืมต่อ</th>
+                        <th className="py-3 px-3.5 text-right">กดยืมต่อ (Renew)</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-200">
+                      {myActiveLoans.map((loan) => {
+                        const overdueDays = calculateOverdueDays(loan.due_date);
+                        const fine =
+                          overdueDays * (loan.fine_per_day || libraryState.fine_rate_per_day || 5);
+                        return (
+                          <tr key={loan.id} className="hover:bg-slate-50">
+                            <td className="py-3 px-3.5 font-mono font-extrabold text-[#0F2C59]">
+                              {loan.item_code}
+                            </td>
+                            <td className="py-3 px-3.5">
+                              <div className="font-extrabold text-slate-900">{loan.book_title}</div>
+                              <div className="text-[11px] text-[#8B1E1E] font-semibold">
+                                DDC: {loan.ddc_call_no} • {loan.major_name}
+                              </div>
+                            </td>
+                            <td className="py-3 px-3.5 font-mono text-slate-700">
+                              {formatThaiDateShort(loan.loan_date)}
+                            </td>
+                            <td className="py-3 px-3.5 font-mono font-extrabold">
+                              <span className={overdueDays > 0 ? 'text-rose-700' : 'text-emerald-700'}>
+                                {formatThaiDateShort(loan.due_date)}
+                              </span>
+                            </td>
+                            <td className="py-3 px-3.5">
+                              {overdueDays > 0 ? (
+                                <span className="px-2.5 py-1 rounded-lg bg-rose-100 text-rose-800 font-extrabold text-[11px]">
+                                  เกินกำหนด {overdueDays} วัน (ค่าปรับ {fine} ฿)
+                                </span>
+                              ) : (
+                                <span className="px-2.5 py-1 rounded-lg bg-emerald-100 text-emerald-800 font-extrabold text-[11px]">
+                                  ปกติ • ยืมต่อแล้ว {loan.renew_count} ครั้ง
+                                </span>
+                              )}
+                            </td>
+                            <td className="py-3 px-3.5 text-right">
+                              <button
+                                type="button"
+                                onClick={() => handleRenewBook(loan)}
+                                className="px-3.5 py-2 rounded-xl bg-[#0F2C59] hover:bg-[#193d75] text-white text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer"
+                              >
+                                <RotateCcw className="w-3.5 h-3.5 text-amber-300" />
+                                <span>กดยืมต่อ (Renew +7 วัน)</span>
+                              </button>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+
+            {/* Past Returned History */}
+            <div className="space-y-2.5 pt-3 border-t border-slate-100">
+              <h3 className="text-sm font-extrabold text-slate-900 flex items-center gap-2">
+                <History className="w-4 h-4 text-slate-600" />
+                <span>2) ประวัติการคืนหนังสือย้อนหลัง ({myReturnedLoans.length} รายการ)</span>
+              </h3>
+              {myReturnedLoans.length === 0 ? (
+                <div className="p-4 rounded-2xl bg-slate-50 text-xs text-slate-500">
+                  ยังไม่มีประวัติการคืนหนังสือในรอบเซสชันนี้
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  {myReturnedLoans.map((ret) => (
+                    <div
+                      key={ret.id}
+                      className="p-3.5 rounded-2xl border border-slate-200 bg-slate-50/70 flex items-center justify-between gap-2 text-xs"
+                    >
+                      <div>
+                        <div className="font-mono font-extrabold text-[#0F2C59]">
+                          {ret.item_code}
+                        </div>
+                        <div className="font-bold text-slate-900">{ret.book_title}</div>
+                        <div className="text-[11px] text-slate-500">
+                          ยืม {formatThaiDateShort(ret.loan_date)} • คืนแล้วเมื่อ {formatThaiDateShort(ret.return_date)}
+                        </div>
+                      </div>
+                      <span className="px-2.5 py-1 rounded-lg bg-emerald-100 text-emerald-800 font-extrabold text-[11px]">
+                        คืนเรียบร้อย
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        </section>
+      )}
+
+      {/* =====================================================================
+          STAFF SUB-MODULE 2: เคาน์เตอร์ยืม-คืน (เจ้าหน้าที่ - Circulation) + Auto Barcode Scanner
          ===================================================================== */}
       {activeSubTab === 'CIRCULATION_DESK' && (
         <section className="space-y-6">
+          {/* Live Green/Red Barcode Scanner Status Banner for Staff Circulation Desk */}
+          {staffScannerBanner && (
+            <div
+              className={`rounded-3xl p-4 sm:p-5 border-2 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3 transition ${
+                staffScannerBanner.type === 'success'
+                  ? 'bg-emerald-50 border-emerald-500 text-emerald-950'
+                  : 'bg-rose-50 border-rose-500 text-rose-950'
+              }`}
+            >
+              <div className="flex items-start sm:items-center gap-3.5">
+                <div
+                  className={`w-11 h-11 rounded-2xl flex items-center justify-center shrink-0 text-white font-extrabold ${
+                    staffScannerBanner.type === 'success' ? 'bg-emerald-600' : 'bg-rose-600'
+                  }`}
+                >
+                  {staffScannerBanner.type === 'success' ? (
+                    <CheckCircle2 className="w-6 h-6" />
+                  ) : (
+                    <AlertTriangle className="w-6 h-6" />
+                  )}
+                </div>
+                <div>
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span
+                      className={`px-2 py-0.5 rounded text-[10px] font-mono font-extrabold uppercase ${
+                        staffScannerBanner.type === 'success'
+                          ? 'bg-emerald-600 text-white'
+                          : 'bg-rose-600 text-white'
+                      }`}
+                    >
+                      {staffScannerBanner.type === 'success'
+                        ? 'STAFF BARCODE SCAN SUCCESS'
+                        : 'STAFF BARCODE SCAN ERROR'}
+                    </span>
+                    <span className="text-xs font-mono font-bold opacity-75">
+                      รหัสล่าสุด: {staffScannerBanner.scannedCode} • เวลา {staffScannerBanner.timestamp}
+                    </span>
+                  </div>
+                  <div className="text-sm sm:text-base font-extrabold mt-0.5">
+                    {staffScannerBanner.title}
+                  </div>
+                  <div className="text-xs font-semibold opacity-90 mt-0.5">
+                    {staffScannerBanner.detail}
+                  </div>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-2 shrink-0 flex-wrap">
+                <div className="flex items-center gap-1 bg-white/90 p-1 rounded-xl border border-slate-300">
+                  {(
+                    [
+                      { id: 'AUTO_SMART', label: 'สแกนอัจฉริยะ (ยืม/คืน)' },
+                      { id: 'LOAN_ONLY', label: 'โหมดยืม' },
+                      { id: 'RETURN_ONLY', label: 'โหมดรับคืน' }
+                    ] as const
+                  ).map((m) => (
+                    <button
+                      key={m.id}
+                      type="button"
+                      onClick={() => {
+                        setStaffScanMode(m.id);
+                        setTimeout(() => staffBookInputRef.current?.focus(), 40);
+                      }}
+                      className={`px-2.5 py-1 rounded-lg text-[11px] font-extrabold cursor-pointer ${
+                        staffScanMode === m.id
+                          ? 'bg-[#8B1E1E] text-white'
+                          : 'text-slate-700 hover:bg-slate-100'
+                      }`}
+                    >
+                      {m.label}
+                    </button>
+                  ))}
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setStaffAutoFocusLock((prev) => !prev);
+                    setTimeout(() => staffBookInputRef.current?.focus(), 50);
+                  }}
+                  className={`px-3 py-2 rounded-xl text-xs font-extrabold border cursor-pointer ${
+                    staffAutoFocusLock
+                      ? 'bg-[#0F2C59] text-amber-300 border-[#0F2C59]'
+                      : 'bg-white text-slate-700 border-slate-300'
+                  }`}
+                >
+                  {staffAutoFocusLock ? 'Auto-Focus: เปิดตลอดเวลา' : 'Auto-Focus: ปิดชั่วคราว'}
+                </button>
+              </div>
+            </div>
+          )}
+
           {/* Top Barcode Scanner Console (Member ID + Item Code) */}
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-            {/* Left Card: Scan/Select Student or Staff ID (Linked to 418 Students DB) */}
+            {/* Left Card: Scan/Select Student or Staff ID (Linked to 418 Students DB + External Members) */}
             <div className="lg:col-span-6 bg-white border border-slate-200 rounded-3xl p-5 sm:p-6 shadow-xs space-y-4">
               <div className="flex items-center justify-between gap-2 border-b border-slate-100 pb-3">
                 <div className="flex items-center gap-2.5">
@@ -2250,37 +4136,42 @@ export const TrctSmartLibraryView: React.FC<TrctSmartLibraryViewProps> = ({
                   </div>
                   <div>
                     <div className="text-[11px] font-bold text-[#8B1E1E] uppercase">
-                      Step 1 • SLiMS Member Identification
+                      Step 1 • SLiMS Member Barcode Scanner (onKeyDown Enter)
                     </div>
                     <h3 className="text-base font-extrabold text-slate-900">
-                      สแกนหรือกรอกรหัสประจำตัวนักศึกษา / บุคลากร
+                      ยิงบาร์โค้ดบัตรสมาชิก หรือกรอกรหัสแล้วกด Enter
                     </h3>
                   </div>
                 </div>
                 <span className="px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-800 border border-emerald-200 text-[11px] font-bold">
-                  เชื่อมฐานข้อมูล 418 คน (10 สาขา)
+                  Auto-Focus พร้อมสแกน
                 </span>
               </div>
 
               <div className="space-y-2.5">
                 <label className="block text-xs font-bold text-slate-700">
-                  รหัสประจำตัวนักศึกษา / รหัสบุคลากร หรือค้นหาชื่อสมาชิก
+                  ช่องยิงบาร์โค้ดรหัสสมาชิก (กด Enter จากเครื่องสแกนเพื่อดึงข้อมูลสมาชิกทันทีโดยไม่ต้องคลิกเมาส์)
                 </label>
                 <div className="flex items-center gap-2">
                   <div className="relative flex-1">
                     <QrCode className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
                     <input
+                      ref={staffMemberInputRef}
                       type="text"
                       value={memberScanInput}
                       onChange={(e) => setMemberScanInput(e.target.value)}
-                      placeholder="เช่น 67301430001 หรือเลือกจากรายชื่อด้านล่าง..."
-                      className="w-full pl-10 pr-3.5 py-2.5 rounded-xl border border-slate-300 bg-slate-50 focus:bg-white text-xs sm:text-sm font-mono font-bold text-slate-900 focus:outline-none focus:border-[#0F2C59]"
+                      onKeyDown={(e) => handleMemberBarcodeKeyDown(e, 'STAFF_DESK')}
+                      placeholder="ยิงบาร์โค้ดรหัสสมาชิกแล้วกด Enter เช่น 67301430001..."
+                      className="w-full pl-10 pr-3.5 py-2.5 rounded-xl border-2 border-[#0F2C59] bg-slate-50 focus:bg-white text-xs sm:text-sm font-mono font-bold text-slate-900 focus:outline-none"
                     />
                   </div>
                   <select
                     value={selectedMember?.member_id || ''}
                     onChange={(e) => {
-                      if (e.target.value) setMemberScanInput(e.target.value);
+                      if (e.target.value) {
+                        setMemberScanInput(e.target.value);
+                        setTimeout(() => staffBookInputRef.current?.focus(), 40);
+                      }
                     }}
                     className="px-3 py-2.5 rounded-xl border border-slate-300 bg-white text-xs font-bold text-slate-800 max-w-[220px]"
                   >
@@ -2313,12 +4204,12 @@ export const TrctSmartLibraryView: React.FC<TrctSmartLibraryViewProps> = ({
                 </div>
               ) : (
                 <div className="p-4 rounded-2xl bg-amber-50 border border-amber-200 text-xs text-amber-900 font-semibold">
-                  กำลังใช้รหัสสมาชิกกำหนดเอง: <span className="font-mono font-bold">{memberScanInput || '-'}</span> (สามารถพิมพ์รหัสนักศึกษาใดก็ได้จาก 418 คนเพื่อทำรายการยืมทันที)
+                  กำลังใช้รหัสสมาชิกกำหนดเอง: <span className="font-mono font-bold">{memberScanInput || '-'}</span> (กด Enter เพื่อตรวจสอบรหัสสมาชิก หรือพิมพ์รหัสนักศึกษาใดก็ได้จาก 418 คน)
                 </div>
               )}
             </div>
 
-            {/* Right Card: Scan Item Barcode (Item Code) & Execute Loan */}
+            {/* Right Card: Scan Item Barcode (Item Code) & Execute Loan/Return on Enter */}
             <div className="lg:col-span-6 bg-white border border-slate-200 rounded-3xl p-5 sm:p-6 shadow-xs space-y-4">
               <div className="flex items-center justify-between gap-2 border-b border-slate-100 pb-3">
                 <div className="flex items-center gap-2.5">
@@ -2327,10 +4218,10 @@ export const TrctSmartLibraryView: React.FC<TrctSmartLibraryViewProps> = ({
                   </div>
                   <div>
                     <div className="text-[11px] font-bold text-[#8B1E1E] uppercase">
-                      Step 2 • SLiMS Item Barcode Check-out
+                      Step 2 • Auto-Focus Book Barcode Scanner (onKeyDown Enter)
                     </div>
                     <h3 className="text-base font-extrabold text-slate-900">
-                      สแกนรหัสบาร์โค้ดหนังสือ (Item Code) เพื่อยืม
+                      ยิงบาร์โค้ดหนังสือ (กด Enter ทำรายการยืม-คืนทันที & เคลียร์ช่องต่อเนื่อง)
                     </h3>
                   </div>
                 </div>
@@ -2343,7 +4234,7 @@ export const TrctSmartLibraryView: React.FC<TrctSmartLibraryViewProps> = ({
                     onChange={(e) => setLoanDaysDuration(Number(e.target.value))}
                     className="px-2 py-1 rounded-lg border border-slate-300 bg-slate-50 text-xs font-extrabold text-[#0F2C59]"
                   >
-                    <option value={7}>7 วัน (นักศึกษา ปวช.)</option>
+                    <option value={7}>7 วัน (ปวช./บุคคลภายนอก)</option>
                     <option value={10}>10 วัน (นักศึกษา ปวส.)</option>
                     <option value={14}>14 วัน (สายสนับสนุน)</option>
                     <option value={30}>30 วัน (ผู้บริหาร/ครู)</option>
@@ -2353,23 +4244,41 @@ export const TrctSmartLibraryView: React.FC<TrctSmartLibraryViewProps> = ({
 
               <div className="space-y-2.5">
                 <label className="block text-xs font-bold text-slate-700">
-                  รหัสบาร์โค้ดหนังสือ (Item Code) หรือเลือกหนังสือจากคลัง
+                  ช่องยิงบาร์โค้ดหนังสือ (Item Code) • กด Enter เพื่อทำรายการทันทีและเคลียร์ช่องพร้อมสแกนเล่มถัดไป
                 </label>
                 <div className="flex items-center gap-2">
                   <div className="relative flex-1">
-                    <Barcode className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                    <Barcode className="w-4 h-4 text-[#8B1E1E] absolute left-3.5 top-1/2 -translate-y-1/2" />
                     <input
+                      ref={staffBookInputRef}
                       type="text"
+                      autoFocus
                       value={itemBarcodeInput}
                       onChange={(e) => setItemBarcodeInput(e.target.value)}
-                      placeholder="เช่น TRCT-BK-629.8-002"
-                      className="w-full pl-10 pr-3.5 py-2.5 rounded-xl border border-slate-300 bg-slate-50 focus:bg-white text-xs sm:text-sm font-mono font-bold text-slate-900 focus:outline-none focus:border-[#8B1E1E]"
+                      onBlur={() => {
+                        if (staffAutoFocusLock && activeSubTab === 'CIRCULATION_DESK') {
+                          setTimeout(() => {
+                            if (
+                              document.activeElement !== staffMemberInputRef.current &&
+                              document.activeElement?.tagName !== 'SELECT'
+                            ) {
+                              staffBookInputRef.current?.focus();
+                            }
+                          }, 120);
+                        }
+                      }}
+                      onKeyDown={(e) => handleBookBarcodeKeyDown(e, 'STAFF_DESK')}
+                      placeholder="ยิงบาร์โค้ดหนังสือ เช่น TRCT-BK-629.8-002 แล้วกด Enter..."
+                      className="w-full pl-10 pr-3.5 py-2.5 rounded-xl border-2 border-[#8B1E1E] bg-rose-50/20 focus:bg-white text-xs sm:text-sm font-mono font-bold text-slate-900 focus:outline-none"
                     />
                   </div>
                   <select
                     value={scannedCatalogItem?.item_code || ''}
                     onChange={(e) => {
-                      if (e.target.value) setItemBarcodeInput(e.target.value);
+                      if (e.target.value) {
+                        setItemBarcodeInput(e.target.value);
+                        setTimeout(() => staffBookInputRef.current?.focus(), 40);
+                      }
                     }}
                     className="px-3 py-2.5 rounded-xl border border-slate-300 bg-white text-xs font-bold text-slate-800 max-w-[230px]"
                   >
@@ -2433,8 +4342,8 @@ export const TrctSmartLibraryView: React.FC<TrctSmartLibraryViewProps> = ({
                   </div>
                 </div>
               ) : (
-                <div className="p-4 rounded-2xl bg-rose-50 border border-rose-200 text-xs text-rose-800 font-semibold">
-                  ไม่พบรหัสบาร์โค้ดหนังสือที่ระบุ กรุณาเลือกจากรายการหนังสือในคลังด้านบน
+                <div className="p-4 rounded-2xl bg-emerald-50/70 border border-emerald-200 text-xs text-emerald-900 font-semibold">
+                  ช่องสแกนพร้อมรับบาร์โค้ดหนังสือเล่มถัดไป (ยิงบาร์โค้ดแล้วกดปุ่ม Enter เพื่อทำรายการยืม-คืนอัตโนมัติ)
                 </div>
               )}
             </div>
@@ -2601,7 +4510,7 @@ export const TrctSmartLibraryView: React.FC<TrctSmartLibraryViewProps> = ({
 
             {libraryState.reservations.filter((r) => r.status === 'ACTIVE').length === 0 ? (
               <div className="p-6 text-center text-xs text-slate-500 bg-slate-50 rounded-2xl">
-                ยังไม่มีคิวจองหนังสือในขณะนี้ (สามารถกดปุ่ม "จองหนังสือ" จากหน้า OPAC สำหรับเล่มที่ถูกยืมอยู่)
+                ยังไม่มีคิวจองหนังสือในขณะนี้ (สามารถกดปุ่ม &ldquo;จองหนังสือ&rdquo; จากหน้า OPAC ได้ทันที)
               </div>
             ) : (
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
@@ -3016,298 +4925,558 @@ export const TrctSmartLibraryView: React.FC<TrctSmartLibraryViewProps> = ({
       )}
 
       {/* =====================================================================
-          SUB-MODULE 4: ทะเบียนสมาชิกห้องสมุด (Membership)
+          SUB-MODULE 4: ทะเบียนสมาชิกห้องสมุด & อนุมัติสมาชิกบุคคลภายนอก (Membership)
          ===================================================================== */}
       {activeSubTab === 'MEMBERSHIP_MANAGEMENT' && (
         <section className="space-y-6">
-          {/* 4.1 Member Type Borrowing Privilege Matrix (4 Member Categories) */}
-          <div className="bg-white border border-slate-200 rounded-3xl p-5 sm:p-6 shadow-xs space-y-4">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 pb-4">
-              <div>
-                <div className="text-xs font-bold text-[#8B1E1E] uppercase tracking-wider">
-                  แท็บที่ 4 • SLiMS Member Type & Privilege Rules
-                </div>
-                <h2 className="text-lg font-extrabold text-slate-900">
-                  จัดการสิทธิ์การยืมแยกตามประเภทสมาชิก (กำหนดจำนวนเล่ม และจำนวนวันที่ยืมได้)
-                </h2>
-              </div>
+          {/* Inner Sub-Tab Switcher inside Membership Management */}
+          <div className="bg-white border border-slate-200 rounded-2xl p-2.5 shadow-xs flex items-center justify-between flex-wrap gap-2">
+            <div className="flex items-center gap-2 flex-wrap">
+              <button
+                type="button"
+                onClick={() => setMembershipInnerTab('DIRECTORY_PRIVILEGES')}
+                className={`px-4 py-2.5 rounded-xl text-xs font-extrabold flex items-center gap-2 transition cursor-pointer ${
+                  membershipInnerTab === 'DIRECTORY_PRIVILEGES'
+                    ? 'bg-[#0F2C59] text-white shadow-xs'
+                    : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                }`}
+              >
+                <IdCard className="w-4 h-4 text-amber-300" />
+                <span>4.1 ทะเบียนสมาชิกห้องสมุด & สิทธิ์การยืม (5 ประเภทสมาชิก)</span>
+              </button>
 
               <button
                 type="button"
-                disabled={isSaving}
-                onClick={handleSavePrivilegeRules}
-                className="px-4 py-2.5 rounded-xl bg-[#0F2C59] hover:bg-[#193d75] text-white text-xs font-extrabold flex items-center gap-2 shadow-xs cursor-pointer self-start sm:self-center"
+                onClick={() => setMembershipInnerTab('EXTERNAL_APPROVAL')}
+                className={`px-4 py-2.5 rounded-xl text-xs font-extrabold flex items-center gap-2 transition cursor-pointer ${
+                  membershipInnerTab === 'EXTERNAL_APPROVAL'
+                    ? 'bg-[#8B1E1E] text-white shadow-xs'
+                    : 'bg-amber-50 text-amber-900 border border-amber-200 hover:bg-amber-100'
+                }`}
               >
-                <Settings2 className="w-4 h-4 text-amber-300" />
-                <span>บันทึกการตั้งค่าสิทธิ์การยืมทั้งหมด</span>
+                <ShieldCheck className="w-4 h-4 text-amber-300" />
+                <span>4.2 อนุมัติสมาชิกบุคคลภายนอก (กำหนดวงเงินมัดจำ/สิทธิ์ยืม & ออกบาร์โค้ดบัตร)</span>
+                <span className="px-2 py-0.5 rounded-md bg-amber-300 text-slate-950 text-[10px] font-mono font-extrabold">
+                  รออนุมัติ {summaryStats.pendingExternalCount} รายการ
+                </span>
               </button>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
-              {(libraryState.privilege_rules || INITIAL_PRIVILEGE_RULES).map((rule) => (
-                <div
-                  key={rule.category_code}
-                  className="rounded-2xl border border-slate-200 bg-slate-50/70 p-4 flex flex-col justify-between space-y-3"
-                >
-                  <div className="space-y-1.5">
-                    <div className="flex items-center justify-between gap-2">
-                      <span
-                        className={`px-2.5 py-0.5 rounded-lg text-[11px] font-extrabold ${rule.badge_color}`}
-                      >
-                        {rule.category_name_th}
-                      </span>
-                      <span className="text-xs font-mono font-extrabold text-slate-700">
-                        {rule.total_members_count} คน
-                      </span>
+            <button
+              type="button"
+              onClick={() => setActiveSubTab('EXTERNAL_MEMBER_REGISTER')}
+              className="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+            >
+              <UserPlus className="w-3.5 h-3.5 text-amber-600" />
+              <span>เปิดฟอร์มสมัครออนไลน์ (บุคคลภายนอก)</span>
+            </button>
+          </div>
+
+          {/* 4.2 SUB-TAB: อนุมัติสมาชิกบุคคลภายนอก (External Member Approval Console) */}
+          {membershipInnerTab === 'EXTERNAL_APPROVAL' && (
+            <div className="bg-white border border-slate-200 rounded-3xl p-5 sm:p-6 shadow-xs space-y-5">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 pb-4">
+                <div>
+                  <div className="text-xs font-bold text-[#8B1E1E] uppercase tracking-wider">
+                    SLiMS Librarian External Membership Approval
+                  </div>
+                  <h2 className="text-lg font-extrabold text-slate-900">
+                    อนุมัติสมาชิกบุคคลภายนอก • กำหนดวงเงินมัดจำ • กำหนดสิทธิ์จำนวนเล่มที่ยืมได้ • ออกรหัสบาร์โค้ดบัตรสมาชิก
+                  </h2>
+                  <p className="text-xs text-slate-500 mt-0.5">
+                    ตรวจสอบคำขอลงทะเบียนออนไลน์จากบุคคลภายนอก กำหนดวงเงินประกันหนังสือและโควตาการยืม พร้อมออกบัตรสมาชิกบาร์โค้ดทันที
+                  </p>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <span className="px-3 py-1.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs font-extrabold">
+                    คำขอทั้งหมด {(libraryState.external_member_requests || INITIAL_EXTERNAL_MEMBER_REQUESTS).length} รายการ
+                  </span>
+                </div>
+              </div>
+
+              <div className="space-y-4">
+                {(
+                  libraryState.external_member_requests || INITIAL_EXTERNAL_MEMBER_REQUESTS
+                ).map((req) => (
+                  <div
+                    key={req.id}
+                    className={`rounded-2xl border p-5 space-y-4 transition ${
+                      req.status === 'PENDING'
+                        ? 'border-amber-300 bg-amber-50/40'
+                        : req.status === 'APPROVED'
+                        ? 'border-emerald-200 bg-emerald-50/30'
+                        : 'border-rose-200 bg-rose-50/30'
+                    }`}
+                  >
+                    <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 border-b border-slate-200/80 pb-3">
+                      <div className="space-y-1">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className="text-base font-extrabold text-slate-900">
+                            {req.full_name}
+                          </span>
+                          <span className="px-2.5 py-0.5 rounded-lg bg-[#0F2C59] text-amber-300 text-[11px] font-bold">
+                            {req.applicant_category}
+                          </span>
+                          {req.status === 'PENDING' && (
+                            <span className="px-2.5 py-0.5 rounded-lg bg-amber-400 text-slate-950 text-[11px] font-extrabold">
+                              รอตรวจสอบและอนุมัติ
+                            </span>
+                          )}
+                          {req.status === 'APPROVED' && (
+                            <span className="px-2.5 py-0.5 rounded-lg bg-emerald-600 text-white text-[11px] font-extrabold">
+                              อนุมัติแล้ว • ออกบัตร {req.assigned_member_barcode}
+                            </span>
+                          )}
+                          {req.status === 'REJECTED' && (
+                            <span className="px-2.5 py-0.5 rounded-lg bg-rose-600 text-white text-[11px] font-extrabold">
+                              ไม่อนุมัติคำขอ
+                            </span>
+                          )}
+                        </div>
+
+                        <div className="text-xs text-slate-700 flex items-center gap-4 flex-wrap">
+                          <span>
+                            เลขบัตรประชาชน: <strong className="font-mono">{req.citizen_id}</strong>
+                          </span>
+                          <span>
+                            โทรศัพท์: <strong className="font-mono">{req.phone}</strong>
+                          </span>
+                          <span>อีเมล: {req.email}</span>
+                          <span>วันที่ยื่นคำขอ: {formatThaiDateShort(req.request_date)}</span>
+                        </div>
+                        <div className="text-xs text-slate-600">
+                          หน่วยงาน/อาชีพ: <strong className="text-slate-900">{req.occupation_org}</strong> • ที่อยู่: {req.address} • หมวดสาขาที่สนใจ: <strong className="text-[#8B1E1E]">{req.interested_major_name}</strong>
+                        </div>
+                      </div>
+
+                      {/* Visual Barcode Preview for Member Card */}
+                      <div className="bg-white border border-slate-200 rounded-xl px-3 py-2 flex items-center gap-3 shrink-0 self-start">
+                        <VisualBarcodeBars
+                          code={req.assigned_member_barcode || 'EXT-69-0001'}
+                          heightClass="h-8"
+                        />
+                      </div>
                     </div>
-                    <p className="text-[11px] text-slate-600 leading-relaxed">
-                      {rule.target_group_desc}
+
+                    {/* Librarian Editable Controls: Deposit, Max Books, Loan Days, Barcode ID, and Approve Action */}
+                    <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-12 gap-3 items-end">
+                      <div className="xl:col-span-3 space-y-1">
+                        <label className="block text-[11px] font-extrabold text-slate-700">
+                          1) กำหนดวงเงินมัดจำประกันหนังสือ (บาท)
+                        </label>
+                        <input
+                          type="number"
+                          min={0}
+                          step={100}
+                          value={req.deposit_amount_baht}
+                          onChange={(e) =>
+                            handleUpdateExternalRequestField(
+                              req.id,
+                              'deposit_amount_baht',
+                              Number(e.target.value)
+                            )
+                          }
+                          className="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white font-mono text-xs font-extrabold text-[#0F2C59]"
+                        />
+                      </div>
+
+                      <div className="xl:col-span-2 space-y-1">
+                        <label className="block text-[11px] font-extrabold text-slate-700">
+                          2) สิทธิ์จำนวนเล่มที่ยืมได้
+                        </label>
+                        <input
+                          type="number"
+                          min={1}
+                          max={20}
+                          value={req.approved_max_books}
+                          onChange={(e) =>
+                            handleUpdateExternalRequestField(
+                              req.id,
+                              'approved_max_books',
+                              Number(e.target.value)
+                            )
+                          }
+                          className="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white font-mono text-xs font-extrabold text-emerald-800"
+                        />
+                      </div>
+
+                      <div className="xl:col-span-2 space-y-1">
+                        <label className="block text-[11px] font-extrabold text-slate-700">
+                          3) จำนวนวันที่ยืมได้ (วัน)
+                        </label>
+                        <input
+                          type="number"
+                          min={1}
+                          max={60}
+                          value={req.approved_loan_days}
+                          onChange={(e) =>
+                            handleUpdateExternalRequestField(
+                              req.id,
+                              'approved_loan_days',
+                              Number(e.target.value)
+                            )
+                          }
+                          className="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white font-mono text-xs font-extrabold text-[#8B1E1E]"
+                        />
+                      </div>
+
+                      <div className="xl:col-span-3 space-y-1">
+                        <label className="block text-[11px] font-extrabold text-slate-700">
+                          4) รหัสบาร์โค้ดบัตรสมาชิกบุคคลภายนอก
+                        </label>
+                        <div className="flex items-center gap-1.5">
+                          <input
+                            type="text"
+                            value={req.assigned_member_barcode}
+                            onChange={(e) =>
+                              handleUpdateExternalRequestField(
+                                req.id,
+                                'assigned_member_barcode',
+                                e.target.value.toUpperCase()
+                              )
+                            }
+                            className="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white font-mono text-xs font-extrabold text-[#0F2C59]"
+                          />
+                          <button
+                            type="button"
+                            onClick={() =>
+                              handleUpdateExternalRequestField(
+                                req.id,
+                                'assigned_member_barcode',
+                                `EXT-69-${Math.floor(1000 + Math.random() * 9000)}`
+                              )
+                            }
+                            title="สร้างรหัสบาร์โค้ดบัตรใหม่"
+                            className="p-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-[#0F2C59] cursor-pointer"
+                          >
+                            <Wand2 className="w-4 h-4" />
+                          </button>
+                        </div>
+                      </div>
+
+                      <div className="xl:col-span-2 flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => handleApproveExternalMemberRequest(req)}
+                          className="flex-1 py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold flex items-center justify-center gap-1.5 shadow-xs cursor-pointer"
+                        >
+                          <CheckCircle2 className="w-4 h-4" />
+                          <span>{req.status === 'APPROVED' ? 'ออกบัตร/อัปเดตสิทธิ์' : 'อนุมัติ & ออกบัตร'}</span>
+                        </button>
+
+                        {req.status !== 'REJECTED' && (
+                          <button
+                            type="button"
+                            onClick={() => handleRejectExternalMemberRequest(req.id)}
+                            title="ไม่อนุมัติคำขอ"
+                            className="p-2.5 rounded-xl bg-rose-100 hover:bg-rose-200 text-rose-700 cursor-pointer"
+                          >
+                            <X className="w-4 h-4" />
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* 4.1 Member Type Borrowing Privilege Matrix & Directory */}
+          {membershipInnerTab === 'DIRECTORY_PRIVILEGES' && (
+            <>
+              <div className="bg-white border border-slate-200 rounded-3xl p-5 sm:p-6 shadow-xs space-y-4">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 pb-4">
+                  <div>
+                    <div className="text-xs font-bold text-[#8B1E1E] uppercase tracking-wider">
+                      แท็บที่ 4 • SLiMS Member Type & Privilege Rules
+                    </div>
+                    <h2 className="text-lg font-extrabold text-slate-900">
+                      จัดการสิทธิ์การยืมแยกตามประเภทสมาชิก (กำหนดจำนวนเล่ม และจำนวนวันที่ยืมได้)
+                    </h2>
+                  </div>
+
+                  <button
+                    type="button"
+                    disabled={isSaving}
+                    onClick={handleSavePrivilegeRules}
+                    className="px-4 py-2.5 rounded-xl bg-[#0F2C59] hover:bg-[#193d75] text-white text-xs font-extrabold flex items-center gap-2 shadow-xs cursor-pointer self-start sm:self-center"
+                  >
+                    <Settings2 className="w-4 h-4 text-amber-300" />
+                    <span>บันทึกการตั้งค่าสิทธิ์การยืมทั้งหมด</span>
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-5 gap-4">
+                  {(libraryState.privilege_rules || INITIAL_PRIVILEGE_RULES).map((rule) => (
+                    <div
+                      key={rule.category_code}
+                      className="rounded-2xl border border-slate-200 bg-slate-50/70 p-4 flex flex-col justify-between space-y-3"
+                    >
+                      <div className="space-y-1.5">
+                        <div className="flex items-center justify-between gap-2">
+                          <span
+                            className={`px-2.5 py-0.5 rounded-lg text-[11px] font-extrabold ${rule.badge_color}`}
+                          >
+                            {rule.category_name_th}
+                          </span>
+                          <span className="text-xs font-mono font-extrabold text-slate-700">
+                            {rule.total_members_count} คน
+                          </span>
+                        </div>
+                        <p className="text-[11px] text-slate-600 leading-relaxed">
+                          {rule.target_group_desc}
+                        </p>
+                      </div>
+
+                      <div className="space-y-2 pt-2 border-t border-slate-200/80 text-xs">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-bold text-slate-700">จำนวนเล่มที่ยืมได้สูงสุด:</span>
+                          <div className="flex items-center gap-1">
+                            <input
+                              type="number"
+                              min={1}
+                              max={30}
+                              value={rule.max_loan_books}
+                              onChange={(e) =>
+                                handleUpdatePrivilegeRule(
+                                  rule.category_code,
+                                  'max_loan_books',
+                                  Number(e.target.value)
+                                )
+                              }
+                              className="w-14 px-2 py-1 rounded-lg border border-slate-300 bg-white text-center font-mono font-extrabold text-[#0F2C59]"
+                            />
+                            <span className="text-slate-600 font-semibold">เล่ม</span>
+                          </div>
+                        </div>
+
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-bold text-slate-700">จำนวนวันที่ยืมได้ต่อครั้ง:</span>
+                          <div className="flex items-center gap-1">
+                            <input
+                              type="number"
+                              min={1}
+                              max={90}
+                              value={rule.loan_days_limit}
+                              onChange={(e) =>
+                                handleUpdatePrivilegeRule(
+                                  rule.category_code,
+                                  'loan_days_limit',
+                                  Number(e.target.value)
+                                )
+                              }
+                              className="w-14 px-2 py-1 rounded-lg border border-slate-300 bg-white text-center font-mono font-extrabold text-[#8B1E1E]"
+                            />
+                            <span className="text-slate-600 font-semibold">วัน</span>
+                          </div>
+                        </div>
+
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-bold text-slate-700">สิทธิ์ยืมต่อ (Renew):</span>
+                          <div className="flex items-center gap-1">
+                            <input
+                              type="number"
+                              min={0}
+                              max={10}
+                              value={rule.max_renew_times}
+                              onChange={(e) =>
+                                handleUpdatePrivilegeRule(
+                                  rule.category_code,
+                                  'max_renew_times',
+                                  Number(e.target.value)
+                                )
+                              }
+                              className="w-14 px-2 py-1 rounded-lg border border-slate-300 bg-white text-center font-mono font-bold text-slate-800"
+                            />
+                            <span className="text-slate-600 font-semibold">ครั้ง</span>
+                          </div>
+                        </div>
+
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-bold text-slate-700">ค่าปรับเกินกำหนด:</span>
+                          <div className="flex items-center gap-1">
+                            <input
+                              type="number"
+                              min={0}
+                              max={100}
+                              value={rule.fine_per_day_baht}
+                              onChange={(e) =>
+                                handleUpdatePrivilegeRule(
+                                  rule.category_code,
+                                  'fine_per_day_baht',
+                                  Number(e.target.value)
+                                )
+                              }
+                              className="w-14 px-2 py-1 rounded-lg border border-slate-300 bg-white text-center font-mono font-bold text-rose-700"
+                            />
+                            <span className="text-slate-600 font-semibold">฿/วัน</span>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              {/* Member Directory + Add New Member + Print Digital Library Card */}
+              <div className="bg-white border border-slate-200 rounded-3xl p-5 sm:p-6 shadow-xs space-y-4">
+                <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-slate-100 pb-4">
+                  <div>
+                    <h3 className="text-base sm:text-lg font-extrabold text-slate-900">
+                      ทะเบียนรายชื่อสมาชิกห้องสมุด & พิมพ์บัตรสมาชิกห้องสมุดดิจิทัล
+                    </h3>
+                    <p className="text-xs text-slate-500">
+                      รองรับผู้บริหาร/ครู, บุคลากรสายสนับสนุน 5 กลุ่มงาน, นักศึกษา ปวช. (272 คน), ปวส. (146 คน) และสมาชิกบุคคลภายนอก
                     </p>
                   </div>
 
-                  <div className="space-y-2 pt-2 border-t border-slate-200/80 text-xs">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="font-bold text-slate-700">จำนวนเล่มที่ยืมได้สูงสุด:</span>
-                      <div className="flex items-center gap-1">
-                        <input
-                          type="number"
-                          min={1}
-                          max={30}
-                          value={rule.max_loan_books}
-                          onChange={(e) =>
-                            handleUpdatePrivilegeRule(
-                              rule.category_code,
-                              'max_loan_books',
-                              Number(e.target.value)
-                            )
-                          }
-                          className="w-16 px-2 py-1 rounded-lg border border-slate-300 bg-white text-center font-mono font-extrabold text-[#0F2C59]"
-                        />
-                        <span className="text-slate-600 font-semibold">เล่ม</span>
-                      </div>
-                    </div>
-
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="font-bold text-slate-700">จำนวนวันที่ยืมได้ต่อครั้ง:</span>
-                      <div className="flex items-center gap-1">
-                        <input
-                          type="number"
-                          min={1}
-                          max={90}
-                          value={rule.loan_days_limit}
-                          onChange={(e) =>
-                            handleUpdatePrivilegeRule(
-                              rule.category_code,
-                              'loan_days_limit',
-                              Number(e.target.value)
-                            )
-                          }
-                          className="w-16 px-2 py-1 rounded-lg border border-slate-300 bg-white text-center font-mono font-extrabold text-[#8B1E1E]"
-                        />
-                        <span className="text-slate-600 font-semibold">วัน</span>
-                      </div>
-                    </div>
-
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="font-bold text-slate-700">สิทธิ์ยืมต่อ (Renew):</span>
-                      <div className="flex items-center gap-1">
-                        <input
-                          type="number"
-                          min={0}
-                          max={10}
-                          value={rule.max_renew_times}
-                          onChange={(e) =>
-                            handleUpdatePrivilegeRule(
-                              rule.category_code,
-                              'max_renew_times',
-                              Number(e.target.value)
-                            )
-                          }
-                          className="w-16 px-2 py-1 rounded-lg border border-slate-300 bg-white text-center font-mono font-bold text-slate-800"
-                        />
-                        <span className="text-slate-600 font-semibold">ครั้ง</span>
-                      </div>
-                    </div>
-
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="font-bold text-slate-700">ค่าปรับเกินกำหนด:</span>
-                      <div className="flex items-center gap-1">
-                        <input
-                          type="number"
-                          min={0}
-                          max={100}
-                          value={rule.fine_per_day_baht}
-                          onChange={(e) =>
-                            handleUpdatePrivilegeRule(
-                              rule.category_code,
-                              'fine_per_day_baht',
-                              Number(e.target.value)
-                            )
-                          }
-                          className="w-16 px-2 py-1 rounded-lg border border-slate-300 bg-white text-center font-mono font-bold text-rose-700"
-                        />
-                        <span className="text-slate-600 font-semibold">฿/วัน</span>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-
-          {/* 4.2 Member Directory + Add New Member + Print Digital Library Card */}
-          <div className="bg-white border border-slate-200 rounded-3xl p-5 sm:p-6 shadow-xs space-y-4">
-            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-slate-100 pb-4">
-              <div>
-                <h3 className="text-base sm:text-lg font-extrabold text-slate-900">
-                  ทะเบียนรายชื่อสมาชิกห้องสมุด & พิมพ์บัตรสมาชิกห้องสมุดดิจิทัล
-                </h3>
-                <p className="text-xs text-slate-500">
-                  รองรับผู้บริหาร/ครู, บุคลากรสายสนับสนุน 5 กลุ่มงาน, นักศึกษา ปวช. (272 คน) และนักศึกษา ปวส. (146 คน)
-                </p>
-              </div>
-
-              {/* Quick Add Member Form */}
-              <form
-                onSubmit={handleAddCustomMember}
-                className="flex flex-wrap items-center gap-2"
-              >
-                <input
-                  type="text"
-                  required
-                  value={newMemberForm.member_id}
-                  onChange={(e) =>
-                    setNewMemberForm((prev) => ({ ...prev, member_id: e.target.value }))
-                  }
-                  placeholder="รหัสสมาชิกใหม่..."
-                  className="px-3 py-2 rounded-xl border border-slate-300 text-xs font-mono font-bold text-slate-900 w-36"
-                />
-                <input
-                  type="text"
-                  required
-                  value={newMemberForm.full_name}
-                  onChange={(e) =>
-                    setNewMemberForm((prev) => ({ ...prev, full_name: e.target.value }))
-                  }
-                  placeholder="ชื่อ-นามสกุลสมาชิก..."
-                  className="px-3 py-2 rounded-xl border border-slate-300 text-xs font-semibold text-slate-900 w-44"
-                />
-                <select
-                  value={newMemberForm.member_type}
-                  onChange={(e) =>
-                    setNewMemberForm((prev) => ({
-                      ...prev,
-                      member_type: e.target.value as SlimsMemberCategoryCode
-                    }))
-                  }
-                  className="px-2.5 py-2 rounded-xl border border-slate-300 text-xs font-bold text-slate-800"
-                >
-                  <option value="EXECUTIVE_TEACHER">ผู้บริหาร/ครู</option>
-                  <option value="SUPPORT_STAFF">บุคลากรสายสนับสนุน</option>
-                  <option value="STUDENT_VOC">นักศึกษา ปวช.</option>
-                  <option value="STUDENT_HVOC">นักศึกษา ปวส.</option>
-                </select>
-                <button
-                  type="submit"
-                  className="px-3.5 py-2 rounded-xl bg-[#8B1E1E] hover:bg-[#701616] text-white text-xs font-extrabold flex items-center gap-1.5 cursor-pointer"
-                >
-                  <Plus className="w-3.5 h-3.5 text-amber-300" />
-                  <span>เพิ่มสมาชิก</span>
-                </button>
-              </form>
-            </div>
-
-            {/* Search & Category Filter */}
-            <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
-              <div className="flex items-center gap-1.5 flex-wrap">
-                {(
-                  [
-                    { id: 'ALL', label: 'ทั้งหมด' },
-                    { id: 'EXECUTIVE_TEACHER', label: 'ผู้บริหาร/ครู' },
-                    { id: 'SUPPORT_STAFF', label: 'บุคลากรสายสนับสนุน' },
-                    { id: 'STUDENT_VOC', label: 'นักศึกษา ปวช.' },
-                    { id: 'STUDENT_HVOC', label: 'นักศึกษา ปวส.' }
-                  ] as const
-                ).map((tab) => (
-                  <button
-                    key={tab.id}
-                    type="button"
-                    onClick={() => setMemberTypeFilter(tab.id)}
-                    className={`px-3 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer ${
-                      memberTypeFilter === tab.id
-                        ? 'bg-[#0F2C59] text-white'
-                        : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
-                    }`}
+                  {/* Quick Add Member Form */}
+                  <form
+                    onSubmit={handleAddCustomMember}
+                    className="flex flex-wrap items-center gap-2"
                   >
-                    {tab.label}
-                  </button>
-                ))}
-              </div>
+                    <input
+                      type="text"
+                      required
+                      value={newMemberForm.member_id}
+                      onChange={(e) =>
+                        setNewMemberForm((prev) => ({ ...prev, member_id: e.target.value }))
+                      }
+                      placeholder="รหัสสมาชิกใหม่..."
+                      className="px-3 py-2 rounded-xl border border-slate-300 text-xs font-mono font-bold text-slate-900 w-36"
+                    />
+                    <input
+                      type="text"
+                      required
+                      value={newMemberForm.full_name}
+                      onChange={(e) =>
+                        setNewMemberForm((prev) => ({ ...prev, full_name: e.target.value }))
+                      }
+                      placeholder="ชื่อ-นามสกุลสมาชิก..."
+                      className="px-3 py-2 rounded-xl border border-slate-300 text-xs font-semibold text-slate-900 w-44"
+                    />
+                    <select
+                      value={newMemberForm.member_type}
+                      onChange={(e) =>
+                        setNewMemberForm((prev) => ({
+                          ...prev,
+                          member_type: e.target.value as SlimsMemberCategoryCode
+                        }))
+                      }
+                      className="px-2.5 py-2 rounded-xl border border-slate-300 text-xs font-bold text-slate-800"
+                    >
+                      <option value="EXECUTIVE_TEACHER">ผู้บริหาร/ครู</option>
+                      <option value="SUPPORT_STAFF">บุคลากรสายสนับสนุน</option>
+                      <option value="STUDENT_VOC">นักศึกษา ปวช.</option>
+                      <option value="STUDENT_HVOC">นักศึกษา ปวส.</option>
+                      <option value="EXTERNAL_PUBLIC">สมาชิกบุคคลภายนอก</option>
+                    </select>
+                    <button
+                      type="submit"
+                      className="px-3.5 py-2 rounded-xl bg-[#8B1E1E] hover:bg-[#701616] text-white text-xs font-extrabold flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <Plus className="w-3.5 h-3.5 text-amber-300" />
+                      <span>เพิ่มสมาชิก</span>
+                    </button>
+                  </form>
+                </div>
 
-              <div className="relative sm:w-72">
-                <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                <input
-                  type="text"
-                  value={memberSearchQuery}
-                  onChange={(e) => setMemberSearchQuery(e.target.value)}
-                  placeholder="ค้นหารหัสสมาชิก หรือชื่อ-นามสกุล..."
-                  className="w-full pl-9 pr-3 py-2 rounded-xl border border-slate-300 text-xs text-slate-900"
-                />
-              </div>
-            </div>
-
-            {/* Member Cards Grid with Print Digital Library Card Button */}
-            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3.5">
-              {filteredDirectoryMembers.map((member) => (
-                <div
-                  key={member.member_id}
-                  className="p-4 rounded-2xl border border-slate-200 bg-slate-50/70 hover:bg-white transition flex flex-col justify-between gap-3"
-                >
-                  <div className="space-y-1.5">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="px-2.5 py-0.5 rounded-md bg-[#0F2C59] text-amber-300 font-mono text-[11px] font-extrabold">
-                        {member.member_id}
-                      </span>
-                      <span className="text-[11px] font-bold text-emerald-700">
-                        ยืมได้ {member.max_loan_limit} เล่ม • {member.loan_days_limit} วัน
-                      </span>
-                    </div>
-                    <div className="text-sm font-extrabold text-slate-900">
-                      {member.full_name}
-                    </div>
-                    <div className="text-xs font-semibold text-slate-600">
-                      ประเภท: <span className="text-slate-900">{member.level_label}</span>
-                    </div>
-                    <div className="text-[11px] font-bold text-[#8B1E1E]">
-                      สังกัด/สาขา: {member.major_name}
-                    </div>
+                {/* Search & Category Filter */}
+                <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    {(
+                      [
+                        { id: 'ALL', label: 'ทั้งหมด' },
+                        { id: 'EXECUTIVE_TEACHER', label: 'ผู้บริหาร/ครู' },
+                        { id: 'SUPPORT_STAFF', label: 'บุคลากรสายสนับสนุน' },
+                        { id: 'STUDENT_VOC', label: 'นักศึกษา ปวช.' },
+                        { id: 'STUDENT_HVOC', label: 'นักศึกษา ปวส.' },
+                        { id: 'EXTERNAL_PUBLIC', label: 'สมาชิกบุคคลภายนอก' }
+                      ] as const
+                    ).map((tab) => (
+                      <button
+                        key={tab.id}
+                        type="button"
+                        onClick={() => setMemberTypeFilter(tab.id)}
+                        className={`px-3 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer ${
+                          memberTypeFilter === tab.id
+                            ? 'bg-[#0F2C59] text-white'
+                            : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                        }`}
+                      >
+                        {tab.label}
+                      </button>
+                    ))}
                   </div>
 
-                  <div className="pt-2.5 border-t border-slate-200/80 flex items-center justify-between gap-2">
-                    <button
-                      type="button"
-                      onClick={() => setDigitalCardMember(member)}
-                      className="flex-1 py-2 px-3 rounded-xl bg-[#0F2C59] hover:bg-[#193d75] text-white text-xs font-extrabold flex items-center justify-center gap-1.5 transition cursor-pointer"
-                    >
-                      <IdCard className="w-3.5 h-3.5 text-amber-300" />
-                      <span>พิมพ์บัตรสมาชิกห้องสมุดดิจิทัล</span>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setMemberScanInput(member.member_id);
-                        setActiveSubTab('CIRCULATION_DESK');
-                      }}
-                      className="py-2 px-2.5 rounded-xl bg-slate-200/80 hover:bg-slate-300 text-slate-800 text-xs font-bold cursor-pointer"
-                    >
-                      ยืม-คืน
-                    </button>
+                  <div className="relative sm:w-72">
+                    <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                    <input
+                      type="text"
+                      value={memberSearchQuery}
+                      onChange={(e) => setMemberSearchQuery(e.target.value)}
+                      placeholder="ค้นหารหัสสมาชิก หรือชื่อ-นามสกุล..."
+                      className="w-full pl-9 pr-3 py-2 rounded-xl border border-slate-300 text-xs text-slate-900"
+                    />
                   </div>
                 </div>
-              ))}
-            </div>
-          </div>
+
+                {/* Member Cards Grid with Print Digital Library Card Button */}
+                <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3.5">
+                  {filteredDirectoryMembers.map((member) => (
+                    <div
+                      key={member.member_id}
+                      className="p-4 rounded-2xl border border-slate-200 bg-slate-50/70 hover:bg-white transition flex flex-col justify-between gap-3"
+                    >
+                      <div className="space-y-1.5">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="px-2.5 py-0.5 rounded-md bg-[#0F2C59] text-amber-300 font-mono text-[11px] font-extrabold">
+                            {member.member_id}
+                          </span>
+                          <span className="text-[11px] font-bold text-emerald-700">
+                            ยืมได้ {member.max_loan_limit} เล่ม • {member.loan_days_limit} วัน
+                          </span>
+                        </div>
+                        <div className="text-sm font-extrabold text-slate-900">
+                          {member.full_name}
+                        </div>
+                        <div className="text-xs font-semibold text-slate-600">
+                          ประเภท: <span className="text-slate-900">{member.level_label}</span>
+                        </div>
+                        <div className="text-[11px] font-bold text-[#8B1E1E]">
+                          สังกัด/สาขา: {member.major_name}
+                        </div>
+                      </div>
+
+                      <div className="pt-2.5 border-t border-slate-200/80 flex items-center justify-between gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setDigitalCardMember(member)}
+                          className="flex-1 py-2 px-3 rounded-xl bg-[#0F2C59] hover:bg-[#193d75] text-white text-xs font-extrabold flex items-center justify-center gap-1.5 transition cursor-pointer"
+                        >
+                          <IdCard className="w-3.5 h-3.5 text-amber-300" />
+                          <span>พิมพ์บัตรสมาชิกห้องสมุดดิจิทัล</span>
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setMemberScanInput(member.member_id);
+                            setActiveSubTab('CIRCULATION_DESK');
+                          }}
+                          className="py-2 px-2.5 rounded-xl bg-slate-200/80 hover:bg-slate-300 text-slate-800 text-xs font-bold cursor-pointer"
+                        >
+                          ยืม-คืน
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </>
+          )}
         </section>
       )}
 

@@ -695,6 +695,20 @@ export const initialModules: SystemModule[] = [
     route_path: '/resource/org-chart',
     created_at: '2026-01-01T08:00:00Z',
     updated_at: '2026-01-01T08:00:00Z'
+  },
+  {
+    id: 'mod-resc-09',
+    code: 'MOD-RESC-09',
+    name_th: 'ระบบควบคุมและรายงานพัสดุออนไลน์',
+    name_en: 'Online Inventory Control & Reporting System (v5.5.0)',
+    description: 'ระบบควบคุมและรายงานพัสดุออนไลน์ (v5.5.0 - กลุ่มงานบริหารทรัพยากร) สั่งพิมพ์ใบเบิกพัสดุขนาด A4 และส่งออกรายงาน Google Sheets',
+    category: 'บริหารทรัพยากร',
+    icon: 'PackageCheck',
+    color: '#d97706',
+    status: 'ACTIVE',
+    route_path: '/resource/inventory-online',
+    created_at: '2026-01-01T08:00:00Z',
+    updated_at: '2026-01-01T08:00:00Z'
   }
 ];
 
@@ -737,7 +751,8 @@ export const initialModuleAssignments: ModuleAssignment[] = [
   { id: 'asgn-025', module_id: 'mod-resc-05', department_id: 'dept-resource', status: 'ACTIVE', assigned_by_user_id: 'usr-001', effective_date: '2026-01-01T00:00:00Z', expired_date: null, created_at: '2026-01-01T00:00:00Z' },
   { id: 'asgn-026', module_id: 'mod-resc-06', department_id: 'dept-resource', status: 'ACTIVE', assigned_by_user_id: 'usr-001', effective_date: '2026-01-01T00:00:00Z', expired_date: null, created_at: '2026-01-01T00:00:00Z' },
   { id: 'asgn-027', module_id: 'mod-resc-07', department_id: 'dept-resource', status: 'ACTIVE', assigned_by_user_id: 'usr-001', effective_date: '2026-01-01T00:00:00Z', expired_date: null, created_at: '2026-01-01T00:00:00Z' },
-  { id: 'asgn-028', module_id: 'mod-resc-08', department_id: 'dept-resource', status: 'ACTIVE', assigned_by_user_id: 'usr-001', effective_date: '2026-01-01T00:00:00Z', expired_date: null, created_at: '2026-01-01T00:00:00Z' }
+  { id: 'asgn-028', module_id: 'mod-resc-08', department_id: 'dept-resource', status: 'ACTIVE', assigned_by_user_id: 'usr-001', effective_date: '2026-01-01T00:00:00Z', expired_date: null, created_at: '2026-01-01T00:00:00Z' },
+  { id: 'asgn-031', module_id: 'mod-resc-09', department_id: 'dept-resource', status: 'ACTIVE', assigned_by_user_id: 'usr-001', effective_date: '2026-01-01T00:00:00Z', expired_date: null, created_at: '2026-01-01T00:00:00Z' }
 ];
 
 // CRITICAL: All data records are tied strictly to module_id.
