@@ -46,6 +46,11 @@ import { ExecutivePersonnelDirectoryView } from './components/directory/Executiv
 import { TrctSmartLibraryView } from './components/library/TrctSmartLibraryView.tsx';
 import { TrctEduSmartView } from './components/edusmart/TrctEduSmartView.tsx';
 import { Std02WebhookSyncView } from './components/std02/Std02WebhookSyncView.tsx';
+import {
+  RoleTaskDelegationView,
+  UserDelegationProfile,
+  resolveDelegationForUser
+} from './components/delegation/RoleTaskDelegationView.tsx';
 import { CheckCircle2, AlertTriangle } from 'lucide-react';
 import {
   COLLEGE_LOGO_SRC,
@@ -57,11 +62,33 @@ import {
 } from './constants/brandingAssets.ts';
 import { canUserUploadAvatarForAnyone } from './utils/avatarUpload.ts';
 
-export function getAllowedTabsForUser(user: EnrichedAuthUser | null): string[] {
+export function getAllowedTabsForUser(
+  user: EnrichedAuthUser | null,
+  delegationsMap: Record<string, UserDelegationProfile> = {}
+): string[] {
   if (!user) return [];
   const role = user.role_code;
+  const userDelegation = resolveDelegationForUser(user, delegationsMap);
+  const delegatedTabs = Array.isArray(userDelegation?.assigned_sidebar_tabs)
+    ? userDelegation.assigned_sidebar_tabs
+    : [];
+
+  // 1. กฎการแสดงผลเมนูด้านข้าง (Strict Menu Visibility):
+  // เมนู "TRCT EduSmart (ควบคุมการเรียนการสอน)", "ติดตามพิกัด GPS & SOS",
+  // "ทะเบียนนักเรียน ศธ.02" และ "เชื่อมต่อระบบ ศธ.02 (STD02 Sync)"
+  // แสดงผลเป็นค่าเริ่มต้นเฉพาะ "แอดมินหลัก (Super Admin)" และ "แอดมินรอง (Deputy Admin)" เท่านั้น
+  // ส่วนผู้ใช้งานทั่วไปให้ซ่อนเมนูเหล่านี้ทั้งหมดจนกว่าจะได้รับมอบหมาย
   if (role === 'STUDENT' || role === 'PARENT') {
-    return ['student_portal', 'trct_edusmart', 'smart_library', 'std02_sync', 'gps_tracking', 'org_chart', 'personnel_directory', 'profile'];
+    return Array.from(
+      new Set([
+        'student_portal',
+        'smart_library',
+        'org_chart',
+        'personnel_directory',
+        'profile',
+        ...delegatedTabs
+      ])
+    );
   }
   if (role === 'SUPER_ADMIN') {
     return [
@@ -77,6 +104,7 @@ export function getAllowedTabsForUser(user: EnrichedAuthUser | null): string[] {
       'std02_sync',
       'workflow',
       'departments',
+      'role_task_delegation',
       'users',
       'student_portal',
       'profile',
@@ -97,42 +125,51 @@ export function getAllowedTabsForUser(user: EnrichedAuthUser | null): string[] {
       'std02_sync',
       'workflow',
       'departments',
+      'role_task_delegation',
       'users',
       'profile'
     ];
   }
-  const hasAcademicRegistry = user.department_id === 'dept-acad';
-  const isHrStaff = canUserUploadAvatarForAnyone(user);
+
+  const isHrStaff =
+    user.department_id === 'dept-resource' ||
+    /บุคลากร|บุคคล|ทรัพยากร|hr/i.test(user.position_title || '') ||
+    /hr/i.test(user.username || '');
+  const isGroupAdmin =
+    role === 'DEPARTMENT_ADMIN' || Boolean(userDelegation?.is_group_admin);
+  const canAccessDelegationMenu = isHrStaff || isGroupAdmin;
+
   if (role === 'DEPARTMENT_ADMIN') {
-    return [
+    return Array.from(
+      new Set([
+        'my_workspace',
+        'operations',
+        'org_chart',
+        'personnel_directory',
+        'smart_library',
+        'workflow',
+        'role_task_delegation',
+        'users',
+        'profile',
+        ...delegatedTabs
+      ])
+    );
+  }
+
+  // STAFF, MODULE_LEAD, TEACHER -> ซ่อน 4 เมนูควบคุมพิเศษเป็นค่าเริ่มต้น จนกว่าจะได้รับมอบหมายใน delegatedTabs
+  return Array.from(
+    new Set([
       'my_workspace',
-      'trct_edusmart',
       'operations',
       'org_chart',
       'personnel_directory',
       'smart_library',
-      'gps_tracking',
-      ...(hasAcademicRegistry ? ['student_registry'] : []),
-      'std02_sync',
-      'workflow',
-      'users',
-      'profile'
-    ];
-  }
-  // STAFF, MODULE_LEAD, TEACHER -> strictly scoped to own workspace, trct_edusmart, dept operations, org_chart, personnel_directory, smart_library, gps_tracking, profile (plus users if HR staff)
-  return [
-    'my_workspace',
-    'trct_edusmart',
-    'operations',
-    'org_chart',
-    'personnel_directory',
-    'smart_library',
-    'gps_tracking',
-    ...(hasAcademicRegistry ? ['student_registry'] : []),
-    'std02_sync',
-    ...(isHrStaff ? ['users'] : []),
-    'profile'
-  ];
+      ...(canAccessDelegationMenu ? ['role_task_delegation'] : []),
+      ...(isHrStaff ? ['users'] : []),
+      'profile',
+      ...delegatedTabs
+    ])
+  );
 }
 
 export function getDefaultTabForUser(user: EnrichedAuthUser | null): string {
@@ -155,6 +192,7 @@ export default function App() {
   const [auditLogs, setAuditLogs] = useState<SystemAuditLog[]>([]);
   const [stats, setStats] = useState<DatabaseStats | null>(null);
   const [systemConfig, setSystemConfig] = useState<SystemConfig | null>(null);
+  const [delegationsMap, setDelegationsMap] = useState<Record<string, UserDelegationProfile>>({});
 
   const [currentUser, setCurrentUser] = useState<EnrichedAuthUser | null>(null);
 
@@ -236,13 +274,14 @@ export default function App() {
         return;
       }
 
-      const [meRes, deptsRes, modsRes, asgnsRes, recsRes, configRes] = await Promise.all([
+      const [meRes, deptsRes, modsRes, asgnsRes, recsRes, configRes, delegRes] = await Promise.all([
         safeJsonFetch('/api/auth/current-user'),
         safeJsonFetch('/api/departments'),
         safeJsonFetch('/api/modules'),
         safeJsonFetch('/api/module-assignments'),
         safeJsonFetch('/api/data-records'),
-        safeJsonFetch('/api/system/config')
+        safeJsonFetch('/api/system/config'),
+        safeJsonFetch('/api/role-delegations/state')
       ]);
 
       if (meRes?.authenticated && meRes?.data) {
@@ -253,6 +292,12 @@ export default function App() {
       if (asgnsRes.success) setAssignments(asgnsRes.data);
       if (recsRes.success) setRecords(recsRes.data);
       if (configRes.success) setSystemConfig(configRes.data);
+      if (delegRes?.success && delegRes?.data) {
+        setDelegationsMap(delegRes.data);
+        if (Array.isArray(delegRes.users) && delegRes.users.length > 0) {
+          setUsers(delegRes.users);
+        }
+      }
 
       if (isManagerOrHr) {
         const [usersRes, rolesRes] = await Promise.all([
@@ -530,7 +575,7 @@ export default function App() {
     );
   }
 
-  const allowedTabs = getAllowedTabsForUser(currentUser);
+  const allowedTabs = getAllowedTabsForUser(currentUser, delegationsMap);
   const effectiveTab = allowedTabs.includes(activeTab) ? activeTab : getDefaultTabForUser(currentUser);
 
   return (
@@ -708,6 +753,18 @@ export default function App() {
             assignments={assignments}
             onOpenTransferModal={handleOpenTransferModal}
             onSelectModule={handleSelectModule}
+          />
+        )}
+
+        {effectiveTab === 'role_task_delegation' && (
+          <RoleTaskDelegationView
+            currentUser={currentUser}
+            users={users}
+            departments={departments}
+            modules={modules}
+            delegationsMap={delegationsMap}
+            onDelegationsUpdated={setDelegationsMap}
+            onShowToast={showToast}
           />
         )}
 

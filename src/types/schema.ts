@@ -120,7 +120,7 @@ export interface User {
   role_code: UserRoleCode;
   department_id?: string; // Default organizational placement
   student_code?: string | null;
-  login_mode?: 'STAFF' | 'STUDENT' | 'PARENT';
+  login_mode?: 'STAFF' | 'STUDENT' | 'PARENT' | 'SANDBOX_DEMO';
   avatar_url?: string;
   is_active: boolean;
   created_at: string;

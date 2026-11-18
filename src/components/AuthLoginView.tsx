@@ -2,9 +2,11 @@
  * @license
  * SPDX-License-Identifier: Apache-2.0
  *
- * Dual-Mode Real PostgreSQL Authentication Portal:
- * 1) Staff / Teacher / Executive Portal (Email / Username + Password + Registration)
- * 2) Student / Parent Portal (Student Code + Citizen ID or Birth Date)
+ * หน้าเข้าสู่ระบบรวม 4 บทบาท (4-Role Unified Authentication & Sandbox Demo Portal):
+ * 1. บุคลากร / ครู / ผู้บริหาร (Staff & Admin)
+ * 2. นักเรียน / นักศึกษา (Student Portal)
+ * 3. ผู้ปกครอง (Parent Portal)
+ * 4. บุคคลภายนอก / ทดลองใช้งาน (Guest / Sandbox Demo)
  */
 
 import React, { useState, useEffect } from 'react';
@@ -35,7 +37,15 @@ import {
   GraduationCap,
   Users,
   IdCard,
-  Hash
+  Hash,
+  Sparkles,
+  BookOpen,
+  MessageSquare,
+  CalendarCheck,
+  MapPin,
+  BellRing,
+  Play,
+  Database
 } from 'lucide-react';
 
 export type EnrichedAuthUser = User & {
@@ -47,20 +57,30 @@ interface AuthLoginViewProps {
   onAuthenticated: (user: EnrichedAuthUser) => void;
 }
 
+type RoleTabId = 'STAFF_ADMIN' | 'STUDENT_PORTAL' | 'PARENT_PORTAL' | 'GUEST_SANDBOX_DEMO';
+
 export const AuthLoginView: React.FC<AuthLoginViewProps> = ({ onAuthenticated }) => {
-  const [portalGroup, setPortalGroup] = useState<'staff' | 'student'>('staff');
+  const [activeRoleTab, setActiveRoleTab] = useState<RoleTabId>('STAFF_ADMIN');
   const [staffSubMode, setStaffSubMode] = useState<'login' | 'register'>('login');
   const [departments, setDepartments] = useState<Department[]>([]);
 
-  // Staff Login fields
+  // 1. Staff & Admin Login fields
   const [identifier, setIdentifier] = useState('');
   const [loginPassword, setLoginPassword] = useState('');
   const [showLoginPw, setShowLoginPw] = useState(false);
 
-  // Student / Parent Login fields
-  const [studentLoginType, setStudentLoginType] = useState<'STUDENT' | 'PARENT'>('STUDENT');
+  // 2. Student Portal Login fields
   const [studentCode, setStudentCode] = useState('');
   const [studentCredential, setStudentCredential] = useState('');
+
+  // 3. Parent Portal Login fields
+  const [parentStudentCode, setParentStudentCode] = useState('');
+  const [parentCredential, setParentCredential] = useState('');
+
+  // 4. Guest / Sandbox Demo Mode persona selection
+  const [demoPersona, setDemoPersona] = useState<'FULL_SYSTEM' | 'STUDENT_DEMO' | 'PARENT_DEMO'>(
+    'FULL_SYSTEM'
+  );
 
   // Staff Register fields
   const [regFullName, setRegFullName] = useState('');
@@ -90,6 +110,13 @@ export const AuthLoginView: React.FC<AuthLoginViewProps> = ({ onAuthenticated })
       });
   }, []);
 
+  const handleSelectRoleTab = (tab: RoleTabId) => {
+    setActiveRoleTab(tab);
+    setError(null);
+    setInfoMessage(null);
+  };
+
+  // Tab 1: Staff & Admin Login
   const handleStaffLoginSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
@@ -126,13 +153,14 @@ export const AuthLoginView: React.FC<AuthLoginViewProps> = ({ onAuthenticated })
     }
   };
 
+  // Tab 2: Student Portal Login
   const handleStudentLoginSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
     setInfoMessage(null);
 
     if (!studentCode.trim() || !studentCredential.trim()) {
-      setError('กรุณากรอกรหัสประจำตัวนักเรียน และเลขบัตรประชาชน หรือวันเดือนปีเกิด');
+      setError('กรุณากรอกรหัสนักศึกษา และเลขบัตรประชาชน 13 หลัก หรือวันเดือนปีเกิด');
       return;
     }
 
@@ -144,12 +172,12 @@ export const AuthLoginView: React.FC<AuthLoginViewProps> = ({ onAuthenticated })
         body: JSON.stringify({
           student_code: studentCode.trim(),
           credential: studentCredential.trim(),
-          login_type: studentLoginType
+          login_type: 'STUDENT'
         })
       });
       const json = await res.json();
       if (!res.ok || !json.success || !json.data) {
-        throw new Error(json.error || 'รหัสประจำตัวนักเรียน หรือเลขบัตรประชาชน/วันเกิดไม่ถูกต้อง');
+        throw new Error(json.error || 'รหัสนักศึกษา หรือเลขบัตรประชาชน/วันเกิดไม่ถูกต้อง');
       }
 
       if (json.token) {
@@ -157,12 +185,79 @@ export const AuthLoginView: React.FC<AuthLoginViewProps> = ({ onAuthenticated })
       }
       onAuthenticated(json.data);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'เกิดข้อผิดพลาดในการตรวจสอบข้อมูลนักเรียน');
+      setError(err instanceof Error ? err.message : 'เกิดข้อผิดพลาดในการตรวจสอบข้อมูลนักศึกษา');
     } finally {
       setSubmitting(false);
     }
   };
 
+  // Tab 3: Parent Portal Login
+  const handleParentLoginSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    setInfoMessage(null);
+
+    if (!parentStudentCode.trim() || !parentCredential.trim()) {
+      setError('กรุณากรอกเลขประจำตัวนักเรียน และเลขบัตรประชาชน 13 หลัก หรือวันเดือนปีเกิดของบุตรหลาน');
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      const res = await fetch('/api/auth/student-login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          student_code: parentStudentCode.trim(),
+          credential: parentCredential.trim(),
+          login_type: 'PARENT'
+        })
+      });
+      const json = await res.json();
+      if (!res.ok || !json.success || !json.data) {
+        throw new Error(json.error || 'เลขประจำตัวนักเรียน หรือเลขบัตรประชาชน/วันเกิดไม่ถูกต้อง');
+      }
+
+      if (json.token) {
+        window.localStorage.setItem(AUTH_TOKEN_STORAGE_KEY, json.token);
+      }
+      onAuthenticated(json.data);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'เกิดข้อผิดพลาดในการตรวจสอบข้อมูลผู้ปกครอง');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  // Tab 4: Guest / Sandbox Demo Mode Login
+  const handleEnterSandboxDemo = async () => {
+    setError(null);
+    setInfoMessage(null);
+    setSubmitting(true);
+
+    try {
+      const res = await fetch('/api/auth/demo-login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ persona: demoPersona })
+      });
+      const json = await res.json();
+      if (!res.ok || !json.success || !json.data) {
+        throw new Error(json.error || 'ไม่สามารถเปิดโหมดทดลองใช้งานระบบได้');
+      }
+
+      if (json.token) {
+        window.localStorage.setItem(AUTH_TOKEN_STORAGE_KEY, json.token);
+      }
+      onAuthenticated(json.data);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'เกิดข้อผิดพลาดในการเข้าสู่โหมดทดลองใช้งาน');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  // Staff Registration
   const handleRegisterSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
@@ -212,11 +307,53 @@ export const AuthLoginView: React.FC<AuthLoginViewProps> = ({ onAuthenticated })
     }
   };
 
-  return (
-    <div className="min-h-screen bg-gradient-to-br from-sky-50 via-white to-emerald-50 flex flex-col justify-center py-10 px-4 sm:px-6 lg:px-8">
-      <div className="h-1.5 fixed top-0 left-0 right-0 bg-gradient-to-r from-amber-500 via-sky-600 to-emerald-500 z-40" />
+  const ROLE_TABS: {
+    id: RoleTabId;
+    stepNum: string;
+    shortTitle: string;
+    subtitle: string;
+    activeClass: string;
+    icon: React.ComponentType<{ className?: string }>;
+  }[] = [
+    {
+      id: 'STAFF_ADMIN',
+      stepNum: '1',
+      shortTitle: 'บุคลากร / ครู / ผู้บริหาร',
+      subtitle: 'Staff & Admin',
+      activeClass: 'bg-[#0F2C59] text-white border-[#0F2C59] shadow-md',
+      icon: Briefcase
+    },
+    {
+      id: 'STUDENT_PORTAL',
+      stepNum: '2',
+      shortTitle: 'นักเรียน / นักศึกษา',
+      subtitle: 'Student Portal',
+      activeClass: 'bg-emerald-700 text-white border-emerald-700 shadow-md',
+      icon: GraduationCap
+    },
+    {
+      id: 'PARENT_PORTAL',
+      stepNum: '3',
+      shortTitle: 'ผู้ปกครอง',
+      subtitle: 'Parent Portal',
+      activeClass: 'bg-amber-600 text-white border-amber-600 shadow-md',
+      icon: Users
+    },
+    {
+      id: 'GUEST_SANDBOX_DEMO',
+      stepNum: '4',
+      shortTitle: 'บุคคลภายนอก / ทดลองใช้งาน',
+      subtitle: 'Guest / Sandbox Demo',
+      activeClass: 'bg-[#8B1E1E] text-white border-[#8B1E1E] shadow-md',
+      icon: Sparkles
+    }
+  ];
 
-      <div className="max-w-xl w-full mx-auto space-y-6 pb-14">
+  return (
+    <div className="min-h-screen bg-gradient-to-br from-sky-50 via-white to-emerald-50 flex flex-col justify-center py-8 px-4 sm:px-6 lg:px-8 font-sans">
+      <div className="h-1.5 fixed top-0 left-0 right-0 bg-gradient-to-r from-[#8B1E1E] via-[#0F2C59] to-amber-500 z-40" />
+
+      <div className="max-w-3xl w-full mx-auto space-y-6 pb-14">
         {/* Institutional Dual Logos Header */}
         <div className="text-center space-y-3">
           <div className="flex items-center justify-center gap-4">
@@ -225,65 +362,71 @@ export const AuthLoginView: React.FC<AuthLoginViewProps> = ({ onAuthenticated })
               data-supabase-src={SUPABASE_COLLEGE_LOGO_URL}
               onError={handleCollegeLogoError}
               alt="ตราสัญลักษณ์ วิทยาลัยเทคโนโลยีและอาชีวศึกษาตากสินระยอง"
-              className="w-[82px] h-[82px] sm:w-[101px] sm:h-[101px] rounded-full overflow-hidden object-cover bg-white border-2 border-sky-300 shadow-md shrink-0"
+              className="w-[80px] h-[80px] sm:w-[94px] sm:h-[94px] rounded-full overflow-hidden object-cover bg-white border-2 border-sky-300 shadow-md shrink-0"
             />
             <img
               src={PAO_RAYONG_LOGO_SRC}
               data-supabase-src={SUPABASE_PAO_LOGO_URL}
               onError={handlePaoLogoError}
               alt="ตราสัญลักษณ์ องค์การบริหารส่วนจังหวัดระยอง"
-              className="w-[78px] h-[78px] sm:w-[96px] sm:h-[96px] rounded-full overflow-hidden object-cover bg-white border-2 border-amber-300 shadow-md shrink-0"
+              className="w-[76px] h-[76px] sm:w-[90px] sm:h-[90px] rounded-full overflow-hidden object-cover bg-white border-2 border-amber-300 shadow-md shrink-0"
             />
           </div>
           <div>
-            <span className="inline-block text-xs font-bold tracking-wide text-amber-800 bg-amber-50 px-3 py-1 rounded-md border border-amber-200">
-              สังกัด องค์การบริหารส่วนจังหวัดระยอง
+            <span className="inline-block text-xs font-bold tracking-wide text-amber-900 bg-amber-50 px-3 py-1 rounded-md border border-amber-200">
+              สังกัด กองการศึกษา ศาสนาและวัฒนธรรม • องค์การบริหารส่วนจังหวัดระยอง
             </span>
-            <h1 className="text-[clamp(1.1rem,3.6vw,1.75rem)] font-extrabold text-slate-900 mt-2 leading-tight whitespace-nowrap">
+            <h1 className="text-[clamp(1.15rem,3.4vw,1.75rem)] font-extrabold text-slate-900 mt-2 leading-tight">
               วิทยาลัยเทคโนโลยีและอาชีวศึกษาตากสินระยอง
             </h1>
-            <p className="text-sm text-slate-600 font-semibold mt-1">
-              ระบบสารสนเทศเพื่อการบริหารจัดการสถานศึกษา และบริการนักเรียน/ผู้ปกครอง
+            <p className="text-xs sm:text-sm text-slate-600 font-semibold mt-1">
+              TRCT EduSmart & ERP Platform • เลือกบทบาทผู้ใช้งานเพื่อเข้าสู่ระบบภายในหน้าเดียว
             </p>
           </div>
         </div>
 
-        {/* Main Card */}
-        <div className="bg-white border border-slate-200 rounded-2xl shadow-xl overflow-hidden">
-          {/* Primary Portal Group Tabs: Staff vs Student/Parent */}
-          <div className="grid grid-cols-2 bg-slate-100 border-b border-slate-200 p-1.5 gap-1.5">
-            <button
-              type="button"
-              onClick={() => {
-                setPortalGroup('staff');
-                setError(null);
-                setInfoMessage(null);
-              }}
-              className={`py-3 px-4 rounded-xl text-sm font-bold flex items-center justify-center gap-2 transition cursor-pointer ${
-                portalGroup === 'staff'
-                  ? 'bg-sky-600 text-white shadow-sm'
-                  : 'text-slate-700 hover:bg-white'
-              }`}
-            >
-              <Briefcase className="w-4 h-4 shrink-0" />
-              <span>สำหรับบุคลากร</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setPortalGroup('student');
-                setError(null);
-                setInfoMessage(null);
-              }}
-              className={`py-3 px-4 rounded-xl text-sm font-bold flex items-center justify-center gap-2 transition cursor-pointer ${
-                portalGroup === 'student'
-                  ? 'bg-emerald-600 text-white shadow-sm'
-                  : 'text-slate-700 hover:bg-white'
-              }`}
-            >
-              <GraduationCap className="w-4 h-4 shrink-0" />
-              <span>สำหรับนักเรียน / ผู้ปกครอง</span>
-            </button>
+        {/* Main Unified Login Card with 4 Role Tabs */}
+        <div className="bg-white border border-slate-200 rounded-3xl shadow-xl overflow-hidden">
+          {/* 4-Role Selector Tabs */}
+          <div className="p-2.5 bg-slate-100/90 border-b border-slate-200">
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-2">
+              {ROLE_TABS.map((tab) => {
+                const Icon = tab.icon;
+                const isActive = activeRoleTab === tab.id;
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => handleSelectRoleTab(tab.id)}
+                    className={`p-3 rounded-2xl border text-left transition-all cursor-pointer flex items-start gap-2.5 ${
+                      isActive
+                        ? tab.activeClass
+                        : 'bg-white hover:bg-slate-50 text-slate-800 border-slate-200/90'
+                    }`}
+                  >
+                    <div
+                      className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 mt-0.5 ${
+                        isActive ? 'bg-white/20 text-amber-300' : 'bg-slate-100 text-slate-600'
+                      }`}
+                    >
+                      <Icon className="w-4 h-4" />
+                    </div>
+                    <div className="min-w-0">
+                      <div
+                        className={`text-[10px] font-mono font-bold uppercase ${
+                          isActive ? 'text-amber-200' : 'text-slate-400'
+                        }`}
+                      >
+                        บทบาทที่ {tab.stepNum} • {tab.subtitle}
+                      </div>
+                      <div className="text-xs font-extrabold leading-snug truncate">
+                        {tab.shortTitle}
+                      </div>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
           </div>
 
           <div className="p-6 sm:p-8 space-y-5">
@@ -302,40 +445,44 @@ export const AuthLoginView: React.FC<AuthLoginViewProps> = ({ onAuthenticated })
             )}
 
             {/* ============================================================== */}
-            {/* GROUP 1: STAFF / TEACHER / EXECUTIVE LOGIN & REGISTRATION      */}
+            {/* ROLE TAB 1: บุคลากร / ครู / ผู้บริหาร (Staff & Admin)          */}
             {/* ============================================================== */}
-            {portalGroup === 'staff' && (
+            {activeRoleTab === 'STAFF_ADMIN' && (
               <div className="space-y-4">
-                <div className="flex items-center justify-between gap-2 pb-3 border-b border-slate-100">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-slate-100">
                   <div>
-                    <h2 className="text-base font-bold text-slate-900">
+                    <div className="text-[11px] font-bold text-[#0F2C59] uppercase tracking-wider">
+                      1. บุคลากร / ครู / ผู้บริหาร (Staff & Admin)
+                    </div>
+                    <h2 className="text-base sm:text-lg font-extrabold text-slate-900">
                       {staffSubMode === 'login'
-                        ? 'เข้าสู่ระบบบุคลากร (ครู / เจ้าหน้าที่ / ผู้บริหาร)'
+                        ? 'เข้าสู่ระบบบริหารงานภายในวิทยาลัยฯ'
                         : 'ลงทะเบียนบัญชีบุคลากรใหม่'}
                     </h2>
                     <p className="text-xs text-slate-500">
                       {staffSubMode === 'login'
-                        ? 'ใช้อีเมลองค์กรหรือชื่อผู้ใช้งาน เพื่อเข้าสู่ระบบปฏิบัติการ'
-                        : 'สำหรับครูและเจ้าหน้าที่ใหม่ (ผู้ดูแลระบบสามารถกำหนดกลุ่มงานและสิทธิ์เพิ่มเติมได้)'}
+                        ? 'สำหรับผู้บริหาร ครูผู้สอน 10 สาขาวิชา และเจ้าหน้าที่สายสนับสนุน 5 กลุ่มงาน'
+                        : 'สำหรับครูและเจ้าหน้าที่ใหม่เพื่อขอสิทธิ์ปฏิบัติงานในกลุ่มงาน'}
                     </p>
                   </div>
+
                   <button
                     type="button"
                     onClick={() => {
                       setStaffSubMode(staffSubMode === 'login' ? 'register' : 'login');
                       setError(null);
                     }}
-                    className="px-3 py-1.5 rounded-lg text-xs font-bold border border-slate-300 bg-slate-50 hover:bg-white text-slate-700 flex items-center gap-1.5 shrink-0 cursor-pointer"
+                    className="px-3.5 py-2 rounded-xl text-xs font-bold border border-slate-300 bg-slate-50 hover:bg-white text-slate-700 flex items-center gap-1.5 self-start sm:self-center shrink-0 cursor-pointer"
                   >
                     {staffSubMode === 'login' ? (
                       <>
                         <UserPlus className="w-3.5 h-3.5 text-emerald-600" />
-                        <span>ลงทะเบียนใหม่</span>
+                        <span>ลงทะเบียนบุคลากรใหม่</span>
                       </>
                     ) : (
                       <>
                         <LogIn className="w-3.5 h-3.5 text-sky-600" />
-                        <span>กลับหน้าล็อกอิน</span>
+                        <span>กลับหน้าเข้าสู่ระบบ</span>
                       </>
                     )}
                   </button>
@@ -354,8 +501,8 @@ export const AuthLoginView: React.FC<AuthLoginViewProps> = ({ onAuthenticated })
                           required
                           value={identifier}
                           onChange={(e) => setIdentifier(e.target.value)}
-                          placeholder="เช่น name@trct.ac.th"
-                          className="w-full pl-10 pr-4 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm text-slate-900 focus:outline-none focus:border-sky-500 focus:bg-white font-mono"
+                          placeholder="เช่น admin หรือ name@trct.ac.th"
+                          className="w-full pl-10 pr-4 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm text-slate-900 focus:outline-none focus:border-[#0F2C59] focus:bg-white font-mono"
                         />
                       </div>
                     </div>
@@ -372,7 +519,7 @@ export const AuthLoginView: React.FC<AuthLoginViewProps> = ({ onAuthenticated })
                           value={loginPassword}
                           onChange={(e) => setLoginPassword(e.target.value)}
                           placeholder="กรอกรหัสผ่าน"
-                          className="w-full pl-10 pr-11 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm text-slate-900 focus:outline-none focus:border-sky-500 focus:bg-white font-mono"
+                          className="w-full pl-10 pr-11 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm text-slate-900 focus:outline-none focus:border-[#0F2C59] focus:bg-white font-mono"
                         />
                         <button
                           type="button"
@@ -388,17 +535,17 @@ export const AuthLoginView: React.FC<AuthLoginViewProps> = ({ onAuthenticated })
                     <button
                       type="submit"
                       disabled={submitting}
-                      className="w-full py-3 rounded-xl bg-gradient-to-r from-sky-600 to-blue-700 hover:from-sky-700 hover:to-blue-800 text-white text-sm font-bold shadow-md transition flex items-center justify-center gap-2 disabled:opacity-50 cursor-pointer"
+                      className="w-full py-3 rounded-xl bg-gradient-to-r from-[#0F2C59] to-blue-800 hover:from-[#163A70] hover:to-blue-900 text-white text-sm font-extrabold shadow-md transition flex items-center justify-center gap-2 disabled:opacity-50 cursor-pointer"
                     >
                       {submitting ? (
                         <>
                           <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-                          <span>กำลังตรวจสอบสิทธิ์...</span>
+                          <span>กำลังตรวจสอบสิทธิ์บุคลากร...</span>
                         </>
                       ) : (
                         <>
-                          <LogIn className="w-4 h-4" />
-                          <span>เข้าสู่ระบบบุคลากร</span>
+                          <LogIn className="w-4 h-4 text-amber-300" />
+                          <span>เข้าสู่ระบบบริหารงานภายในวิทยาลัยฯ (Staff & Admin)</span>
                         </>
                       )}
                     </button>
@@ -478,7 +625,7 @@ export const AuthLoginView: React.FC<AuthLoginViewProps> = ({ onAuthenticated })
                             type="text"
                             value={regPosition}
                             onChange={(e) => setRegPosition(e.target.value)}
-                            placeholder="เช่น เจ้าหน้าที่บริหารงานทั่วไป"
+                            placeholder="เช่น ครูผู้สอน / เจ้าหน้าที่"
                             className="w-full pl-9 pr-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs text-slate-900 focus:outline-none focus:border-emerald-500 focus:bg-white"
                           />
                         </div>
@@ -563,50 +710,45 @@ export const AuthLoginView: React.FC<AuthLoginViewProps> = ({ onAuthenticated })
             )}
 
             {/* ============================================================== */}
-            {/* GROUP 2: STUDENT & PARENT PORTAL LOGIN                         */}
+            {/* ROLE TAB 2: นักเรียน / นักศึกษา (Student Portal)               */}
             {/* ============================================================== */}
-            {portalGroup === 'student' && (
+            {activeRoleTab === 'STUDENT_PORTAL' && (
               <form onSubmit={handleStudentLoginSubmit} className="space-y-4">
-                <div className="pb-3 border-b border-slate-100">
-                  <h2 className="text-base font-bold text-slate-900">
-                    เข้าสู่ระบบบริการนักเรียน / ผู้ปกครอง
+                <div className="pb-3 border-b border-slate-100 space-y-2">
+                  <div className="text-[11px] font-bold text-emerald-700 uppercase tracking-wider">
+                    2. นักเรียน / นักศึกษา (Student Portal)
+                  </div>
+                  <h2 className="text-base sm:text-lg font-extrabold text-slate-900">
+                    เข้าสู่ระบบด้วยรหัสนักศึกษา (ปวช. / ปวส. 10 สาขาวิชา)
                   </h2>
-                  <p className="text-xs text-slate-500">
-                    ตรวจสอบผลการเรียน (GPA) การเข้าเรียน/เข้าแถว สถานะกู้ยืม กยศ. และใบเสร็จค่าเทอม
+                  <p className="text-xs text-slate-600">
+                    เพื่อดูตารางเรียน เช็กชื่อเข้าเรียน สืบค้นห้องสมุดอัจฉริยะ OPAC และใช้งานแชท TRCT Connect
                   </p>
-                </div>
 
-                {/* Toggle Student vs Parent */}
-                <div className="grid grid-cols-2 gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setStudentLoginType('STUDENT')}
-                    className={`py-2.5 px-3 rounded-xl text-xs font-bold border flex items-center justify-center gap-2 transition cursor-pointer ${
-                      studentLoginType === 'STUDENT'
-                        ? 'bg-emerald-50 text-emerald-800 border-emerald-400 shadow-xs'
-                        : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
-                    }`}
-                  >
-                    <GraduationCap className="w-4 h-4" />
-                    <span>นักเรียน / นักศึกษา</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setStudentLoginType('PARENT')}
-                    className={`py-2.5 px-3 rounded-xl text-xs font-bold border flex items-center justify-center gap-2 transition cursor-pointer ${
-                      studentLoginType === 'PARENT'
-                        ? 'bg-amber-50 text-amber-800 border-amber-400 shadow-xs'
-                        : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
-                    }`}
-                  >
-                    <Users className="w-4 h-4" />
-                    <span>ผู้ปกครองนักเรียน</span>
-                  </button>
+                  {/* Feature Badges for Students */}
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1">
+                    <div className="p-2 rounded-xl bg-emerald-50 border border-emerald-200 text-[11px] font-bold text-emerald-900 flex items-center gap-1.5">
+                      <CalendarCheck className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                      <span>ดูตารางเรียน & เช็กชื่อ</span>
+                    </div>
+                    <div className="p-2 rounded-xl bg-sky-50 border border-sky-200 text-[11px] font-bold text-sky-900 flex items-center gap-1.5">
+                      <BookOpen className="w-3.5 h-3.5 text-sky-600 shrink-0" />
+                      <span>สืบค้นห้องสมุด OPAC</span>
+                    </div>
+                    <div className="p-2 rounded-xl bg-indigo-50 border border-indigo-200 text-[11px] font-bold text-indigo-900 flex items-center gap-1.5">
+                      <MessageSquare className="w-3.5 h-3.5 text-indigo-600 shrink-0" />
+                      <span>แชท TRCT Connect</span>
+                    </div>
+                    <div className="p-2 rounded-xl bg-amber-50 border border-amber-200 text-[11px] font-bold text-amber-900 flex items-center gap-1.5">
+                      <GraduationCap className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+                      <span>ผลการเรียน GPA / กยศ.</span>
+                    </div>
+                  </div>
                 </div>
 
                 <div>
                   <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                    เลขประจำตัวนักเรียน / นักศึกษา *
+                    รหัสนักศึกษา (Student ID) *
                   </label>
                   <div className="relative">
                     <Hash className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
@@ -616,7 +758,7 @@ export const AuthLoginView: React.FC<AuthLoginViewProps> = ({ onAuthenticated })
                       value={studentCode}
                       onChange={(e) => setStudentCode(e.target.value)}
                       placeholder="เช่น 6720101001"
-                      className="w-full pl-10 pr-4 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm text-slate-900 focus:outline-none focus:border-emerald-500 focus:bg-white font-mono"
+                      className="w-full pl-10 pr-4 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm text-slate-900 focus:outline-none focus:border-emerald-600 focus:bg-white font-mono font-bold"
                     />
                   </div>
                 </div>
@@ -632,37 +774,216 @@ export const AuthLoginView: React.FC<AuthLoginViewProps> = ({ onAuthenticated })
                       required
                       value={studentCredential}
                       onChange={(e) => setStudentCredential(e.target.value)}
-                      placeholder="เช่น 1219900123456 หรือ 15/05/2551 (ค.ศ. 2008-05-15)"
-                      className="w-full pl-10 pr-4 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm text-slate-900 focus:outline-none focus:border-emerald-500 focus:bg-white font-mono"
+                      placeholder="เช่น 1219900123456 หรือ 15/05/2551"
+                      className="w-full pl-10 pr-4 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm text-slate-900 focus:outline-none focus:border-emerald-600 focus:bg-white font-mono"
                     />
                   </div>
-                  <p className="text-[11px] text-slate-500 mt-1">
-                    รองรับรูปแบบวันเกิด วว/ดด/ปปปป (พ.ศ. หรือ ค.ศ.) และเลขบัตรประชาชน 13 หลักตามทะเบียน ศธ.02
-                  </p>
                 </div>
 
                 <button
                   type="submit"
                   disabled={submitting}
-                  className="w-full py-3 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white text-sm font-bold shadow-md transition flex items-center justify-center gap-2 disabled:opacity-50 cursor-pointer"
+                  className="w-full py-3 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-700 hover:from-emerald-700 hover:to-teal-800 text-white text-sm font-extrabold shadow-md transition flex items-center justify-center gap-2 disabled:opacity-50 cursor-pointer"
                 >
                   {submitting ? (
                     <>
                       <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-                      <span>กำลังยืนยันข้อมูลนักเรียน...</span>
+                      <span>กำลังตรวจสอบรหัสนักศึกษา...</span>
                     </>
                   ) : (
                     <>
-                      <LogIn className="w-4 h-4" />
-                      <span>
-                        {studentLoginType === 'PARENT'
-                          ? 'เข้าสู่พอร์ทัลผู้ปกครอง'
-                          : 'เข้าสู่พอร์ทัลนักเรียน / นักศึกษา'}
-                      </span>
+                      <GraduationCap className="w-4 h-4 text-amber-200" />
+                      <span>เข้าสู่ระบบพอร์ทัลนักเรียน / นักศึกษา (Student Portal)</span>
                     </>
                   )}
                 </button>
               </form>
+            )}
+
+            {/* ============================================================== */}
+            {/* ROLE TAB 3: ผู้ปกครอง (Parent Portal)                          */}
+            {/* ============================================================== */}
+            {activeRoleTab === 'PARENT_PORTAL' && (
+              <form onSubmit={handleParentLoginSubmit} className="space-y-4">
+                <div className="pb-3 border-b border-slate-100 space-y-2">
+                  <div className="text-[11px] font-bold text-amber-700 uppercase tracking-wider">
+                    3. ผู้ปกครอง (Parent Portal)
+                  </div>
+                  <h2 className="text-base sm:text-lg font-extrabold text-slate-900">
+                    เข้าสู่ระบบด้วยเลขประจำตัวนักเรียนของบุตรหลาน
+                  </h2>
+                  <p className="text-xs text-slate-600">
+                    เพื่อติดตามเวลาเข้า-ออกสถานศึกษา พิกัดความปลอดภัย GPS & SOS และรับข่าวสารแจ้งเตือนจากทางวิทยาลัยฯ
+                  </p>
+
+                  {/* Feature Badges for Parents */}
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-1">
+                    <div className="p-2 rounded-xl bg-amber-50 border border-amber-200 text-[11px] font-bold text-amber-900 flex items-center gap-1.5">
+                      <CalendarCheck className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+                      <span>ติดตามเวลาเข้า-ออกสถานศึกษา</span>
+                    </div>
+                    <div className="p-2 rounded-xl bg-rose-50 border border-rose-200 text-[11px] font-bold text-rose-900 flex items-center gap-1.5">
+                      <MapPin className="w-3.5 h-3.5 text-rose-600 shrink-0" />
+                      <span>พิกัดความปลอดภัย GPS & SOS</span>
+                    </div>
+                    <div className="p-2 rounded-xl bg-sky-50 border border-sky-200 text-[11px] font-bold text-sky-900 flex items-center gap-1.5">
+                      <BellRing className="w-3.5 h-3.5 text-sky-600 shrink-0" />
+                      <span>รับข่าวสารแจ้งเตือนและผลการเรียน</span>
+                    </div>
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                    เลขประจำตัวนักเรียนของบุตรหลาน *
+                  </label>
+                  <div className="relative">
+                    <Hash className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                    <input
+                      type="text"
+                      required
+                      value={parentStudentCode}
+                      onChange={(e) => setParentStudentCode(e.target.value)}
+                      placeholder="กรอกเลขประจำตัวนักเรียน เช่น 6720101001"
+                      className="w-full pl-10 pr-4 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm text-slate-900 focus:outline-none focus:border-amber-600 focus:bg-white font-mono font-bold"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                    เลขบัตรประชาชน 13 หลัก หรือ วันเดือนปีเกิดของนักเรียน *
+                  </label>
+                  <div className="relative">
+                    <IdCard className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                    <input
+                      type="text"
+                      required
+                      value={parentCredential}
+                      onChange={(e) => setParentCredential(e.target.value)}
+                      placeholder="เช่น 1219900123456 หรือ 15/05/2551"
+                      className="w-full pl-10 pr-4 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm text-slate-900 focus:outline-none focus:border-amber-600 focus:bg-white font-mono"
+                    />
+                  </div>
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={submitting}
+                  className="w-full py-3 rounded-xl bg-gradient-to-r from-amber-600 to-orange-600 hover:from-amber-700 hover:to-orange-700 text-white text-sm font-extrabold shadow-md transition flex items-center justify-center gap-2 disabled:opacity-50 cursor-pointer"
+                >
+                  {submitting ? (
+                    <>
+                      <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+                      <span>กำลังตรวจสอบข้อมูลนักเรียนสำหรับผู้ปกครอง...</span>
+                    </>
+                  ) : (
+                    <>
+                      <Users className="w-4 h-4 text-amber-100" />
+                      <span>เข้าสู่ระบบพอร์ทัลผู้ปกครอง (Parent Portal)</span>
+                    </>
+                  )}
+                </button>
+              </form>
+            )}
+
+            {/* ============================================================== */}
+            {/* ROLE TAB 4: บุคคลภายนอก / ทดลองใช้งาน (Guest / Sandbox Demo)   */}
+            {/* ============================================================== */}
+            {activeRoleTab === 'GUEST_SANDBOX_DEMO' && (
+              <div className="space-y-4">
+                <div className="pb-3 border-b border-slate-100 space-y-1.5">
+                  <div className="text-[11px] font-bold text-[#8B1E1E] uppercase tracking-wider">
+                    4. บุคคลภายนอก / ทดลองใช้งาน (Guest / Sandbox Demo)
+                  </div>
+                  <h2 className="text-base sm:text-lg font-extrabold text-slate-900">
+                    โหมดทดลองใช้งานระบบ (Sandbox Demo Mode) สำหรับผู้เยี่ยมชมและบุคคลภายนอก
+                  </h2>
+                  <p className="text-xs text-slate-600 leading-relaxed">
+                    จำลองข้อมูลตัวอย่างครบทุกโมดูล (TRCT EduSmart, เชื่อมต่อระบบ ศธ.02, ทำเนียบผู้บริหารและบุคลากร, ห้องสมุดอัจฉริยะ SLiMS, พิกัด GPS & SOS และพอร์ทัลผู้เรียน) ให้ทดลองกดดูภาพรวมระบบได้ทันที <strong>โดยไม่กระทบหรือเขียนทับฐานข้อมูลจริงของวิทยาลัยฯ</strong>
+                  </p>
+                </div>
+
+                {/* Sandbox Isolation Guarantee Banner */}
+                <div className="p-4 rounded-2xl bg-gradient-to-r from-slate-900 via-[#0F2C59] to-[#8B1E1E] text-white space-y-2.5">
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                    <span className="px-2.5 py-0.5 rounded-md bg-amber-400 text-[#0F2C59] text-[11px] font-extrabold flex items-center gap-1">
+                      <Database className="w-3.5 h-3.5" />
+                      <span>Sandbox Database Protection Active</span>
+                    </span>
+                    <span className="text-[11px] font-mono text-emerald-300 font-bold">
+                      100% Safe Read-Only Simulation
+                    </span>
+                  </div>
+                  <p className="text-xs text-slate-200 leading-relaxed">
+                    ในโหมดทดลองใช้งาน (Demo Mode) ทุกคำสั่งบันทึก แก้ไข หรือลบข้อมูลจะถูกจำลองผลลัพธ์เฉพาะในเซสชันของผู้เยี่ยมชมเท่านั้น ข้อมูลจริงในฐานข้อมูล PostgreSQL ของวิทยาลัยฯ จะปลอดภัย 100%
+                  </p>
+                </div>
+
+                {/* Optional Persona Selector inside Demo Mode */}
+                <div className="space-y-2">
+                  <label className="block text-xs font-bold text-slate-700">
+                    เลือกมุมมองจำลองที่ต้องการเข้าชม (สามารถสลับดูทุกเมนูได้):
+                  </label>
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                    {(
+                      [
+                        {
+                          id: 'FULL_SYSTEM',
+                          title: 'มุมมองภาพรวมทั้งระบบ',
+                          desc: 'ดูครบทุกโมดูลบริหาร วิชาการ ห้องสมุด SLiMS และ ศธ.02'
+                        },
+                        {
+                          id: 'STUDENT_DEMO',
+                          title: 'มุมมองนักศึกษาตัวอย่าง',
+                          desc: 'ทดลองดูพอร์ทัลนักศึกษา ตารางเรียน OPAC และแชท'
+                        },
+                        {
+                          id: 'PARENT_DEMO',
+                          title: 'มุมมองผู้ปกครองตัวอย่าง',
+                          desc: 'ทดลองดูเวลาเข้า-ออกสถานศึกษา พิกัด GPS และแจ้งเตือน'
+                        }
+                      ] as const
+                    ).map((item) => (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => setDemoPersona(item.id)}
+                        className={`p-3 rounded-xl border text-left transition cursor-pointer ${
+                          demoPersona === item.id
+                            ? 'bg-rose-50/90 border-[#8B1E1E] text-slate-900 shadow-2xs'
+                            : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-white'
+                        }`}
+                      >
+                        <div className="text-xs font-extrabold text-[#8B1E1E]">{item.title}</div>
+                        <div className="text-[11px] text-slate-600 mt-0.5 leading-snug">
+                          {item.desc}
+                        </div>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Primary Demo Mode CTA Button */}
+                <button
+                  type="button"
+                  disabled={submitting}
+                  onClick={handleEnterSandboxDemo}
+                  className="w-full py-3.5 px-5 rounded-2xl bg-gradient-to-r from-[#8B1E1E] via-[#0F2C59] to-[#8B1E1E] hover:opacity-95 text-white text-sm sm:text-base font-extrabold shadow-lg transition flex items-center justify-center gap-2.5 disabled:opacity-50 cursor-pointer"
+                >
+                  {submitting ? (
+                    <>
+                      <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+                      <span>กำลังจำลองสภาพแวดล้อมทดลองใช้งาน...</span>
+                    </>
+                  ) : (
+                    <>
+                      <Play className="w-4 h-4 text-amber-300 fill-amber-300" />
+                      <span>เข้าทดลองใช้งานระบบ (Demo Mode)</span>
+                    </>
+                  )}
+                </button>
+              </div>
             )}
           </div>
         </div>

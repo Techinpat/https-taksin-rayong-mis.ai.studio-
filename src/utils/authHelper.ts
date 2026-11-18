@@ -24,7 +24,7 @@ export interface AuthJwtPayload {
   roleCode: string;
   departmentId: string | null;
   studentCode?: string | null;
-  loginMode?: 'STAFF' | 'STUDENT' | 'PARENT';
+  loginMode?: 'STAFF' | 'STUDENT' | 'PARENT' | 'SANDBOX_DEMO';
   iat: number;
   exp: number;
 }

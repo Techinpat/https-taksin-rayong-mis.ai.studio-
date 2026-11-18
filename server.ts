@@ -602,7 +602,60 @@ app.use(async (req: Request, _res: Response, next: NextFunction) => {
     const token = extractTokenFromRequest(req);
     if (token) {
       const payload = verifyJwt(token);
-      if (payload?.userId && pgPool) {
+      if (payload?.loginMode === 'SANDBOX_DEMO') {
+        const demoRoleCode = (payload.roleCode || 'SUPER_ADMIN') as any;
+        (req as AuthedRequest).authUser = {
+          id: payload.userId || 'usr-sandbox-demo-guest',
+          username: payload.username || 'guest_demo',
+          email: payload.email || 'guest.demo@trct.ac.th',
+          full_name:
+            demoRoleCode === 'STUDENT'
+              ? 'นักศึกษาตัวอย่าง (โหมดทดลองใช้งาน Demo Mode)'
+              : demoRoleCode === 'PARENT'
+              ? 'ผู้ปกครองตัวอย่าง (โหมดทดลองใช้งาน Demo Mode)'
+              : 'ผู้เยี่ยมชม / ทดลองใช้งานระบบ (Sandbox Demo)',
+          position_title:
+            demoRoleCode === 'STUDENT'
+              ? 'นักศึกษา ปวช./ปวส. (ข้อมูลจำลอง Sandbox)'
+              : demoRoleCode === 'PARENT'
+              ? 'ผู้ปกครองนักศึกษา (ข้อมูลจำลอง Sandbox)'
+              : 'บุคคลภายนอก / ทดลองใช้งานระบบ (Sandbox Read-Only)',
+          phone: '038-000-000',
+          role_id:
+            demoRoleCode === 'STUDENT'
+              ? 'role-student'
+              : demoRoleCode === 'PARENT'
+              ? 'role-parent'
+              : 'role-super-admin',
+          role_code: demoRoleCode,
+          department_id: 'dept-acad',
+          student_code: payload.studentCode || '6720101001',
+          login_mode: 'SANDBOX_DEMO',
+          is_active: true,
+          created_at: new Date().toISOString(),
+          role: {
+            id: 'role-sandbox',
+            code: demoRoleCode,
+            name_th: 'โหมดทดลองใช้งาน (Sandbox Demo)',
+            name_en: 'Sandbox Demo Guest',
+            tier_level: 1,
+            description: 'โหมดจำลองข้อมูลตัวอย่างสำหรับบุคคลภายนอก โดยไม่กระทบฐานข้อมูลจริง'
+          },
+          department: {
+            id: 'dept-acad',
+            code: 'DEPT-ACAD',
+            name_th: 'โหมดสาธิตระบบ (Sandbox Demo)',
+            name_en: 'Sandbox Demo Mode',
+            description: '',
+            head_title: '',
+            color: '#0F2C59',
+            icon: 'Sparkles',
+            sort_order: 1,
+            created_at: new Date().toISOString(),
+            updated_at: new Date().toISOString()
+          }
+        };
+      } else if (payload?.userId && pgPool) {
         const user = await dbGetUserById(payload.userId);
         if (user && user.is_active) {
           user.student_code = payload.studentCode || null;
@@ -663,6 +716,7 @@ const PUBLIC_API_EXACT = new Set([
   '/api/database/status',
   '/api/auth/login',
   '/api/auth/student-login',
+  '/api/auth/demo-login',
   '/api/auth/register',
   '/api/auth/logout',
   '/api/auth/current-user',
@@ -678,6 +732,19 @@ app.use('/api', (req: Request, res: Response, next: NextFunction) => {
   const fullPath = `/api${req.path === '/' ? '' : req.path}`;
   if (PUBLIC_API_EXACT.has(fullPath) || fullPath.startsWith('/api/avatars/')) {
     return next();
+  }
+  const authed = (req as AuthedRequest).authUser;
+  if (
+    authed?.login_mode === 'SANDBOX_DEMO' &&
+    ['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method.toUpperCase())
+  ) {
+    return res.status(200).json({
+      success: true,
+      sandbox_simulated: true,
+      message:
+        'จำลองการทำงานในโหมดทดลองใช้งาน (Demo Mode) สำเร็จ — ข้อมูลถูกจำลองโดยไม่แก้ไขฐานข้อมูลจริงของวิทยาลัยฯ',
+      data: req.body?.directory || req.body?.library || req.body || {}
+    });
   }
   return requireAuth(req, res, next);
 });
@@ -927,6 +994,101 @@ app.post('/api/auth/student-login', async (req: Request, res: Response) => {
       message: `เข้าสู่ระบบพอร์ทัล${loginType === 'PARENT' ? 'ผู้ปกครอง' : 'นักเรียน'}สำเร็จ`,
       token,
       data: authUser
+    });
+  } catch (err) {
+    return handleApiError(res, err);
+  }
+});
+
+app.post('/api/auth/demo-login', async (req: Request, res: Response) => {
+  try {
+    const persona = String(req.body?.persona || 'FULL_SYSTEM').toUpperCase();
+    const demoRoleCode =
+      persona === 'STUDENT_DEMO'
+        ? 'STUDENT'
+        : persona === 'PARENT_DEMO'
+        ? 'PARENT'
+        : 'SUPER_ADMIN';
+
+    let demoStudentCode = '6720101001';
+    try {
+      const students = await dbListStudents();
+      if (students.length > 0 && students[0].student_code) {
+        demoStudentCode = students[0].student_code;
+      }
+    } catch {
+      // Fallback student code if DB query skipped
+    }
+
+    const sandboxUser: EnrichedUser = {
+      id: 'usr-sandbox-demo-guest',
+      username: 'guest_demo',
+      email: 'guest.demo@trct.ac.th',
+      full_name:
+        demoRoleCode === 'STUDENT'
+          ? 'นักศึกษาตัวอย่าง (โหมดทดลองใช้งาน Demo Mode)'
+          : demoRoleCode === 'PARENT'
+          ? 'ผู้ปกครองตัวอย่าง (โหมดทดลองใช้งาน Demo Mode)'
+          : 'ผู้เยี่ยมชม / ทดลองใช้งานระบบ (Sandbox Demo)',
+      position_title:
+        demoRoleCode === 'STUDENT'
+          ? 'นักศึกษา ปวช./ปวส. (ข้อมูลจำลอง Sandbox)'
+          : demoRoleCode === 'PARENT'
+          ? 'ผู้ปกครองนักศึกษา (ข้อมูลจำลอง Sandbox)'
+          : 'บุคคลภายนอก / ทดลองใช้งานระบบ (Sandbox Read-Only)',
+      phone: '038-000-000',
+      role_id:
+        demoRoleCode === 'STUDENT'
+          ? 'role-student'
+          : demoRoleCode === 'PARENT'
+          ? 'role-parent'
+          : 'role-super-admin',
+      role_code: demoRoleCode as any,
+      department_id: 'dept-acad',
+      student_code: demoStudentCode,
+      login_mode: 'SANDBOX_DEMO',
+      is_active: true,
+      created_at: new Date().toISOString(),
+      role: {
+        id: 'role-sandbox',
+        code: demoRoleCode as any,
+        name_th: 'โหมดทดลองใช้งาน (Sandbox Demo)',
+        name_en: 'Sandbox Demo Guest',
+        tier_level: 1,
+        description: 'โหมดจำลองข้อมูลตัวอย่างสำหรับบุคคลภายนอก โดยไม่กระทบฐานข้อมูลจริง'
+      },
+      department: {
+        id: 'dept-acad',
+        code: 'DEPT-ACAD',
+        name_th: 'โหมดสาธิตระบบ (Sandbox Demo)',
+        name_en: 'Sandbox Demo Mode',
+        description: '',
+        head_title: '',
+        color: '#0F2C59',
+        icon: 'Sparkles',
+        sort_order: 1,
+        created_at: new Date().toISOString(),
+        updated_at: new Date().toISOString()
+      }
+    };
+
+    const token = signJwt({
+      userId: sandboxUser.id,
+      email: sandboxUser.email,
+      username: sandboxUser.username,
+      roleCode: sandboxUser.role_code,
+      departmentId: sandboxUser.department_id || null,
+      studentCode: demoStudentCode,
+      loginMode: 'SANDBOX_DEMO'
+    });
+
+    setAuthCookie(res, token);
+
+    return res.json({
+      success: true,
+      message: 'เข้าสู่โหมดทดลองใช้งานระบบ (Sandbox Demo Mode) สำเร็จ — ไม่กระทบฐานข้อมูลจริงของวิทยาลัยฯ',
+      token,
+      data: sandboxUser
     });
   } catch (err) {
     return handleApiError(res, err);
@@ -1804,7 +1966,16 @@ app.get('/api/users', async (req: Request, res: Response) => {
   try {
     const caller = (req as AuthedRequest).authUser!;
     const data = await dbListUsers();
-    if (isHrOrAdminUser(caller)) {
+    const savedDelegations = await dbGetSetting<Record<string, any>>('role_task_delegations_v1', {});
+    const callerDelegation =
+      savedDelegations[caller.id] ||
+      savedDelegations[caller.username] ||
+      savedDelegations[caller.full_name];
+    if (
+      isHrOrAdminUser(caller) ||
+      caller.role_code === 'DEPARTMENT_ADMIN' ||
+      Boolean(callerDelegation?.is_group_admin)
+    ) {
       return res.json({ success: true, data });
     }
     return res.json({ success: true, data: data.filter((u) => u.id === caller.id) });
@@ -4996,6 +5167,161 @@ app.put('/api/smart-library/state', async (req: Request, res: Response) => {
       success: true,
       message: 'บันทึกข้อมูลระบบห้องสมุด TRCT Smart Library (SLiMS) ลงฐานข้อมูล PostgreSQL สำเร็จ',
       data: nextState
+    });
+  } catch (err) {
+    handleApiError(res, err);
+  }
+});
+
+// -----------------------------------------------------------------------------
+// ระบบมอบหมายงานและจัดการสิทธิ์ผู้ใช้ (Role & Task Delegation System) — PostgreSQL Persistence
+// -----------------------------------------------------------------------------
+const ROLE_DELEGATION_SETTING_KEY = 'role_task_delegations_v1';
+
+app.get('/api/role-delegations/state', async (_req: Request, res: Response) => {
+  try {
+    const [savedDelegations, usersList, deptsList, modulesList] = await Promise.all([
+      dbGetSetting<Record<string, any>>(ROLE_DELEGATION_SETTING_KEY, {}),
+      dbListUsers(),
+      dbListDepartments(),
+      dbListModules()
+    ]);
+    res.json({
+      success: true,
+      data: savedDelegations || {},
+      users: usersList,
+      departments: deptsList,
+      modules: modulesList
+    });
+  } catch (err) {
+    handleApiError(res, err);
+  }
+});
+
+app.put('/api/role-delegations/user', async (req: Request, res: Response) => {
+  try {
+    const caller = (req as AuthedRequest).authUser!;
+    const savedDelegations =
+      (await dbGetSetting<Record<string, any>>(ROLE_DELEGATION_SETTING_KEY, {})) || {};
+
+    const callerDelegation =
+      savedDelegations[caller.id] ||
+      savedDelegations[caller.username] ||
+      savedDelegations[caller.full_name];
+
+    const isFullAuthority =
+      caller.role_code === 'SUPER_ADMIN' ||
+      caller.role_code === 'DEPUTY_ADMIN' ||
+      isHrOrAdminUser(caller);
+
+    const isGroupAdmin =
+      caller.role_code === 'DEPARTMENT_ADMIN' || Boolean(callerDelegation?.is_group_admin);
+
+    if (!isFullAuthority && !isGroupAdmin) {
+      return res.status(403).json({
+        success: false,
+        error:
+          'สิทธิ์ไม่เพียงพอ: เฉพาะแอดมินหลัก แอดมินรอง เจ้าหน้าที่งานบุคคล และแอดมินประจำกลุ่มงานเท่านั้นที่สามารถมอบหมายงานได้'
+      });
+    }
+
+    const profile = req.body?.delegation || req.body || {};
+    const personKey = String(profile.person_key || profile.user_id || profile.full_name || '').trim();
+    if (!personKey) {
+      return res.status(400).json({
+        success: false,
+        error: 'กรุณาระบุบุคลากรที่ต้องการกำหนดสิทธิ์และมอบหมายงาน'
+      });
+    }
+
+    const existingTarget = savedDelegations[personKey] || {};
+    // Only full authority (Super Admin, Deputy Admin, HR) can promote/demote Group Admin status
+    const finalIsGroupAdmin = isFullAuthority
+      ? Boolean(profile.is_group_admin)
+      : Boolean(existingTarget.is_group_admin);
+
+    const finalGroupAdminDepts = isFullAuthority
+      ? Array.isArray(profile.group_admin_department_ids)
+        ? profile.group_admin_department_ids
+        : []
+      : existingTarget.group_admin_department_ids || [];
+
+    const nextProfile = {
+      person_key: personKey,
+      user_id: profile.user_id || existingTarget.user_id || null,
+      username: profile.username || existingTarget.username || null,
+      full_name: profile.full_name || existingTarget.full_name || personKey,
+      position_title: profile.position_title || existingTarget.position_title || '',
+      assigned_department_ids: Array.isArray(profile.assigned_department_ids)
+        ? profile.assigned_department_ids
+        : [],
+      assigned_sidebar_tabs: Array.isArray(profile.assigned_sidebar_tabs)
+        ? profile.assigned_sidebar_tabs
+        : [],
+      assigned_module_codes: Array.isArray(profile.assigned_module_codes)
+        ? profile.assigned_module_codes
+        : [],
+      is_group_admin: finalIsGroupAdmin,
+      group_admin_department_ids: finalGroupAdminDepts,
+      updated_by: caller.full_name,
+      updated_at: new Date().toISOString()
+    };
+
+    // Index by person_key and also by full_name / user_id so lookup works seamlessly
+    const nextDelegations: Record<string, any> = {
+      ...savedDelegations,
+      [personKey]: nextProfile
+    };
+    if (nextProfile.user_id) {
+      nextDelegations[nextProfile.user_id] = nextProfile;
+    }
+    if (nextProfile.full_name) {
+      nextDelegations[nextProfile.full_name] = nextProfile;
+    }
+
+    await dbSetSetting(ROLE_DELEGATION_SETTING_KEY, nextDelegations);
+
+    // If linked to a real user row in PostgreSQL, sync primary department_id and role if promoted to Group Admin
+    if (nextProfile.user_id && isFullAuthority) {
+      try {
+        const targetUser = await dbGetUserById(nextProfile.user_id);
+        if (targetUser) {
+          const roles = await dbListRoles();
+          const deptAdminRole = roles.find((r) => r.code === 'DEPARTMENT_ADMIN');
+          const staffRole = roles.find((r) => r.code === 'STAFF');
+          const primaryDept =
+            nextProfile.assigned_department_ids[0] || targetUser.department_id || null;
+
+          let nextRoleId = targetUser.role_id;
+          if (
+            finalIsGroupAdmin &&
+            !['SUPER_ADMIN', 'DEPUTY_ADMIN'].includes(targetUser.role_code) &&
+            deptAdminRole
+          ) {
+            nextRoleId = deptAdminRole.id;
+          } else if (
+            !finalIsGroupAdmin &&
+            targetUser.role_code === 'DEPARTMENT_ADMIN' &&
+            staffRole
+          ) {
+            nextRoleId = staffRole.id;
+          }
+
+          await dbUpdateUser(targetUser.id, {
+            department_id: primaryDept,
+            role_id: nextRoleId
+          });
+        }
+      } catch {
+        // Non-fatal if target is a directory-only staff entry
+      }
+    }
+
+    res.json({
+      success: true,
+      message: `บันทึกสิทธิ์และการมอบหมายงานของ "${nextProfile.full_name}" ลงฐานข้อมูล PostgreSQL สำเร็จ`,
+      data: nextDelegations,
+      updated_profile: nextProfile
     });
   } catch (err) {
     handleApiError(res, err);
