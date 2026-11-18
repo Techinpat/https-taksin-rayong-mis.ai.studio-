@@ -1,0 +1,208 @@
+import React from 'react';
+import {
+  Briefcase,
+  BarChart3,
+  FolderKanban,
+  Building2,
+  GitPullRequest,
+  Users,
+  GraduationCap,
+  UserCircle2,
+  Settings,
+  Radar,
+  Network,
+  BookOpenCheck,
+  BookOpen,
+  RefreshCw,
+  PanelLeftClose,
+  PanelLeftOpen,
+  X,
+  ChevronRight,
+} from 'lucide-react';
+import { TabType } from './Header';
+
+interface SidebarProps {
+  activeTab: TabType;
+  setActiveTab: (tab: TabType) => void;
+  allowedTabs: TabType[];
+  isCollapsed: boolean;
+  onToggleCollapse: () => void;
+  isMobileOpen: boolean;
+  onCloseMobile: () => void;
+}
+
+const ALL_SIDEBAR_TABS: {
+  id: TabType;
+  label: string;
+  shortLabel: string;
+  group: string;
+  icon: React.ComponentType<{ className?: string }>;
+}[] = [
+  { id: 'my_workspace', label: 'งานของฉัน (My Workspace)', shortLabel: 'งานของฉัน', group: 'ปฏิบัติการหลัก', icon: Briefcase },
+  { id: 'trct_edusmart', label: 'TRCT EduSmart (ควบคุมการเรียนการสอน)', shortLabel: 'TRCT EduSmart (ควบคุมการเรียนการสอน)', group: 'ปฏิบัติการหลัก', icon: BookOpenCheck },
+  { id: 'executive_dashboard', label: 'แดชบอร์ดผู้บริหาร (MIS)', shortLabel: 'แดชบอร์ดผู้บริหาร', group: 'ปฏิบัติการหลัก', icon: BarChart3 },
+  { id: 'operations', label: 'ระบบงานกลุ่มงาน', shortLabel: 'ระบบงานกลุ่มงาน', group: 'ปฏิบัติการหลัก', icon: FolderKanban },
+  { id: 'org_chart', label: 'ผังโครงสร้างองค์กร', shortLabel: 'ผังโครงสร้างองค์กร', group: 'โครงสร้างและบุคลากร', icon: Network },
+  { id: 'personnel_directory', label: 'ทำเนียบผู้บริหารและบุคลากร', shortLabel: 'ทำเนียบผู้บริหารและบุคลากร', group: 'โครงสร้างและบุคลากร', icon: Users },
+  { id: 'departments', label: 'โครงสร้าง 5 กลุ่มงาน', shortLabel: 'โครงสร้าง 5 กลุ่มงาน', group: 'โครงสร้างและบุคลากร', icon: Building2 },
+  { id: 'workflow', label: 'สายอนุมัติเอกสาร', shortLabel: 'สายอนุมัติเอกสาร', group: 'โครงสร้างและบุคลากร', icon: GitPullRequest },
+  { id: 'smart_library', label: 'ระบบบริหารจัดการห้องสมุด (TRCT Smart Library)', shortLabel: 'ระบบบริหารจัดการห้องสมุด (TRCT Smart Library)', group: 'กลุ่มงานวิชาการ', icon: BookOpen },
+  { id: 'gps_tracking', label: 'ติดตามพิกัด GPS & SOS', shortLabel: 'ติดตามพิกัด GPS & SOS', group: 'ดูแลผู้เรียนและความปลอดภัย', icon: Radar },
+  { id: 'student_registry', label: 'ทะเบียนนักเรียน ศธ.02', shortLabel: 'ทะเบียนนักเรียน ศธ.02', group: 'ดูแลผู้เรียนและความปลอดภัย', icon: GraduationCap },
+  { id: 'std02_sync', label: 'เชื่อมต่อระบบ ศธ.02 (STD02 Sync)', shortLabel: 'เชื่อมต่อระบบ ศธ.02 (STD02 Sync)', group: 'ดูแลผู้เรียนและความปลอดภัย', icon: RefreshCw },
+  { id: 'student_portal', label: 'พอร์ทัลนักเรียน & ผู้ปกครอง', shortLabel: 'พอร์ทัลนักเรียน & ผู้ปกครอง', group: 'ดูแลผู้เรียนและความปลอดภัย', icon: GraduationCap },
+  { id: 'users', label: 'จัดการผู้ใช้งาน (RBAC)', shortLabel: 'จัดการผู้ใช้งาน', group: 'ระบบและบัญชีผู้ใช้', icon: Users },
+  { id: 'profile', label: 'โปรไฟล์ส่วนตัว', shortLabel: 'โปรไฟล์ส่วนตัว', group: 'ระบบและบัญชีผู้ใช้', icon: UserCircle2 },
+  { id: 'system_settings', label: 'ตั้งค่าระบบ (Settings)', shortLabel: 'ตั้งค่าระบบ', group: 'ระบบและบัญชีผู้ใช้', icon: Settings },
+];
+
+export const Sidebar: React.FC<SidebarProps> = ({
+  activeTab,
+  setActiveTab,
+  allowedTabs,
+  isCollapsed,
+  onToggleCollapse,
+  isMobileOpen,
+  onCloseMobile,
+}) => {
+  const visibleTabs = ALL_SIDEBAR_TABS.filter((tab) => allowedTabs.includes(tab.id));
+  const groups = Array.from(new Set(visibleTabs.map((t) => t.group)));
+
+  const handleSelectTab = (tabId: TabType) => {
+    setActiveTab(tabId);
+    onCloseMobile();
+  };
+
+  return (
+    <>
+      {/* Mobile Backdrop */}
+      {isMobileOpen && (
+        <div
+          className="fixed inset-0 z-40 bg-slate-900/50 backdrop-blur-xs lg:hidden print:hidden"
+          onClick={onCloseMobile}
+        />
+      )}
+
+      {/* Left Sidebar Navigation */}
+      <aside
+        className={`print:hidden bg-white border-r border-slate-200 flex flex-col shrink-0 transition-all duration-200 ease-in-out
+          fixed lg:static top-0 left-0 h-dvh lg:h-full z-50 lg:z-20
+          ${isMobileOpen ? 'translate-x-0 w-72 shadow-2xl' : '-translate-x-full lg:translate-x-0'}
+          ${isCollapsed ? 'lg:w-[76px]' : 'lg:w-68'}
+        `}
+      >
+        {/* Sidebar Top Bar */}
+        <div className="flex items-center justify-between px-3.5 py-3 border-b border-slate-100 bg-slate-50/70">
+          {!isCollapsed && (
+            <div className="flex items-center gap-2 min-w-0">
+              <span className="w-2 h-2 rounded-full bg-emerald-600 shrink-0" />
+              <span className="text-xs font-extrabold uppercase tracking-wider text-slate-600 truncate">
+                เมนูระบบบริหารงานวิทยาลัย
+              </span>
+            </div>
+          )}
+
+          <div className="flex items-center gap-1 ml-auto">
+            {/* Desktop Collapse/Expand Button */}
+            <button
+              type="button"
+              onClick={onToggleCollapse}
+              title={isCollapsed ? 'ขยายแถบเมนูด้านซ้าย' : 'ย่อแถบเมนูด้านซ้าย'}
+              className="hidden lg:flex items-center justify-center w-8 h-8 rounded-lg text-slate-500 hover:text-emerald-700 hover:bg-emerald-50 transition-colors cursor-pointer"
+            >
+              {isCollapsed ? (
+                <PanelLeftOpen className="w-4 h-4" />
+              ) : (
+                <PanelLeftClose className="w-4 h-4" />
+              )}
+            </button>
+
+            {/* Mobile Close Button */}
+            <button
+              type="button"
+              onClick={onCloseMobile}
+              title="ปิดแถบเมนู"
+              className="lg:hidden flex items-center justify-center w-8 h-8 rounded-lg text-slate-500 hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
+
+        {/* Scrollable Vertical Menu List */}
+        <nav className="flex-1 overflow-y-auto px-2.5 py-3 space-y-4">
+          {groups.map((groupName) => {
+            const groupItems = visibleTabs.filter((t) => t.group === groupName);
+            return (
+              <div key={groupName} className="space-y-1">
+                {!isCollapsed && (
+                  <div className="px-2.5 py-1 text-[11px] font-bold text-slate-400 uppercase tracking-wider">
+                    {groupName}
+                  </div>
+                )}
+                {groupItems.map((tab) => {
+                  const Icon = tab.icon;
+                  const isActive = activeTab === tab.id;
+                  const isEduSmart = tab.id === 'trct_edusmart';
+                  return (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      onClick={() => handleSelectTab(tab.id)}
+                      title={isCollapsed ? tab.label : undefined}
+                      className={`w-full flex items-center ${
+                        isCollapsed ? 'justify-center px-2 py-2.5' : 'justify-between px-3 py-2.5'
+                      } rounded-xl text-xs font-bold transition-all cursor-pointer group ${
+                        isActive
+                          ? isEduSmart
+                            ? 'bg-gradient-to-r from-[#8B1E1E] to-[#0F2C59] text-white shadow-sm shadow-[#8B1E1E]/25'
+                            : 'bg-emerald-700 text-white shadow-sm shadow-emerald-900/15'
+                          : isEduSmart
+                          ? 'text-[#0F2C59] bg-[#8B1E1E]/5 hover:bg-[#8B1E1E]/15 hover:text-[#8B1E1E] border border-[#8B1E1E]/20'
+                          : 'text-slate-700 hover:bg-emerald-50/80 hover:text-emerald-800'
+                      }`}
+                    >
+                      <div className={`flex items-center ${isCollapsed ? 'justify-center' : 'gap-3 min-w-0'}`}>
+                        <Icon
+                          className={`w-4 h-4 shrink-0 transition-transform group-hover:scale-105 ${
+                            isActive
+                              ? 'text-amber-300'
+                              : isEduSmart
+                              ? 'text-[#8B1E1E]'
+                              : tab.id === 'gps_tracking'
+                              ? 'text-rose-500'
+                              : tab.id === 'org_chart'
+                              ? 'text-blue-600'
+                              : 'text-slate-400 group-hover:text-emerald-700'
+                          }`}
+                        />
+                        {!isCollapsed && (
+                          <span className="truncate text-left leading-snug">
+                            {tab.shortLabel}
+                          </span>
+                        )}
+                      </div>
+                      {!isCollapsed && isActive && (
+                        <ChevronRight className="w-3.5 h-3.5 text-emerald-200 shrink-0" />
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            );
+          })}
+        </nav>
+
+        {/* Sidebar Footer */}
+        {!isCollapsed && (
+          <div className="p-3 border-t border-slate-100 bg-slate-50/60 text-[11px] text-slate-500 flex items-center justify-between">
+            <span className="font-semibold text-slate-600">TRCT E-Management</span>
+            <span className="px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-800 font-bold text-[10px]">
+              RBAC Active
+            </span>
+          </div>
+        )}
+      </aside>
+    </>
+  );
+};

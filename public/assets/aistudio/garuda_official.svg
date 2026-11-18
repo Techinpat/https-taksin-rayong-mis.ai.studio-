@@ -1,0 +1,70 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 320" width="300" height="320">
+  <!-- White background so mix-blend-multiply blends seamlessly with official paper -->
+  <rect width="300" height="320" fill="#ffffff" />
+  <g transform="translate(150, 162)">
+    <!-- Radiant Crown / Chada Spire -->
+    <polygon points="0,-138 -10,-105 10,-105" fill="#b91c1c" stroke="#7f1d1d" stroke-width="2" />
+    <polygon points="0,-126 -6,-105 6,-105" fill="#f59e0b" />
+    <circle cx="0" cy="-140" r="4.5" fill="#b91c1c" />
+
+    <!-- Halo / Aura behind Head -->
+    <circle cx="0" cy="-84" r="24" fill="#fef3c7" stroke="#d97706" stroke-width="2" />
+
+    <!-- Left & Right Great Wings (Spread Royal Posture) -->
+    <!-- Left Wing Outer Feathers -->
+    <path d="M-24,-55 C-68,-92 -118,-78 -134,-32 C-116,-28 -102,-20 -126,2 C-102,4 -88,12 -108,30 C-84,28 -68,32 -82,48 C-56,42 -38,32 -26,12 Z"
+          fill="#b91c1c" stroke="#7f1d1d" stroke-width="3" stroke-linejoin="round" />
+    <!-- Left Wing Inner Gold Trim -->
+    <path d="M-24,-45 C-58,-72 -96,-62 -110,-30 C-92,-22 -84,-10 -96,8 C-74,8 -62,14 -70,26 C-48,22 -34,14 -24,0 Z"
+          fill="#f59e0b" opacity="0.88" />
+
+    <!-- Right Wing Outer Feathers -->
+    <path d="M24,-55 C68,-92 118,-78 134,-32 C116,-28 102,-20 126,2 C102,4 88,12 108,30 C84,28 68,32 82,48 C56,42 38,32 26,12 Z"
+          fill="#b91c1c" stroke="#7f1d1d" stroke-width="3" stroke-linejoin="round" />
+    <!-- Right Wing Inner Gold Trim -->
+    <path d="M24,-45 C58,-72 96,-62 110,-30 C92,-22 84,-10 96,8 C74,8 62,14 70,26 C48,22 34,14 24,0 Z"
+          fill="#f59e0b" opacity="0.88" />
+
+    <!-- Raised Royal Arms (Krut Pha Posture) -->
+    <path d="M-26,-38 C-56,-52 -74,-82 -60,-106 C-52,-112 -42,-104 -46,-90 C-50,-74 -38,-56 -20,-48 Z"
+          fill="#dc2626" stroke="#7f1d1d" stroke-width="2.5" />
+    <path d="M26,-38 C56,-52 74,-82 60,-106 C52,-112 42,-104 46,-90 C50,-74 38,-56 20,-48 Z"
+          fill="#dc2626" stroke="#7f1d1d" stroke-width="2.5" />
+
+    <!-- Gold Armlets & Bracelets -->
+    <circle cx="-51" cy="-76" r="5" fill="#fbbf24" stroke="#991b1b" stroke-width="1.5" />
+    <circle cx="51" cy="-76" r="5" fill="#fbbf24" stroke="#991b1b" stroke-width="1.5" />
+
+    <!-- Spread Tail Feathers (Lower Fan) -->
+    <path d="M-28,52 L-58,122 L-30,108 L-16,132 L0,112 L16,132 L30,108 L58,122 L28,52 Z"
+          fill="#b91c1c" stroke="#7f1d1d" stroke-width="2.5" stroke-linejoin="round" />
+    <path d="M-18,56 L-36,104 L-16,96 L0,114 L16,96 L36,104 L18,56 Z"
+          fill="#f59e0b" opacity="0.85" />
+
+    <!-- Muscular Torso & Sangwan (Royal Chest Ornament) -->
+    <path d="M-30,-46 L30,-46 L24,28 L-24,28 Z" fill="#dc2626" stroke="#7f1d1d" stroke-width="2.5" />
+    <!-- Golden Sangwan Cross-chains -->
+    <path d="M-26,-42 L22,22 M26,-42 L-22,22" stroke="#fbbf24" stroke-width="5" stroke-linecap="round" />
+    <polygon points="0,-18 11,-8 0,4 -11,-8" fill="#fbbf24" stroke="#7f1d1d" stroke-width="2" />
+
+    <!-- Royal Belt & Lower Limbs / Talons -->
+    <rect x="-26" y="22" width="52" height="12" rx="4" fill="#fbbf24" stroke="#7f1d1d" stroke-width="2" />
+    <path d="M-22,34 C-46,48 -54,76 -36,92 C-24,84 -28,64 -14,50 Z" fill="#dc2626" stroke="#7f1d1d" stroke-width="2.5" />
+    <path d="M22,34 C46,48 54,76 36,92 C24,84 28,64 14,50 Z" fill="#dc2626" stroke="#7f1d1d" stroke-width="2.5" />
+    <!-- Golden Talons -->
+    <path d="M-36,92 L-48,102 M-36,92 L-36,106 M-36,92 L-24,102" stroke="#d97706" stroke-width="3.5" stroke-linecap="round" />
+    <path d="M36,92 L48,102 M36,92 L36,106 M36,92 L24,102" stroke="#d97706" stroke-width="3.5" stroke-linecap="round" />
+
+    <!-- Garuda Head, Crown & Curved Beak -->
+    <circle cx="0" cy="-80" r="19" fill="#dc2626" stroke="#7f1d1d" stroke-width="2.5" />
+    <!-- Crown Base -->
+    <path d="M-19,-90 L0,-108 L19,-90 Z" fill="#fbbf24" stroke="#7f1d1d" stroke-width="2" />
+    <!-- Eyes -->
+    <circle cx="-7" cy="-84" r="2.6" fill="#fef08a" />
+    <circle cx="7" cy="-84" r="2.6" fill="#fef08a" />
+    <!-- Iconic Garuda Beak -->
+    <path d="M-8,-76 Q0,-82 8,-76 L0,-61 Z" fill="#fbbf24" stroke="#7f1d1d" stroke-width="2" />
+    <!-- Collar / Necklace (Krong Kho) -->
+    <path d="M-28,-48 Q0,-30 28,-48 L22,-56 Q0,-42 -22,-56 Z" fill="#fbbf24" stroke="#7f1d1d" stroke-width="2" />
+  </g>
+</svg>

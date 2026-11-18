@@ -1,0 +1,247 @@
+/**
+ * @license
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+import React from 'react';
+import {
+  RefreshCw,
+  AlertTriangle,
+  LogOut,
+  Menu,
+  PanelLeftClose,
+  PanelLeftOpen,
+  Type
+} from 'lucide-react';
+import { DatabaseStats, User, SystemConfig } from '../types/schema.ts';
+import {
+  COLLEGE_LOGO_SRC,
+  PAO_RAYONG_LOGO_SRC,
+  SUPABASE_COLLEGE_LOGO_URL,
+  SUPABASE_PAO_LOGO_URL,
+  handleCollegeLogoError,
+  handlePaoLogoError
+} from '../constants/brandingAssets.ts';
+import { AvatarImage } from './AvatarImage.tsx';
+
+export type TabType = string;
+export type FontScaleMode = 'normal' | 'large' | 'xlarge';
+
+interface HeaderProps {
+  stats: DatabaseStats | null;
+  onSyncDb: () => void;
+  activeTab: string;
+  setActiveTab: (tab: string) => void;
+  allowedTabs: string[];
+  isSyncing: boolean;
+  currentUser: (User & { role?: { name_th: string; tier_level: number }; department?: { name_th: string; code: string } | null }) | null;
+  onLogout: () => void;
+  systemConfig: SystemConfig | null;
+  onToggleGlobalMaintenance: (enabled: boolean) => void;
+  onNavigateToWorkflow?: () => void;
+  isSidebarCollapsed?: boolean;
+  onToggleSidebarCollapse?: () => void;
+  onOpenMobileSidebar?: () => void;
+  fontScale?: FontScaleMode;
+  onCycleFontScale?: () => void;
+}
+
+export const Header: React.FC<HeaderProps> = ({
+  onSyncDb,
+  setActiveTab,
+  isSyncing,
+  currentUser,
+  onLogout,
+  systemConfig,
+  onToggleGlobalMaintenance,
+  isSidebarCollapsed = false,
+  onToggleSidebarCollapse,
+  onOpenMobileSidebar,
+  fontScale = 'normal',
+  onCycleFontScale
+}) => {
+  const getTierColor = (roleCode?: string) => {
+    switch (roleCode) {
+      case 'SUPER_ADMIN':
+        return 'bg-rose-50 text-rose-700 border-rose-200';
+      case 'DEPUTY_ADMIN':
+        return 'bg-purple-50 text-purple-700 border-purple-200';
+      case 'DEPARTMENT_ADMIN':
+        return 'bg-amber-50 text-amber-800 border-amber-200';
+      case 'MODULE_LEAD':
+        return 'bg-sky-50 text-sky-700 border-sky-200';
+      case 'STAFF':
+      case 'TEACHER':
+        return 'bg-emerald-50 text-emerald-700 border-emerald-200';
+      case 'STUDENT':
+        return 'bg-sky-50 text-sky-700 border-sky-200';
+      case 'PARENT':
+        return 'bg-amber-50 text-amber-800 border-amber-200';
+      default:
+        return 'bg-slate-100 text-slate-700 border-slate-200';
+    }
+  };
+
+  const isSuperAdmin = currentUser?.role_code === 'SUPER_ADMIN';
+
+  const fontScaleLabel =
+    fontScale === 'xlarge' ? 'ก++ (120%)' : fontScale === 'large' ? 'ก+ (110%)' : 'ก (100%)';
+
+  return (
+    <header className="sticky top-0 z-40 bg-white/95 backdrop-blur-md border-b border-slate-200 shadow-xs print:hidden">
+      {/* Subtle Top Institutional Color Accent Line */}
+      <div className="h-1 w-full bg-gradient-to-r from-amber-500 via-sky-600 to-emerald-500" />
+
+      {/* Global Maintenance Mode Notice Banner */}
+      {systemConfig?.maintenance_mode && (
+        <div className="bg-amber-50 border-b border-amber-200 px-4 py-1.5 text-center text-xs text-amber-900 flex items-center justify-center gap-2">
+          <AlertTriangle className="w-4 h-4 text-amber-600" />
+          <span className="font-bold">โหมดปิดปรับปรุงระบบชั่วคราว (Maintenance Mode Active):</span>
+          <span>{systemConfig.maintenance_message}</span>
+          {isSuperAdmin && (
+            <button
+              type="button"
+              onClick={() => onToggleGlobalMaintenance(false)}
+              className="ml-3 px-2.5 py-0.5 rounded-md bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold transition cursor-pointer"
+            >
+              ปิดโหมดปรับปรุง (เปิดระบบ)
+            </button>
+          )}
+        </div>
+      )}
+
+      {/* Clean Single-Row Top Header: Left = Logos + Full Institution Title | Right = User Info, Sync, Font Size, Logout */}
+      <div className="w-full px-3 sm:px-5 py-2.5 flex items-center justify-between gap-3">
+        {/* Left Side: Sidebar Toggle + Dual Logos + Full Unobstructed Institution Name */}
+        <div className="flex items-center gap-3 min-w-0">
+          {/* Mobile Menu Trigger */}
+          {onOpenMobileSidebar && (
+            <button
+              type="button"
+              onClick={onOpenMobileSidebar}
+              className="lg:hidden flex items-center justify-center w-9 h-9 rounded-xl border border-slate-200 bg-slate-50 hover:bg-emerald-50 text-slate-700 hover:text-emerald-700 transition shrink-0 cursor-pointer"
+              title="เปิดแถบเมนูด้านซ้าย"
+            >
+              <Menu className="w-5 h-5" />
+            </button>
+          )}
+
+          {/* Desktop Sidebar Collapse/Expand Trigger */}
+          {onToggleSidebarCollapse && (
+            <button
+              type="button"
+              onClick={onToggleSidebarCollapse}
+              className="hidden lg:flex items-center justify-center w-9 h-9 rounded-xl border border-slate-200 bg-slate-50 hover:bg-emerald-50 text-slate-700 hover:text-emerald-700 transition shrink-0 cursor-pointer"
+              title={isSidebarCollapsed ? 'ขยายแถบเมนูด้านซ้าย' : 'ย่อแถบเมนูด้านซ้าย'}
+            >
+              {isSidebarCollapsed ? (
+                <PanelLeftOpen className="w-4 h-4" />
+              ) : (
+                <PanelLeftClose className="w-4 h-4" />
+              )}
+            </button>
+          )}
+
+          {/* College Logo (Left, +5% size) + Rayong PAO Logo (Right) */}
+          <div className="flex items-center gap-2 shrink-0">
+            <img
+              src={COLLEGE_LOGO_SRC}
+              data-supabase-src={SUPABASE_COLLEGE_LOGO_URL}
+              onError={handleCollegeLogoError}
+              alt="ตราสัญลักษณ์ วิทยาลัยเทคโนโลยีและอาชีวศึกษาตากสินระยอง"
+              referrerPolicy="no-referrer"
+              className="w-[55px] h-[55px] sm:w-[61px] sm:h-[61px] rounded-full overflow-hidden object-cover bg-white border-2 border-sky-300 shadow-xs shrink-0"
+            />
+            <img
+              src={PAO_RAYONG_LOGO_SRC}
+              data-supabase-src={SUPABASE_PAO_LOGO_URL}
+              onError={handlePaoLogoError}
+              alt="ตราสัญลักษณ์ องค์การบริหารส่วนจังหวัดระยอง"
+              referrerPolicy="no-referrer"
+              className="w-[52px] h-[52px] sm:w-[58px] sm:h-[58px] rounded-full overflow-hidden object-cover bg-white border-2 border-amber-300 shadow-xs shrink-0"
+            />
+          </div>
+
+          {/* Unobstructed Single-Line College Name */}
+          <div className="min-w-0">
+            <h1 className="text-[clamp(0.95rem,1.8vw,1.35rem)] font-extrabold text-slate-900 tracking-tight leading-snug whitespace-nowrap">
+              วิทยาลัยเทคโนโลยีและอาชีวศึกษาตากสินระยอง
+            </h1>
+            <p className="text-[11px] text-amber-800 font-bold tracking-wide whitespace-nowrap">
+              สังกัด องค์การบริหารส่วนจังหวัดระยอง
+            </p>
+          </div>
+        </div>
+
+        {/* Right Side: ONLY 1. User Info (Name & Position), 2. Sync Button, 3. Font Size Button, 4. Logout Button */}
+        <div className="flex items-center gap-2 shrink-0">
+          {/* 1. Logged-in User Info (Name & Position) */}
+          {currentUser && (
+            <button
+              type="button"
+              onClick={() => setActiveTab('profile')}
+              className="flex items-center gap-2.5 bg-slate-50 hover:bg-sky-50/70 px-3 py-1.5 rounded-xl border border-slate-200 hover:border-sky-300 transition text-left shadow-2xs cursor-pointer"
+              title="คลิกเพื่อดูและแก้ไขโปรไฟล์ส่วนตัว"
+            >
+              <div className="w-8 h-8 rounded-lg overflow-hidden bg-gradient-to-br from-emerald-600 to-teal-700 border border-emerald-200 shadow-2xs shrink-0 flex items-center justify-center">
+                <AvatarImage
+                  src={currentUser.avatar_url}
+                  alt={currentUser.full_name}
+                  initials={currentUser.full_name.slice(0, 2)}
+                  imgClassName="w-full h-full object-cover bg-white"
+                  fallbackClassName="w-full h-full flex items-center justify-center text-xs font-bold text-white"
+                />
+              </div>
+              <div className="hidden md:block">
+                <div className="text-xs font-bold text-slate-900 leading-tight whitespace-nowrap">
+                  {currentUser.full_name}
+                </div>
+                <div className="flex items-center gap-1 text-[11px] mt-0.5">
+                  <span className={`px-1.5 rounded border font-semibold whitespace-nowrap ${getTierColor(currentUser.role_code)}`}>
+                    {currentUser.position_title || currentUser.role?.name_th || currentUser.role_code}
+                  </span>
+                </div>
+              </div>
+            </button>
+          )}
+
+          {/* 2. Sync DB Button */}
+          <button
+            type="button"
+            onClick={onSyncDb}
+            disabled={isSyncing}
+            className="flex items-center gap-1.5 px-3 py-2 text-xs font-bold rounded-xl bg-sky-600 hover:bg-sky-700 text-white shadow-2xs transition disabled:opacity-50 whitespace-nowrap cursor-pointer"
+            title="ซิงค์ข้อมูลล่าสุดจากฐานข้อมูล"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${isSyncing ? 'animate-spin' : ''}`} />
+            <span className="hidden sm:inline">ซิงค์ข้อมูล</span>
+          </button>
+
+          {/* 3. Font Size Adjuster Button */}
+          {onCycleFontScale && (
+            <button
+              type="button"
+              onClick={onCycleFontScale}
+              className="flex items-center gap-1.5 px-3 py-2 text-xs font-bold rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 transition whitespace-nowrap cursor-pointer"
+              title="ปรับขนาดตัวอักษรของระบบ (ปกติ / ใหญ่ / ใหญ่มาก)"
+            >
+              <Type className="w-3.5 h-3.5 text-emerald-700" />
+              <span className="hidden sm:inline">{fontScaleLabel}</span>
+            </button>
+          )}
+
+          {/* 4. Logout Button */}
+          <button
+            type="button"
+            onClick={onLogout}
+            className="flex items-center gap-1.5 px-3 py-2 text-xs font-bold rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 transition whitespace-nowrap cursor-pointer"
+            title="ออกจากระบบ (Log out)"
+          >
+            <LogOut className="w-3.5 h-3.5" />
+            <span className="hidden sm:inline">ออกจากระบบ</span>
+          </button>
+        </div>
+      </div>
+    </header>
+  );
+};

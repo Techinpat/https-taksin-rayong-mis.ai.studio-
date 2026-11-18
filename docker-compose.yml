@@ -1,0 +1,114 @@
+# =============================================================================
+# วิทยาลัยเทคโนโลยีและอาชีวศึกษาตากสินระยอง สังกัด องค์การบริหารส่วนจังหวัดระยอง
+# Production Docker Compose for Taksin Rayong MIS / ERP Decoupled System
+# =============================================================================
+
+version: '3.8'
+
+services:
+  # ---------------------------------------------------------------------------
+  # 1. Main MIS Application (Node.js + Express + React SPA)
+  # ---------------------------------------------------------------------------
+  taksin-mis-app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: taksin_rayong_mis_app
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    environment:
+      - NODE_ENV=production
+      - PORT=3000
+      - APP_URL=https://mis.taksinrayong.ac.th
+      - DATABASE_URL=postgresql://taksin_admin:TaksinSecured2567!@db:5432/taksin_mis_decoupled
+      - JWT_SECRET=taksin-rayong-pao-production-secret-key-2567-super-secure
+      - GEO_IP_DEFAULT_COUNTRY=TH
+      - FIREWALL_ENABLED=true
+      - RATE_LIMIT_MAX_REQUESTS=120
+      - RATE_LIMIT_WINDOW_SECONDS=60
+      - BACKUP_SCHEDULE_CRON=0 2 * * *
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_started
+    volumes:
+      - mis_storage_data:/app/storage
+      - mis_backups_data:/app/backups
+    networks:
+      - taksin_internal_net
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:3000/api/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 20s
+
+  # ---------------------------------------------------------------------------
+  # 2. Relational Database Service (PostgreSQL 16)
+  # ---------------------------------------------------------------------------
+  db:
+    image: postgres:16-alpine
+    container_name: taksin_rayong_mis_postgres
+    restart: unless-stopped
+    environment:
+      - POSTGRES_USER=taksin_admin
+      - POSTGRES_PASSWORD=TaksinSecured2567!
+      - POSTGRES_DB=taksin_mis_decoupled
+      - PGDATA=/var/lib/postgresql/data/pgdata
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    networks:
+      - taksin_internal_net
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U taksin_admin -d taksin_mis_decoupled"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # ---------------------------------------------------------------------------
+  # 3. In-Memory Cache & Session Rate-Limiter (Redis 7)
+  # ---------------------------------------------------------------------------
+  redis:
+    image: redis:7-alpine
+    container_name: taksin_rayong_mis_redis
+    restart: unless-stopped
+    command: redis-server --appendonly yes --requirepass RayongRedis2567!
+    volumes:
+      - redis_data:/data
+    networks:
+      - taksin_internal_net
+
+  # ---------------------------------------------------------------------------
+  # 4. Reverse Proxy & SSL Termination (Nginx)
+  # ---------------------------------------------------------------------------
+  nginx:
+    image: nginx:alpine
+    container_name: taksin_rayong_mis_nginx
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./nginx.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./certbot/conf:/etc/letsencrypt:ro
+      - ./certbot/www:/var/www/certbot:ro
+    depends_on:
+      - taksin-mis-app
+    networks:
+      - taksin_internal_net
+
+networks:
+  taksin_internal_net:
+    driver: bridge
+
+volumes:
+  postgres_data:
+    driver: local
+  redis_data:
+    driver: local
+  mis_storage_data:
+    driver: local
+  mis_backups_data:
+    driver: local

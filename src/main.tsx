@@ -1,0 +1,69 @@
+import {createRoot} from 'react-dom/client';
+import App from './App.tsx';
+import './index.css';
+
+export const AUTH_TOKEN_STORAGE_KEY = 'trct_mis_token';
+
+// Attach stored JWT Bearer token and cookies to all same-origin /api/* requests
+const nativeFetch = window.fetch.bind(window);
+
+export const apiFetch = (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+  const url =
+    typeof input === 'string'
+      ? input
+      : input instanceof URL
+        ? input.toString()
+        : input.url;
+
+  const isApiRequest =
+    url.startsWith('/api/') ||
+    url === '/api' ||
+    (url.startsWith(window.location.origin) && new URL(url).pathname.startsWith('/api'));
+
+  if (!isApiRequest) {
+    return nativeFetch(input, init);
+  }
+
+  const token = window.localStorage.getItem(AUTH_TOKEN_STORAGE_KEY);
+  const headers = new Headers(
+    init?.headers || (input instanceof Request ? input.headers : undefined)
+  );
+
+  if (token && !headers.has('Authorization')) {
+    headers.set('Authorization', `Bearer ${token}`);
+  }
+
+  return nativeFetch(input, {
+    ...init,
+    credentials: init?.credentials || 'include',
+    headers
+  });
+};
+
+// Safely install global fetch wrapper without crashing when Window.fetch is a getter-only property
+try {
+  const desc = Object.getOwnPropertyDescriptor(window, 'fetch');
+  if (!desc || desc.configurable) {
+    Object.defineProperty(window, 'fetch', {
+      value: apiFetch,
+      writable: true,
+      configurable: true,
+      enumerable: true
+    });
+  } else if (desc.writable) {
+    window.fetch = apiFetch;
+  }
+} catch {
+  try {
+    Object.defineProperty(globalThis, 'fetch', {
+      value: apiFetch,
+      writable: true,
+      configurable: true,
+      enumerable: true
+    });
+  } catch {
+    // Fallback gracefully without throwing if environment forbids overriding global fetch
+  }
+}
+
+createRoot(document.getElementById('root')!).render(<App />);

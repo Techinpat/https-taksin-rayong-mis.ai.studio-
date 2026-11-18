@@ -1,0 +1,6 @@
+{
+  "name": "Taksin Rayong MIS - Decoupled Architecture",
+  "description": "ระบบสารสนเทศเพื่อการบริหารจัดการ วิทยาลัยเทคโนโลยีและอาชีวศึกษาตากสินระยอง สังกัด อบจ.ระยอง โครงสร้าง Decoupled Database Schema",
+  "requestFramePermissions": ["geolocation"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
