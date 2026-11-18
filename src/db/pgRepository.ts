@@ -75,6 +75,44 @@ export type EnrichedUser = User & {
   department?: Department | null;
 };
 
+let userSoftDeleteColsReady = false;
+async function ensureUserSoftDeleteColumns(pool: pg.Pool): Promise<void> {
+  if (userSoftDeleteColsReady) return;
+  try {
+    await pool.query(`
+      ALTER TABLE users ADD COLUMN IF NOT EXISTS status VARCHAR(30) DEFAULT 'active';
+      ALTER TABLE users ADD COLUMN IF NOT EXISTS deleted_at TIMESTAMPTZ NULL;
+      ALTER TABLE users ADD COLUMN IF NOT EXISTS student_code VARCHAR(50) NULL;
+      ALTER TABLE users ADD COLUMN IF NOT EXISTS level_grade VARCHAR(50) NULL;
+      ALTER TABLE users ADD COLUMN IF NOT EXISTS classroom_name VARCHAR(255) NULL;
+    `);
+    userSoftDeleteColsReady = true;
+  } catch {
+    // Ignore if already exists or read-only
+  }
+}
+
+function normalizeStudentLevelGrade(rawLevel?: string | null, rawClassGroup?: string | null): string | null {
+  const lvl = String(rawLevel || '').trim();
+  const grp = String(rawClassGroup || '').trim();
+  const combined = `${lvl} ${grp}`;
+  if (/ปวส\.?\s*2|ปวส\.?\s*ปีที่\s*2|^2\//i.test(combined) && /ปวส/i.test(lvl)) return 'ปวส.2';
+  if (/ปวส\.?\s*1|ปวส\.?\s*ปีที่\s*1|^1\//i.test(combined) && /ปวส/i.test(lvl)) return 'ปวส.1';
+  if (/ปวส/i.test(lvl)) {
+    if (grp.startsWith('2')) return 'ปวส.2';
+    return 'ปวส.1';
+  }
+  if (/ปวช\.?\s*3|ปวช\.?\s*ปีที่\s*3/i.test(combined)) return 'ปวช.3';
+  if (/ปวช\.?\s*2|ปวช\.?\s*ปีที่\s*2/i.test(combined)) return 'ปวช.2';
+  if (/ปวช\.?\s*1|ปวช\.?\s*ปีที่\s*1/i.test(combined)) return 'ปวช.1';
+  if (/ปวช/i.test(lvl)) {
+    if (grp.startsWith('3')) return 'ปวช.3';
+    if (grp.startsWith('2')) return 'ปวช.2';
+    return 'ปวช.1';
+  }
+  return lvl || null;
+}
+
 function mapUserRow(row: any): EnrichedUser {
   const roleObj: Role | undefined = row.r_id
     ? {
@@ -103,6 +141,25 @@ function mapUserRow(row: any): EnrichedUser {
       }
     : null;
 
+  const isDeleted = Boolean(row.deleted_at) || String(row.status || '').toLowerCase() === 'deleted';
+  const effectiveStatus = isDeleted
+    ? 'deleted'
+    : row.status
+    ? String(row.status)
+    : row.is_active
+    ? 'active'
+    : 'suspended';
+
+  const resolvedLevelGrade =
+    row.u_level_grade || normalizeStudentLevelGrade(row.s_level, row.s_class_group) || null;
+  const resolvedMajorName = row.s_major_name || null;
+  const resolvedClassGroup = row.s_class_group || '';
+  const resolvedClassroom =
+    row.u_classroom_name ||
+    (resolvedLevelGrade
+      ? `${resolvedLevelGrade}${resolvedClassGroup ? ` (${resolvedClassGroup})` : ''}${resolvedMajorName ? ` • ${resolvedMajorName}` : ''}`
+      : null);
+
   return {
     id: row.id,
     username: row.username,
@@ -113,8 +170,15 @@ function mapUserRow(row: any): EnrichedUser {
     role_id: row.role_id,
     role_code: row.r_code || 'STAFF',
     department_id: row.department_id || undefined,
+    student_code: row.u_student_code || row.s_student_code || null,
+    level_grade: resolvedLevelGrade,
+    classroom_name: resolvedClassroom,
+    major_code: row.s_major_code || null,
+    major_name: resolvedMajorName,
     avatar_url: row.avatar_url || undefined,
-    is_active: Boolean(row.is_active),
+    is_active: isDeleted ? false : Boolean(row.is_active),
+    status: effectiveStatus,
+    deleted_at: row.deleted_at ? new Date(row.deleted_at).toISOString() : null,
     created_at: new Date(row.created_at).toISOString(),
     role: roleObj,
     department: deptObj
@@ -124,35 +188,45 @@ function mapUserRow(row: any): EnrichedUser {
 const USER_SELECT_SQL = `
   SELECT
     u.id, u.username, u.full_name, u.position_title, u.email, u.phone,
-    u.role_id, u.department_id, u.avatar_url, u.is_active, u.created_at,
+    u.role_id, u.department_id, u.avatar_url, u.is_active, u.status, u.deleted_at,
+    u.student_code AS u_student_code, u.level_grade AS u_level_grade, u.classroom_name AS u_classroom_name,
+    u.created_at,
     r.id AS r_id, r.code AS r_code, r.name_th AS r_name_th, r.name_en AS r_name_en, r.tier_level AS r_tier_level, r.description AS r_description,
     d.id AS d_id, d.code AS d_code, d.name_th AS d_name_th, d.name_en AS d_name_en, d.description AS d_description,
     d.head_title AS d_head_title, d.color AS d_color, d.icon AS d_icon, d.sort_order AS d_sort_order,
-    d.created_at AS d_created_at, d.updated_at AS d_updated_at
+    d.created_at AS d_created_at, d.updated_at AS d_updated_at,
+    s.student_code AS s_student_code, s.level AS s_level, s.class_group AS s_class_group,
+    s.major_code AS s_major_code, s.major_name AS s_major_name
   FROM users u
   JOIN roles r ON u.role_id = r.id
   LEFT JOIN departments d ON u.department_id = d.id
+  LEFT JOIN students s ON s.user_id = u.id
 `;
 
 export async function dbListUsers(): Promise<EnrichedUser[]> {
   const pool = requirePgPool();
+  await ensureUserSoftDeleteColumns(pool);
   const res = await pool.query(`${USER_SELECT_SQL} ORDER BY r.tier_level ASC, u.created_at DESC`);
   return res.rows.map(mapUserRow);
 }
 
 export async function dbGetUserById(id: string): Promise<EnrichedUser | null> {
   const pool = requirePgPool();
+  await ensureUserSoftDeleteColumns(pool);
   const res = await pool.query(`${USER_SELECT_SQL} WHERE u.id = $1 LIMIT 1`, [id]);
   return res.rows[0] ? mapUserRow(res.rows[0]) : null;
 }
 
 export async function dbFindUserForAuth(identifier: string): Promise<{ user: EnrichedUser; password_hash: string } | null> {
   const pool = requirePgPool();
+  await ensureUserSoftDeleteColumns(pool);
   const res = await pool.query(
     `
     SELECT
       u.id, u.username, u.password_hash, u.full_name, u.position_title, u.email, u.phone,
-      u.role_id, u.department_id, u.avatar_url, u.is_active, u.created_at,
+      u.role_id, u.department_id, u.avatar_url, u.is_active, u.status, u.deleted_at,
+      u.student_code AS u_student_code, u.level_grade AS u_level_grade, u.classroom_name AS u_classroom_name,
+      u.created_at,
       r.id AS r_id, r.code AS r_code, r.name_th AS r_name_th, r.name_en AS r_name_en, r.tier_level AS r_tier_level, r.description AS r_description,
       d.id AS d_id, d.code AS d_code, d.name_th AS d_name_th, d.name_en AS d_name_en, d.description AS d_description,
       d.head_title AS d_head_title, d.color AS d_color, d.icon AS d_icon, d.sort_order AS d_sort_order,
@@ -160,7 +234,9 @@ export async function dbFindUserForAuth(identifier: string): Promise<{ user: Enr
     FROM users u
     JOIN roles r ON u.role_id = r.id
     LEFT JOIN departments d ON u.department_id = d.id
-    WHERE LOWER(u.email) = LOWER($1) OR LOWER(u.username) = LOWER($1)
+    WHERE (LOWER(u.email) = LOWER($1) OR LOWER(u.username) = LOWER($1))
+      AND u.deleted_at IS NULL
+      AND COALESCE(u.status, 'active') <> 'deleted'
     LIMIT 1
     `,
     [identifier.trim()]
@@ -184,11 +260,15 @@ export async function dbCreateUser(input: {
   department_id?: string | null;
   avatar_url?: string | null;
   is_active?: boolean;
+  student_code?: string | null;
+  level_grade?: string | null;
+  classroom_name?: string | null;
 }): Promise<EnrichedUser> {
   const pool = requirePgPool();
+  await ensureUserSoftDeleteColumns(pool);
   await pool.query(
-    `INSERT INTO users (id, username, password_hash, full_name, position_title, email, phone, role_id, department_id, avatar_url, is_active)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
+    `INSERT INTO users (id, username, password_hash, full_name, position_title, email, phone, role_id, department_id, avatar_url, is_active, status, student_code, level_grade, classroom_name)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, 'active', $12, $13, $14)`,
     [
       input.id,
       input.username.trim(),
@@ -200,7 +280,10 @@ export async function dbCreateUser(input: {
       input.role_id,
       input.department_id || null,
       input.avatar_url || null,
-      input.is_active !== undefined ? input.is_active : true
+      input.is_active !== undefined ? input.is_active : true,
+      input.student_code || null,
+      input.level_grade || null,
+      input.classroom_name || null
     ]
   );
   const created = await dbGetUserById(input.id);
@@ -219,10 +302,16 @@ export async function dbUpdateUser(
     department_id?: string | null;
     avatar_url?: string | null;
     is_active?: boolean;
+    status?: string;
+    deleted_at?: string | null;
+    student_code?: string | null;
+    level_grade?: string | null;
+    classroom_name?: string | null;
     password_hash?: string;
   }
 ): Promise<EnrichedUser | null> {
   const pool = requirePgPool();
+  await ensureUserSoftDeleteColumns(pool);
   const sets: string[] = ['updated_at = CURRENT_TIMESTAMP'];
   const vals: any[] = [];
 
@@ -257,6 +346,30 @@ export async function dbUpdateUser(
   if (patch.is_active !== undefined) {
     vals.push(Boolean(patch.is_active));
     sets.push(`is_active = $${vals.length}`);
+    if (patch.status === undefined) {
+      vals.push(patch.is_active ? 'active' : 'suspended');
+      sets.push(`status = $${vals.length}`);
+    }
+  }
+  if (patch.status !== undefined) {
+    vals.push(patch.status);
+    sets.push(`status = $${vals.length}`);
+  }
+  if (patch.deleted_at !== undefined) {
+    vals.push(patch.deleted_at ? new Date(patch.deleted_at).toISOString() : null);
+    sets.push(`deleted_at = $${vals.length}`);
+  }
+  if (patch.student_code !== undefined) {
+    vals.push(patch.student_code || null);
+    sets.push(`student_code = $${vals.length}`);
+  }
+  if (patch.level_grade !== undefined) {
+    vals.push(patch.level_grade || null);
+    sets.push(`level_grade = $${vals.length}`);
+  }
+  if (patch.classroom_name !== undefined) {
+    vals.push(patch.classroom_name || null);
+    sets.push(`classroom_name = $${vals.length}`);
   }
   if (patch.password_hash !== undefined) {
     vals.push(patch.password_hash);
@@ -268,34 +381,39 @@ export async function dbUpdateUser(
   return dbGetUserById(id);
 }
 
-export async function dbDeleteUser(id: string, reassignUserId: string): Promise<boolean> {
+export async function dbSoftDeleteUser(id: string): Promise<EnrichedUser | null> {
   const pool = requirePgPool();
-  const client = await pool.connect();
-  try {
-    await client.query('BEGIN');
-    await client.query(`UPDATE system_modules SET lead_user_id = NULL WHERE lead_user_id = $1`, [id]);
-    await client.query(`UPDATE module_assignments SET assigned_by_user_id = $2 WHERE assigned_by_user_id = $1`, [
-      id,
-      reassignUserId
-    ]);
-    await client.query(`UPDATE data_records SET created_by_user_id = $2 WHERE created_by_user_id = $1`, [
-      id,
-      reassignUserId
-    ]);
-    await client.query(`UPDATE admin_permissions SET granted_by = $2 WHERE granted_by = $1`, [id, reassignUserId]);
-    await client.query(`UPDATE system_audit_logs SET user_id = $2 WHERE user_id = $1`, [id, reassignUserId]);
-    await client.query(`UPDATE tasks SET assigned_to_user_id = NULL WHERE assigned_to_user_id = $1`, [id]);
-    await client.query(`UPDATE tasks SET created_by_user_id = NULL WHERE created_by_user_id = $1`, [id]);
-    await client.query(`UPDATE documents SET created_by_user_id = NULL WHERE created_by_user_id = $1`, [id]);
-    const delRes = await client.query(`DELETE FROM users WHERE id = $1`, [id]);
-    await client.query('COMMIT');
-    return (delRes.rowCount ?? 0) > 0;
-  } catch (err) {
-    await client.query('ROLLBACK').catch(() => {});
-    throw err;
-  } finally {
-    client.release();
-  }
+  await ensureUserSoftDeleteColumns(pool);
+  await pool.query(
+    `UPDATE users
+     SET status = 'deleted',
+         deleted_at = CURRENT_TIMESTAMP,
+         is_active = FALSE,
+         updated_at = CURRENT_TIMESTAMP
+     WHERE id = $1`,
+    [id]
+  );
+  return dbGetUserById(id);
+}
+
+export async function dbRestoreUser(id: string): Promise<EnrichedUser | null> {
+  const pool = requirePgPool();
+  await ensureUserSoftDeleteColumns(pool);
+  await pool.query(
+    `UPDATE users
+     SET status = 'active',
+         deleted_at = NULL,
+         is_active = TRUE,
+         updated_at = CURRENT_TIMESTAMP
+     WHERE id = $1`,
+    [id]
+  );
+  return dbGetUserById(id);
+}
+
+export async function dbDeleteUser(id: string, _reassignUserId: string): Promise<boolean> {
+  const softDeleted = await dbSoftDeleteUser(id);
+  return Boolean(softDeleted);
 }
 
 // ============================================================================

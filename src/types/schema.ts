@@ -120,9 +120,16 @@ export interface User {
   role_code: UserRoleCode;
   department_id?: string; // Default organizational placement
   student_code?: string | null;
+  level_grade?: string | null; // e.g. 'ปวช.1', 'ปวช.2', 'ปวช.3', 'ปวส.1', 'ปวส.2'
+  classroom_name?: string | null; // e.g. 'ปวช.1/1 ช่างยนต์'
+  major_code?: string | null;
+  major_name?: string | null;
+  user_category?: 'EXECUTIVE' | 'TEACHER' | 'STAFF' | 'STUDENT' | 'PARENT' | 'OTHER';
   login_mode?: 'STAFF' | 'STUDENT' | 'PARENT' | 'SANDBOX_DEMO';
   avatar_url?: string;
   is_active: boolean;
+  status?: 'active' | 'suspended' | 'deleted' | string;
+  deleted_at?: string | null;
   created_at: string;
 }
 

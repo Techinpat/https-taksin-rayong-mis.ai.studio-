@@ -39,6 +39,8 @@ import {
   dbCreateUser,
   dbUpdateUser,
   dbDeleteUser,
+  dbSoftDeleteUser,
+  dbRestoreUser,
   dbListModules,
   dbListModuleAssignments,
   dbTransferModule,
@@ -1965,8 +1967,15 @@ function isHrOrAdminUser(caller: EnrichedUser | null | undefined): boolean {
 app.get('/api/users', async (req: Request, res: Response) => {
   try {
     const caller = (req as AuthedRequest).authUser!;
-    const data = await dbListUsers();
-    const savedDelegations = await dbGetSetting<Record<string, any>>('role_task_delegations_v1', {});
+    const [rawUsers, savedDelegations, userOverrides] = await Promise.all([
+      dbListUsers(),
+      dbGetSetting<Record<string, any>>('role_task_delegations_v1', {}),
+      dbGetSetting<Record<string, any>>('user_management_overrides_v1', {})
+    ]);
+    const data = rawUsers.map((u) => {
+      const ov = userOverrides[u.id];
+      return ov ? { ...u, ...ov } : u;
+    });
     const callerDelegation =
       savedDelegations[caller.id] ||
       savedDelegations[caller.username] ||
@@ -1976,9 +1985,13 @@ app.get('/api/users', async (req: Request, res: Response) => {
       caller.role_code === 'DEPARTMENT_ADMIN' ||
       Boolean(callerDelegation?.is_group_admin)
     ) {
-      return res.json({ success: true, data });
+      return res.json({ success: true, data, overrides: userOverrides });
     }
-    return res.json({ success: true, data: data.filter((u) => u.id === caller.id) });
+    return res.json({
+      success: true,
+      data: data.filter((u) => u.id === caller.id),
+      overrides: userOverrides
+    });
   } catch (err) {
     handleApiError(res, err);
   }
@@ -2084,9 +2097,25 @@ app.put('/api/users/:id', async (req: Request, res: Response) => {
       });
     }
 
-    const { full_name, position_title, email, phone, role_id, department_id, avatar_url, is_active, password } = req.body || {};
+    const {
+      full_name,
+      position_title,
+      email,
+      phone,
+      role_id,
+      department_id,
+      avatar_url,
+      is_active,
+      status,
+      deleted_at,
+      student_code,
+      level_grade,
+      classroom_name,
+      password
+    } = req.body || {};
 
     let resolvedRoleId: string | undefined;
+    let resolvedRoleCode: string | undefined;
     if (role_id && isHrOrAdminUser(caller)) {
       const roles = await dbListRoles();
       const matched = roles.find((r) => r.id === role_id || r.code === role_id);
@@ -2095,6 +2124,7 @@ app.put('/api/users/:id', async (req: Request, res: Response) => {
         return res.status(403).json({ success: false, error: 'เฉพาะ Super Admin เท่านั้นที่กำหนดสิทธิ์ Super Admin ได้' });
       }
       resolvedRoleId = matched.id;
+      resolvedRoleCode = matched.code;
     }
 
     const updated = await dbUpdateUser(id, {
@@ -2106,19 +2136,43 @@ app.put('/api/users/:id', async (req: Request, res: Response) => {
       department_id: !isHrOrAdminUser(caller) ? undefined : department_id === undefined ? undefined : department_id || null,
       avatar_url: avatar_url === undefined ? undefined : avatar_url ? String(avatar_url) : null,
       is_active: isHrOrAdminUser(caller) ? is_active : undefined,
+      status: isHrOrAdminUser(caller) ? status : undefined,
+      deleted_at: isHrOrAdminUser(caller) ? deleted_at : undefined,
+      student_code: isHrOrAdminUser(caller) ? student_code : undefined,
+      level_grade: isHrOrAdminUser(caller) ? level_grade : undefined,
+      classroom_name: isHrOrAdminUser(caller) ? classroom_name : undefined,
       password_hash: password && String(password).length >= 6 ? hashPassword(String(password)) : undefined
     });
 
-    if (!updated) {
-      return res.status(404).json({ success: false, error: 'ไม่พบบัญชีผู้ใช้งาน' });
-    }
+    // Persist override in PostgreSQL system_settings as well so directory/student rows also persist edits & status
+    const currentOverrides = await dbGetSetting<Record<string, any>>('user_management_overrides_v1', {});
+    const existingOv = currentOverrides[id] || {};
+    const mergedOv: Record<string, any> = {
+      ...existingOv,
+      ...(full_name !== undefined ? { full_name } : {}),
+      ...(position_title !== undefined ? { position_title } : {}),
+      ...(phone !== undefined ? { phone } : {}),
+      ...(resolvedRoleId ? { role_id: resolvedRoleId, role_code: resolvedRoleCode } : {}),
+      ...(department_id !== undefined ? { department_id: department_id || undefined } : {}),
+      ...(avatar_url !== undefined ? { avatar_url: avatar_url || undefined } : {}),
+      ...(is_active !== undefined ? { is_active: Boolean(is_active), status: status || (is_active ? 'active' : 'suspended') } : {}),
+      ...(status !== undefined ? { status } : {}),
+      ...(deleted_at !== undefined ? { deleted_at } : {}),
+      ...(student_code !== undefined ? { student_code } : {}),
+      ...(level_grade !== undefined ? { level_grade } : {}),
+      ...(classroom_name !== undefined ? { classroom_name } : {})
+    };
+    currentOverrides[id] = mergedOv;
+    await dbSetSetting('user_management_overrides_v1', currentOverrides);
+
+    const targetDisplayName = updated?.full_name || full_name || id;
 
     // Sync avatar_url to org_chart_nodes if user's full_name matches a leader_name
-    if (avatar_url !== undefined && pgPool && updated.full_name) {
+    if (avatar_url !== undefined && pgPool && targetDisplayName) {
       await pgPool
         .query(
           `UPDATE org_chart_nodes SET leader_avatar_url = $1, updated_at = CURRENT_TIMESTAMP WHERE LOWER(TRIM(leader_name)) = LOWER(TRIM($2))`,
-          [updated.avatar_url || '', updated.full_name]
+          [avatar_url || '', targetDisplayName]
         )
         .catch(() => {});
     }
@@ -2132,11 +2186,12 @@ app.put('/api/users/:id', async (req: Request, res: Response) => {
       target_type: 'PERMISSION_CHANGE',
       target_id: id,
       details: {
-        target_name: updated.full_name,
-        role_code: updated.role_code,
-        department_id: updated.department_id,
+        target_name: targetDisplayName,
+        role_code: updated?.role_code || resolvedRoleCode,
+        department_id: updated?.department_id ?? department_id,
         avatar_updated: avatar_url !== undefined,
-        is_active: updated.is_active
+        is_active: updated?.is_active ?? is_active,
+        status: updated?.status ?? mergedOv.status
       },
       ip_address: req.ip || '127.0.0.1',
       user_agent: req.headers['user-agent'] || 'Web-Client',
@@ -2147,8 +2202,8 @@ app.put('/api/users/:id', async (req: Request, res: Response) => {
 
     res.json({
       success: true,
-      message: `อัปเดตข้อมูลและรูปโปรไฟล์ของ ${updated.full_name} สำเร็จ`,
-      data: updated
+      message: `อัปเดตข้อมูลของ ${targetDisplayName} สำเร็จ`,
+      data: updated || { id, ...mergedOv }
     });
   } catch (err) {
     handleApiError(res, err);
@@ -2536,42 +2591,112 @@ app.post('/api/upload/avatar', async (req: Request, res: Response) => {
 app.delete('/api/users/:id', async (req: Request, res: Response) => {
   try {
     const caller = (req as AuthedRequest).authUser!;
-    if (caller.role_code !== 'SUPER_ADMIN') {
+    if (!isHrOrAdminUser(caller)) {
       return res.status(403).json({
         success: false,
-        error: 'สิทธิ์ไม่เพียงพอ: เฉพาะ Super Admin เท่านั้นที่สามารถลบบัญชีผู้ใช้งานได้'
+        error: 'สิทธิ์ไม่เพียงพอ: เฉพาะแอดมินหลัก แอดมินรอง หรืองานบุคคลเท่านั้นที่สามารถลบบัญชีผู้ใช้งานได้'
       });
     }
 
     const { id } = req.params;
     if (id === caller.id) {
-      return res.status(400).json({ success: false, error: 'ไม่สามารถลบบัญชี Super Admin ของตนเองได้' });
+      return res.status(400).json({ success: false, error: 'ไม่สามารถลบบัญชีของตนเองได้' });
     }
 
-    const target = await dbGetUserById(id);
-    if (!target) {
-      return res.status(404).json({ success: false, error: 'ไม่พบบัญชีผู้ใช้งาน' });
-    }
+    const nowIso = new Date().toISOString();
+    const softDeleted = await dbSoftDeleteUser(id);
 
-    await dbDeleteUser(id, caller.id);
+    const currentOverrides = await dbGetSetting<Record<string, any>>('user_management_overrides_v1', {});
+    currentOverrides[id] = {
+      ...(currentOverrides[id] || {}),
+      status: 'deleted',
+      deleted_at: nowIso,
+      is_active: false
+    };
+    await dbSetSetting('user_management_overrides_v1', currentOverrides);
+
+    const targetName = softDeleted?.full_name || req.body?.full_name || id;
 
     await dbAddAuditLog({
-      id: `log-${Date.now()}`,
+      id: `log-softdel-${Date.now()}`,
       user_id: caller.id,
       user_name: caller.full_name,
       user_role: caller.role_code,
-      action: 'DELETE_SYSTEM_USER',
+      action: 'SOFT_DELETE_SYSTEM_USER',
       target_type: 'PERMISSION_CHANGE',
       target_id: id,
-      details: { deleted_user_name: target.full_name, deleted_user_role: target.role_code },
+      details: {
+        deleted_user_name: targetName,
+        deleted_user_role: softDeleted?.role_code || 'USER',
+        status: 'deleted',
+        deleted_at: nowIso
+      },
       ip_address: req.ip || '127.0.0.1',
       user_agent: req.headers['user-agent'] || 'Web-Client',
       severity: 'WARNING',
       is_immutable: true,
+      created_at: nowIso
+    });
+
+    res.json({
+      success: true,
+      message: `ย้ายบัญชี "${targetName}" ไปยังถังขยะ (Soft Delete: status = 'deleted') เรียบร้อยแล้ว`,
+      data: softDeleted || { id, status: 'deleted', deleted_at: nowIso, is_active: false }
+    });
+  } catch (err) {
+    handleApiError(res, err);
+  }
+});
+
+app.post('/api/users/:id/restore', async (req: Request, res: Response) => {
+  try {
+    const caller = (req as AuthedRequest).authUser!;
+    if (!isHrOrAdminUser(caller)) {
+      return res.status(403).json({
+        success: false,
+        error: 'สิทธิ์ไม่เพียงพอ: เฉพาะแอดมินหลัก แอดมินรอง หรืองานบุคคลเท่านั้นที่สามารถกู้คืนบัญชีผู้ใช้งานได้'
+      });
+    }
+
+    const { id } = req.params;
+    const restored = await dbRestoreUser(id);
+
+    const currentOverrides = await dbGetSetting<Record<string, any>>('user_management_overrides_v1', {});
+    currentOverrides[id] = {
+      ...(currentOverrides[id] || {}),
+      status: 'active',
+      deleted_at: null,
+      is_active: true
+    };
+    await dbSetSetting('user_management_overrides_v1', currentOverrides);
+
+    const targetName = restored?.full_name || req.body?.full_name || id;
+
+    await dbAddAuditLog({
+      id: `log-restore-${Date.now()}`,
+      user_id: caller.id,
+      user_name: caller.full_name,
+      user_role: caller.role_code,
+      action: 'RESTORE_SYSTEM_USER',
+      target_type: 'PERMISSION_CHANGE',
+      target_id: id,
+      details: {
+        restored_user_name: targetName,
+        status: 'active',
+        deleted_at: null
+      },
+      ip_address: req.ip || '127.0.0.1',
+      user_agent: req.headers['user-agent'] || 'Web-Client',
+      severity: 'INFO',
+      is_immutable: true,
       created_at: new Date().toISOString()
     });
 
-    res.json({ success: true, message: `ลบบัญชี ${target.full_name} ออกจากฐานข้อมูลเรียบร้อยแล้ว` });
+    res.json({
+      success: true,
+      message: `กู้คืนบัญชี "${targetName}" กลับมาใช้งานปกติ (Active) เรียบร้อยแล้ว`,
+      data: restored || { id, status: 'active', deleted_at: null, is_active: true }
+    });
   } catch (err) {
     handleApiError(res, err);
   }

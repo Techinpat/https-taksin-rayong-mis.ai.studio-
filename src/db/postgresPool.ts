@@ -297,6 +297,11 @@ const CORE_AUTO_MIGRATE_STATEMENTS: Array<{ name: string; sql: string }> = [
     name: 'alter:users.department_id',
     sql: `
       ALTER TABLE users ADD COLUMN IF NOT EXISTS department_id VARCHAR(50) NULL REFERENCES departments(id) ON UPDATE CASCADE ON DELETE SET NULL;
+      ALTER TABLE users ADD COLUMN IF NOT EXISTS status VARCHAR(30) DEFAULT 'active';
+      ALTER TABLE users ADD COLUMN IF NOT EXISTS deleted_at TIMESTAMPTZ NULL;
+      ALTER TABLE users ADD COLUMN IF NOT EXISTS student_code VARCHAR(50) NULL;
+      ALTER TABLE users ADD COLUMN IF NOT EXISTS level_grade VARCHAR(50) NULL;
+      ALTER TABLE users ADD COLUMN IF NOT EXISTS classroom_name VARCHAR(255) NULL;
     `
   },
   {
