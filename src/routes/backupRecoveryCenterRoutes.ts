@@ -7,7 +7,7 @@
  * Strictly restricted to SUPER_ADMIN role.
  */
 
-import { Router, Request, Response } from 'express';
+import { Router, type Request, type Response } from 'express';
 import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
@@ -28,7 +28,7 @@ import {
   dbListModules,
   dbFindUserForAuth,
   dbSafeUpsertStd02Students,
-  EnrichedUser
+  type EnrichedUser
 } from '../db/pgRepository.ts';
 import { verifyPassword } from '../utils/authHelper.ts';
 
