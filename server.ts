@@ -80,7 +80,8 @@ import {
   dbSaveStudent,
   dbDeleteStudent,
   dbFindStudentForAuth,
-  dbBulkImportStd02Students
+  dbBulkImportStd02Students,
+  dbInsertLoginLog
 } from './src/db/pgRepository.ts';
 import type {
   SystemAuditLog,
@@ -117,6 +118,10 @@ import { createGpsAndOrgChartRouter } from './src/routes/gpsAndOrgChartRoutes.ts
 import { createUserAnalyticsRouter } from './src/routes/userAnalyticsRoutes.ts';
 import { createDirectChatService } from './src/routes/directChatService.ts';
 import { createSmartNotificationRouter } from './src/routes/smartNotificationRoutes.ts';
+import { createResourceServicesRouter } from './src/routes/resourceServicesRoutes.ts';
+import { createPlanningBudgetRouter } from './src/routes/planningBudgetRoutes.ts';
+import { createCollegeServicesRouter } from './src/routes/collegeServicesRoutes.ts';
+import { createPrOitRouter } from './src/routes/prOitRoutes.ts';
 import {
   firewallConfig as defaultFirewallConfig,
   securityRuntimeFlags,
@@ -826,6 +831,15 @@ app.post('/api/auth/login', async (req: Request, res: Response) => {
       is_immutable: true,
       created_at: new Date().toISOString()
     });
+
+    await dbInsertLoginLog({
+      user_id: found.user.id,
+      user_name: found.user.full_name,
+      user_role: found.user.role_code,
+      department: found.user.department?.name_th || found.user.department_id || null,
+      action_type: 'LOGIN',
+      last_menu_accessed: 'เข้าสู่ระบบ (Login)'
+    }).catch(() => {});
 
     return res.json({
       success: true,
@@ -1762,6 +1776,34 @@ const smartNotificationService = createSmartNotificationRouter({
   onNotifyDirectChat: directChatService.pushSystemReminderToDirectChat
 });
 app.use('/api', smartNotificationService);
+
+const resourceServicesRouter = createResourceServicesRouter({
+  getAuthUser: (req) => (req as AuthedRequest).authUser || null,
+  addAuditLog: dbAddAuditLog,
+  addNotification: dbAddNotification
+});
+app.use('/api', resourceServicesRouter);
+
+const planningBudgetRouter = createPlanningBudgetRouter({
+  getAuthUser: (req) => (req as AuthedRequest).authUser || null,
+  addAuditLog: dbAddAuditLog,
+  addNotification: dbAddNotification
+});
+app.use('/api', planningBudgetRouter);
+
+const collegeServicesRouter = createCollegeServicesRouter({
+  getAuthUser: (req) => (req as AuthedRequest).authUser || null,
+  addAuditLog: dbAddAuditLog,
+  addNotification: dbAddNotification
+});
+app.use('/api', collegeServicesRouter);
+
+const prOitRouter = createPrOitRouter({
+  getAuthUser: (req) => (req as AuthedRequest).authUser || null,
+  addAuditLog: dbAddAuditLog,
+  addNotification: dbAddNotification
+});
+app.use('/api', prOitRouter);
 
 // -----------------------------------------------------------------------------
 // Core Decoupled Architecture & RBAC Endpoints (100% PostgreSQL)

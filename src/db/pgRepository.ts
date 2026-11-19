@@ -1981,3 +1981,227 @@ export async function dbBulkImportStd02Students(rows: Std02ImportRow[]): Promise
     client.release();
   }
 }
+
+// ============================================================================
+// Dedicated Supabase / PostgreSQL Tables:
+// 1. public.login_logs
+// 2. public.direct_messages
+// 3. public.task_notifications
+// ============================================================================
+
+export interface LoginLogRow {
+  id: string;
+  user_id: string;
+  user_name: string;
+  user_role: string;
+  department: string | null;
+  action_type: string;
+  last_menu_accessed: string | null;
+  login_at: string;
+}
+
+export async function dbInsertLoginLog(params: {
+  user_id: string;
+  user_name: string;
+  user_role: string;
+  department?: string | null;
+  action_type?: string;
+  last_menu_accessed?: string | null;
+}): Promise<LoginLogRow | null> {
+  if (!pgPool) return null;
+  const res = await pgPool.query(
+    `INSERT INTO public.login_logs (user_id, user_name, user_role, department, action_type, last_menu_accessed)
+     VALUES ($1, $2, $3, $4, $5, $6)
+     RETURNING id, user_id, user_name, user_role, department, action_type, last_menu_accessed, login_at`,
+    [
+      params.user_id,
+      params.user_name,
+      params.user_role,
+      params.department || null,
+      params.action_type || 'LOGIN',
+      params.last_menu_accessed || null
+    ]
+  );
+  const row = res.rows[0];
+  return row ? { ...row, login_at: new Date(row.login_at).toISOString() } : null;
+}
+
+export async function dbListLoginLogs(limit = 500): Promise<LoginLogRow[]> {
+  if (!pgPool) return [];
+  const res = await pgPool.query(
+    `SELECT id, user_id, user_name, user_role, department, action_type, last_menu_accessed, login_at
+     FROM public.login_logs
+     ORDER BY login_at DESC
+     LIMIT $1`,
+    [limit]
+  );
+  return res.rows.map((r) => ({
+    ...r,
+    login_at: new Date(r.login_at).toISOString()
+  }));
+}
+
+export interface DirectMessageRow {
+  id: string;
+  sender_id: string;
+  sender_name: string;
+  receiver_id: string;
+  department_room: string | null;
+  message_text: string;
+  attachment_url: string | null;
+  is_read: boolean;
+  created_at: string;
+}
+
+export async function dbInsertDirectMessage(params: {
+  sender_id: string;
+  sender_name: string;
+  receiver_id: string;
+  department_room?: string | null;
+  message_text: string;
+  attachment_url?: string | null;
+  is_read?: boolean;
+}): Promise<DirectMessageRow | null> {
+  if (!pgPool) return null;
+  const res = await pgPool.query(
+    `INSERT INTO public.direct_messages (sender_id, sender_name, receiver_id, department_room, message_text, attachment_url, is_read)
+     VALUES ($1, $2, $3, $4, $5, $6, $7)
+     RETURNING id, sender_id, sender_name, receiver_id, department_room, message_text, attachment_url, is_read, created_at`,
+    [
+      params.sender_id,
+      params.sender_name,
+      params.receiver_id,
+      params.department_room || null,
+      params.message_text,
+      params.attachment_url || null,
+      Boolean(params.is_read)
+    ]
+  );
+  const row = res.rows[0];
+  return row ? { ...row, created_at: new Date(row.created_at).toISOString() } : null;
+}
+
+export async function dbListDirectMessages(limit = 500): Promise<DirectMessageRow[]> {
+  if (!pgPool) return [];
+  const res = await pgPool.query(
+    `SELECT id, sender_id, sender_name, receiver_id, department_room, message_text, attachment_url, is_read, created_at
+     FROM public.direct_messages
+     ORDER BY created_at ASC
+     LIMIT $1`,
+    [limit]
+  );
+  return res.rows.map((r) => ({
+    ...r,
+    created_at: new Date(r.created_at).toISOString()
+  }));
+}
+
+export async function dbMarkDirectMessagesRead(params: {
+  department_room?: string | null;
+  receiver_id?: string | null;
+}): Promise<void> {
+  if (!pgPool) return;
+  if (params.department_room) {
+    await pgPool.query(
+      `UPDATE public.direct_messages
+       SET is_read = TRUE
+       WHERE department_room = $1 AND is_read = FALSE`,
+      [params.department_room]
+    );
+  } else if (params.receiver_id) {
+    await pgPool.query(
+      `UPDATE public.direct_messages
+       SET is_read = TRUE
+       WHERE receiver_id = $1 AND is_read = FALSE`,
+      [params.receiver_id]
+    );
+  }
+}
+
+export interface TaskNotificationRow {
+  id: string;
+  title: string;
+  description: string | null;
+  department: string;
+  assigned_to_id: string | null;
+  assigned_to_name: string | null;
+  status: string;
+  priority: string;
+  completed_at: string | null;
+  created_at: string;
+}
+
+export async function dbListTaskNotifications(limit = 300): Promise<TaskNotificationRow[]> {
+  if (!pgPool) return [];
+  const res = await pgPool.query(
+    `SELECT id, title, description, department, assigned_to_id, assigned_to_name, status, priority, completed_at, created_at
+     FROM public.task_notifications
+     ORDER BY created_at DESC
+     LIMIT $1`,
+    [limit]
+  );
+  return res.rows.map((r) => ({
+    ...r,
+    completed_at: r.completed_at ? new Date(r.completed_at).toISOString() : null,
+    created_at: new Date(r.created_at).toISOString()
+  }));
+}
+
+export async function dbInsertTaskNotification(params: {
+  title: string;
+  description?: string | null;
+  department: string;
+  assigned_to_id?: string | null;
+  assigned_to_name?: string | null;
+  status?: string;
+  priority?: string;
+  completed_at?: string | null;
+}): Promise<TaskNotificationRow | null> {
+  if (!pgPool) return null;
+  const res = await pgPool.query(
+    `INSERT INTO public.task_notifications (title, description, department, assigned_to_id, assigned_to_name, status, priority, completed_at)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+     RETURNING id, title, description, department, assigned_to_id, assigned_to_name, status, priority, completed_at, created_at`,
+    [
+      params.title,
+      params.description || null,
+      params.department,
+      params.assigned_to_id || null,
+      params.assigned_to_name || null,
+      params.status || 'PENDING',
+      params.priority || 'NORMAL',
+      params.completed_at || null
+    ]
+  );
+  const row = res.rows[0];
+  return row
+    ? {
+        ...row,
+        completed_at: row.completed_at ? new Date(row.completed_at).toISOString() : null,
+        created_at: new Date(row.created_at).toISOString()
+      }
+    : null;
+}
+
+export async function dbMarkTaskNotificationCompletedByTitle(params: {
+  title: string;
+  department: string;
+  completed_at?: string;
+}): Promise<void> {
+  if (!pgPool) return;
+  const completedAt = params.completed_at || new Date().toISOString();
+  const updated = await pgPool.query(
+    `UPDATE public.task_notifications
+     SET status = 'COMPLETED', completed_at = $1
+     WHERE title = $2 AND department = $3`,
+    [completedAt, params.title, params.department]
+  );
+  if ((updated.rowCount ?? 0) === 0) {
+    await pgPool.query(
+      `INSERT INTO public.task_notifications (title, department, status, priority, completed_at)
+       VALUES ($1, $2, 'COMPLETED', 'NORMAL', $3)`,
+      [params.title, params.department, completedAt]
+    );
+  }
+}
+

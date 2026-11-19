@@ -47,6 +47,7 @@ import {
   Play,
   Database
 } from 'lucide-react';
+import { HomePinnedPrOitWidget } from './pr/HomePinnedPrOitWidget.tsx';
 
 export type EnrichedAuthUser = User & {
   role?: { name_th: string; tier_level: number };
@@ -1154,6 +1155,9 @@ export const AuthLoginView: React.FC<AuthLoginViewProps> = ({ onAuthenticated })
             )}
           </div>
         </div>
+
+        {/* Public Pinned News & OIT Disclosure Hub on First Screen */}
+        <HomePinnedPrOitWidget variant="public_home" />
       </div>
     </div>
   );

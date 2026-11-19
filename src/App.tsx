@@ -50,6 +50,18 @@ import { OnlineInventoryControlView } from './components/inventory/OnlineInvento
 import { UserAnalyticsView } from './components/analytics/UserAnalyticsView.tsx';
 import { DirectChatView } from './components/chat/DirectChatView.tsx';
 import { SmartNotificationCenterView } from './components/notifications/SmartNotificationCenterView.tsx';
+import { MeetingRoomBookingView } from './components/resources/MeetingRoomBookingView.tsx';
+import { VehicleBookingView } from './components/resources/VehicleBookingView.tsx';
+import { EquipmentBorrowingView } from './components/resources/EquipmentBorrowingView.tsx';
+import { SmartMaintenanceView } from './components/resources/SmartMaintenanceView.tsx';
+import { StrategicBudgetPlanView } from './components/planning/StrategicBudgetPlanView.tsx';
+import { ProjectManagementPlanView } from './components/planning/ProjectManagementPlanView.tsx';
+import { QaDataCenterView } from './components/planning/QaDataCenterView.tsx';
+import { ItMisCenterView } from './components/services/ItMisCenterView.tsx';
+import { LineOaChannelsView } from './components/services/LineOaChannelsView.tsx';
+import { DocumentFormCenterView } from './components/services/DocumentFormCenterView.tsx';
+import { PrOitCenterView } from './components/pr/PrOitCenterView.tsx';
+export type { EnrichedAuthUser };
 import {
   RoleTaskDelegationView,
   UserDelegationProfile,
@@ -117,12 +129,23 @@ export function getAllowedTabsForUser(
       'org_chart',
       'personnel_directory',
       'inventory_online_report',
+      'meeting_room_booking',
+      'vehicle_booking',
+      'equipment_borrowing',
+      'smart_maintenance',
+      'strategic_budget_plan',
+      'project_management_plan',
+      'qa_data_center',
       'smart_library',
       'gps_tracking',
       'student_registry',
       'std02_sync',
       'workflow',
       'departments',
+      'it_mis_center',
+      'line_oa_channels',
+      'document_form_center',
+      'pr_oit_center',
       'user_analytics',
       'role_task_delegation',
       'users',
@@ -142,12 +165,23 @@ export function getAllowedTabsForUser(
       'org_chart',
       'personnel_directory',
       'inventory_online_report',
+      'meeting_room_booking',
+      'vehicle_booking',
+      'equipment_borrowing',
+      'smart_maintenance',
+      'strategic_budget_plan',
+      'project_management_plan',
+      'qa_data_center',
       'smart_library',
       'gps_tracking',
       'student_registry',
       'std02_sync',
       'workflow',
       'departments',
+      'it_mis_center',
+      'line_oa_channels',
+      'document_form_center',
+      'pr_oit_center',
       'role_task_delegation',
       'users',
       'profile'
@@ -178,7 +212,18 @@ export function getAllowedTabsForUser(
         'org_chart',
         'personnel_directory',
         ...(isResourceDeptMember ? ['inventory_online_report'] : []),
+        'meeting_room_booking',
+        'vehicle_booking',
+        'equipment_borrowing',
+        'smart_maintenance',
+        'strategic_budget_plan',
+        'project_management_plan',
+        'qa_data_center',
         'smart_library',
+        'it_mis_center',
+        'line_oa_channels',
+        'document_form_center',
+        'pr_oit_center',
         'workflow',
         'role_task_delegation',
         'users',
@@ -199,7 +244,18 @@ export function getAllowedTabsForUser(
       'org_chart',
       'personnel_directory',
       ...(isResourceDeptMember ? ['inventory_online_report'] : []),
+      'meeting_room_booking',
+      'vehicle_booking',
+      'equipment_borrowing',
+      'smart_maintenance',
+      'strategic_budget_plan',
+      'project_management_plan',
+      'qa_data_center',
       'smart_library',
+      'it_mis_center',
+      'line_oa_channels',
+      'document_form_center',
+      'pr_oit_center',
       ...(canAccessDelegationMenu ? ['role_task_delegation'] : []),
       ...(isHrStaff ? ['users'] : []),
       'profile',
@@ -645,6 +701,50 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 currentUser={effectiveUser}
                 onShowToast={showToast}
               />
+            )}
+
+            {effectiveTab === 'meeting_room_booking' && (
+              <MeetingRoomBookingView currentUser={effectiveUser} onShowToast={showToast} />
+            )}
+
+            {effectiveTab === 'vehicle_booking' && (
+              <VehicleBookingView currentUser={effectiveUser} onShowToast={showToast} />
+            )}
+
+            {effectiveTab === 'equipment_borrowing' && (
+              <EquipmentBorrowingView currentUser={effectiveUser} onShowToast={showToast} />
+            )}
+
+            {effectiveTab === 'smart_maintenance' && (
+              <SmartMaintenanceView currentUser={effectiveUser} onShowToast={showToast} />
+            )}
+
+            {effectiveTab === 'strategic_budget_plan' && (
+              <StrategicBudgetPlanView currentUser={effectiveUser} onShowToast={showToast} />
+            )}
+
+            {effectiveTab === 'project_management_plan' && (
+              <ProjectManagementPlanView currentUser={effectiveUser} onShowToast={showToast} />
+            )}
+
+            {effectiveTab === 'qa_data_center' && (
+              <QaDataCenterView currentUser={effectiveUser} onShowToast={showToast} />
+            )}
+
+            {effectiveTab === 'it_mis_center' && (
+              <ItMisCenterView currentUser={effectiveUser} onShowToast={showToast} />
+            )}
+
+            {effectiveTab === 'line_oa_channels' && (
+              <LineOaChannelsView currentUser={effectiveUser} onShowToast={showToast} />
+            )}
+
+            {effectiveTab === 'document_form_center' && (
+              <DocumentFormCenterView currentUser={effectiveUser} onShowToast={showToast} />
+            )}
+
+            {effectiveTab === 'pr_oit_center' && (
+              <PrOitCenterView currentUser={effectiveUser} onShowToast={showToast} />
             )}
 
             {effectiveTab === 'smart_library' && (

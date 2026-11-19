@@ -19,6 +19,10 @@ import {
   dbInsertEntry,
   dbGetSetting,
   dbSetSetting,
+  dbInsertDirectMessage,
+  dbListDirectMessages,
+  dbMarkDirectMessagesRead,
+  type DirectMessageRow,
   type EnrichedUser
 } from '../db/pgRepository.ts';
 import type { SystemAuditLog, SystemNotification } from '../types/schema.ts';
@@ -871,6 +875,16 @@ export function createDirectChatService(deps: DirectChatServiceDeps) {
       params.senderUser.id
     );
 
+    await dbInsertDirectMessage({
+      sender_id: params.senderUser.id,
+      sender_name: params.senderUser.full_name,
+      receiver_id: params.targetUserId || recipientKey,
+      department_room: roomId,
+      message_text: params.message,
+      attachment_url: null,
+      is_read: false
+    }).catch(() => {});
+
     broadcastWsEvent({
       type: 'message:created',
       message: chatMsg
@@ -908,9 +922,10 @@ export function createDirectChatService(deps: DirectChatServiceDeps) {
     try {
       const selfKey = normalizePersonKey(caller.full_name);
 
-      const [dbUsers, rawMessages, allReadCursors, directoryState] = await Promise.all([
+      const [dbUsers, rawMessages, pgDirectMessages, allReadCursors, directoryState] = await Promise.all([
         dbListUsers().catch(() => [] as EnrichedUser[]),
         dbListEntries<DirectChatMessage>(DIRECT_CHAT_DOMAIN, DIRECT_CHAT_ENTRY_TYPE).catch(() => []),
+        dbListDirectMessages(500).catch(() => [] as DirectMessageRow[]),
         dbGetSetting<Record<string, Record<string, string>>>(READ_CURSORS_SETTING_KEY, {}).catch(
           () => ({} as Record<string, Record<string, string>>)
         ),
@@ -1026,9 +1041,61 @@ export function createDirectChatService(deps: DirectChatServiceDeps) {
         ...GROUP_CHAT_ROOMS
       ];
 
+      // Merge any rows from public.direct_messages that are not already present in rawMessages
+      const mergedMessages: DirectChatMessage[] = rawMessages.filter(
+        (m): m is DirectChatMessage => Boolean(m && m.id && m.room_id)
+      );
+      for (const row of pgDirectMessages) {
+        const rowTs = new Date(row.created_at).getTime();
+        const alreadyExists = mergedMessages.some(
+          (m) =>
+            m.id === row.id ||
+            (m.sender_id === row.sender_id &&
+              m.text === row.message_text &&
+              Math.abs(new Date(m.created_at).getTime() - rowTs) < 5000)
+        );
+        if (alreadyExists) continue;
+        const senderKey = normalizePersonKey(row.sender_name || row.sender_id);
+        const isBroadcast = row.receiver_id === 'ALL';
+        const isGroupRoom = !isBroadcast && Boolean(row.department_room?.startsWith('group:'));
+        const receiverKey = isBroadcast || isGroupRoom ? null : normalizePersonKey(row.receiver_id);
+        const roomId = isBroadcast
+          ? row.department_room || 'group:all-college'
+          : isGroupRoom
+          ? String(row.department_room)
+          : row.department_room || buildDmRoomId(senderKey, receiverKey || row.receiver_id);
+        mergedMessages.push({
+          id: row.id,
+          room_id: roomId,
+          room_type: isBroadcast ? 'BROADCAST' : isGroupRoom ? 'GROUP' : 'DM',
+          sender_id: row.sender_id,
+          sender_key: senderKey,
+          sender_name: row.sender_name,
+          sender_role: 'STAFF',
+          sender_position: 'บุคลากรวิทยาลัยฯ',
+          recipient_key: receiverKey,
+          recipient_name: isBroadcast ? 'บุคลากรและครูทุกคน (Broadcast)' : isGroupRoom ? null : row.receiver_id,
+          text: row.message_text,
+          attachments: row.attachment_url
+            ? [
+                {
+                  id: `att-${row.id}`,
+                  name: 'ไฟล์แนบ',
+                  mime_type: row.attachment_url.startsWith('data:image/') ? 'image/png' : 'application/octet-stream',
+                  size_bytes: 0,
+                  data_url: row.attachment_url,
+                  kind: row.attachment_url.startsWith('data:image/') ? 'image' : 'document'
+                }
+              ]
+            : [],
+          is_broadcast: isBroadcast,
+          is_system_reminder: false,
+          created_at: row.created_at
+        });
+      }
+
       // Filter messages visible to caller (all group rooms + broadcasts + DMs involving caller)
-      const visibleMessages = rawMessages
-        .filter((m): m is DirectChatMessage => Boolean(m && m.id && m.room_id))
+      const visibleMessages = mergedMessages
         .filter((m) => {
           if (m.room_id.startsWith('group:')) return true;
           if (m.is_broadcast) return true;
@@ -1130,6 +1197,16 @@ export function createDirectChatService(deps: DirectChatServiceDeps) {
         caller.id
       );
 
+      await dbInsertDirectMessage({
+        sender_id: caller.id,
+        sender_name: caller.full_name,
+        receiver_id: isGroup ? canonicalRoomId : recipientKey || canonicalRoomId,
+        department_room: canonicalRoomId,
+        message_text: chatMsg.text || (attachments[0]?.name ? `[ไฟล์แนบ] ${attachments[0].name}` : ''),
+        attachment_url: attachments[0]?.data_url || null,
+        is_read: false
+      }).catch(() => {});
+
       // Mark sender's own read cursor up to now
       const allCursors = await dbGetSetting<Record<string, Record<string, string>>>(
         READ_CURSORS_SETTING_KEY,
@@ -1225,6 +1302,16 @@ export function createDirectChatService(deps: DirectChatServiceDeps) {
         caller.id
       );
 
+      await dbInsertDirectMessage({
+        sender_id: caller.id,
+        sender_name: caller.full_name,
+        receiver_id: 'ALL',
+        department_room: 'group:all-college',
+        message_text: fullText,
+        attachment_url: attachments[0]?.data_url || null,
+        is_read: false
+      }).catch(() => {});
+
       await deps.addNotification({
         id: `ntf-bcast-${Date.now()}`,
         recipient_user_id: 'ALL',
@@ -1295,6 +1382,7 @@ export function createDirectChatService(deps: DirectChatServiceDeps) {
         }
       };
       await dbSetSetting(READ_CURSORS_SETTING_KEY, nextCursors);
+      await dbMarkDirectMessagesRead({ department_room: roomId }).catch(() => {});
 
       return res.json({
         success: true,

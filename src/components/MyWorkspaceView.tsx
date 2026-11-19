@@ -27,8 +27,10 @@ import {
   X,
   Link2,
   Activity,
-  Layers
+  Layers,
+  Megaphone
 } from 'lucide-react';
+import { HomePinnedPrOitWidget } from './pr/HomePinnedPrOitWidget.tsx';
 import {
   COLLEGE_LOGO_SRC,
   PAO_RAYONG_LOGO_SRC,
@@ -284,6 +286,13 @@ export const MyWorkspaceView: React.FC<MyWorkspaceViewProps> = ({
       color: 'border-indigo-200 bg-indigo-50/70 text-indigo-800 hover:border-indigo-400'
     },
     {
+      tabId: 'pr_oit_center',
+      title: 'ประชาสัมพันธ์และศูนย์ข้อมูลข่าวสาร (OIT)',
+      desc: 'ลงประกาศข่าวสาร ปักหมุดขึ้นหน้าแรก และเปิดเผยข้อมูลสาธารณะ พ.ร.บ. ข้อมูลข่าวสารฯ พ.ศ. 2540',
+      icon: Megaphone,
+      color: 'border-sky-200 bg-sky-50/70 text-[#0F2C59] hover:border-sky-400'
+    },
+    {
       tabId: 'system_settings',
       title: 'ตั้งค่าระบบ (Super Admin)',
       desc: 'โครงสร้างฐานข้อมูล ผัง Canvas ความปลอดภัย SOC และ PDPA',
@@ -360,6 +369,16 @@ export const MyWorkspaceView: React.FC<MyWorkspaceViewProps> = ({
           </div>
         )}
       </div>
+
+      {/* Pinned Public Relations & OIT Disclosure Hub connected to Home */}
+      <HomePinnedPrOitWidget
+        variant="workspace_home"
+        onOpenFullCenter={
+          allowedTabs.includes('pr_oit_center')
+            ? () => onNavigateTab('pr_oit_center')
+            : undefined
+        }
+      />
 
       {/* Selectable Modules in User's Scope (Shared Data Pool) */}
       {myModules.length > 0 && (

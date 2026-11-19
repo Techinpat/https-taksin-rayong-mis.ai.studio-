@@ -13,6 +13,8 @@ import {
   dbListEntries,
   dbInsertEntry,
   dbGetSetting,
+  dbListLoginLogs,
+  type LoginLogRow,
   type EnrichedUser
 } from '../db/pgRepository.ts';
 import type { SystemAuditLog, SystemNotification } from '../types/schema.ts';
@@ -1123,9 +1125,10 @@ export function createUserAnalyticsRouter(deps: UserAnalyticsRouterDeps): Router
     if (!caller) return;
 
     try {
-      const [dbUsers, auditLogs, reminderEntries, directoryState] = await Promise.all([
+      const [dbUsers, auditLogs, pgLoginLogs, reminderEntries, directoryState] = await Promise.all([
         dbListUsers().catch(() => [] as EnrichedUser[]),
         dbListAuditLogs().catch(() => [] as SystemAuditLog[]),
+        dbListLoginLogs(500).catch(() => [] as LoginLogRow[]),
         dbListEntries<ChatReminderRecord>('user_analytics', 'chat_reminder').catch(() => []),
         dbGetSetting<any>('personnel_directory_state', null).catch(() => null)
       ]);
@@ -1137,6 +1140,45 @@ export function createUserAnalyticsRouter(deps: UserAnalyticsRouterDeps): Router
         for (const k of keys) {
           const arr = logsByKey.get(k) || [];
           arr.push(log);
+          logsByKey.set(k, arr);
+        }
+      }
+
+      // Merge dedicated public.login_logs rows (deduping within 5s of matching USER_LOGIN_SUCCESS audit log)
+      for (const row of pgLoginLogs) {
+        const rowTs = new Date(row.login_at).getTime();
+        const existingForUser =
+          logsByKey.get(row.user_id) || logsByKey.get((row.user_name || '').trim()) || [];
+        const isDuplicate = existingForUser.some(
+          (l) =>
+            l.action === 'USER_LOGIN_SUCCESS' &&
+            Math.abs(new Date(l.created_at).getTime() - rowTs) < 5000
+        );
+        if (isDuplicate) continue;
+
+        const syntheticLog: SystemAuditLog = {
+          id: `login-log-${row.id}`,
+          user_id: row.user_id,
+          user_name: row.user_name,
+          user_role: row.user_role as any,
+          action: row.action_type === 'LOGIN' ? 'USER_LOGIN_SUCCESS' : row.action_type,
+          target_type: 'SECURITY_ALERT',
+          target_id: row.user_id,
+          details: {
+            department: row.department,
+            last_menu_accessed: row.last_menu_accessed
+          },
+          ip_address: '0.0.0.0',
+          user_agent: 'PostgreSQL-LoginLog',
+          severity: 'INFO',
+          is_immutable: true,
+          created_at: row.login_at
+        };
+
+        const keys = [row.user_id, (row.user_name || '').trim()].filter(Boolean);
+        for (const k of keys) {
+          const arr = logsByKey.get(k) || [];
+          arr.push(syntheticLog);
           logsByKey.set(k, arr);
         }
       }
@@ -1267,10 +1309,14 @@ export function createUserAnalyticsRouter(deps: UserAnalyticsRouterDeps): Router
               existing.is_consistent_7d = true;
             }
             if (latestAction) {
-              existing.last_action_menu = mapAuditActionToMenuLabel(
-                latestAction.action,
-                latestAction.target_type
-              );
+              const explicitMenu =
+                latestAction.details &&
+                typeof (latestAction.details as Record<string, unknown>).last_menu_accessed === 'string'
+                  ? String((latestAction.details as Record<string, unknown>).last_menu_accessed).trim()
+                  : '';
+              existing.last_action_menu =
+                explicitMenu ||
+                mapAuditActionToMenuLabel(latestAction.action, latestAction.target_type);
               existing.last_action_at = latestAction.created_at;
             }
           }
@@ -1284,6 +1330,11 @@ export function createUserAnalyticsRouter(deps: UserAnalyticsRouterDeps): Router
               (u.major_name && m.name_th.includes(u.major_name)) ||
               (u.position_title && u.position_title.includes(m.name_th.split('/')[0].trim()))
           );
+          const explicitMenu =
+            latestAction?.details &&
+            typeof (latestAction.details as Record<string, unknown>).last_menu_accessed === 'string'
+              ? String((latestAction.details as Record<string, unknown>).last_menu_accessed).trim()
+              : '';
           byFullName.set(cleanName, {
             id: u.id,
             user_id: u.id,
@@ -1301,7 +1352,8 @@ export function createUserAnalyticsRouter(deps: UserAnalyticsRouterDeps): Router
             last_login_at: lastLoginAt,
             login_count: loginCount,
             last_action_menu: latestAction
-              ? mapAuditActionToMenuLabel(latestAction.action, latestAction.target_type)
+              ? explicitMenu ||
+                mapAuditActionToMenuLabel(latestAction.action, latestAction.target_type)
               : '-',
             last_action_at: latestAction ? latestAction.created_at : null,
             reminder_count: 0,

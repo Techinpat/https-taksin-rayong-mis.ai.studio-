@@ -678,6 +678,86 @@ const CORE_AUTO_MIGRATE_STATEMENTS: Array<{ name: string; sql: string }> = [
     `
   },
   {
+    name: 'table:login_logs',
+    sql: `
+      CREATE TABLE IF NOT EXISTS public.login_logs (
+        id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
+        user_id TEXT NOT NULL,
+        user_name TEXT NOT NULL,
+        user_role TEXT NOT NULL,
+        department TEXT,
+        action_type TEXT DEFAULT 'LOGIN',
+        last_menu_accessed TEXT,
+        login_at TIMESTAMPTZ DEFAULT NOW()
+      );
+    `
+  },
+  {
+    name: 'table:direct_messages',
+    sql: `
+      CREATE TABLE IF NOT EXISTS public.direct_messages (
+        id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
+        sender_id TEXT NOT NULL,
+        sender_name TEXT NOT NULL,
+        receiver_id TEXT NOT NULL,
+        department_room TEXT,
+        message_text TEXT NOT NULL,
+        attachment_url TEXT,
+        is_read BOOLEAN DEFAULT FALSE,
+        created_at TIMESTAMPTZ DEFAULT NOW()
+      );
+    `
+  },
+  {
+    name: 'table:task_notifications',
+    sql: `
+      CREATE TABLE IF NOT EXISTS public.task_notifications (
+        id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
+        title TEXT NOT NULL,
+        description TEXT,
+        department TEXT NOT NULL,
+        assigned_to_id TEXT,
+        assigned_to_name TEXT,
+        status TEXT DEFAULT 'PENDING',
+        priority TEXT DEFAULT 'NORMAL',
+        completed_at TIMESTAMPTZ,
+        created_at TIMESTAMPTZ DEFAULT NOW()
+      );
+    `
+  },
+  {
+    name: 'rls:analytics_chat_notifications',
+    sql: `
+      ALTER TABLE public.login_logs ENABLE ROW LEVEL SECURITY;
+      ALTER TABLE public.direct_messages ENABLE ROW LEVEL SECURITY;
+      ALTER TABLE public.task_notifications ENABLE ROW LEVEL SECURITY;
+
+      DO $$
+      BEGIN
+        IF NOT EXISTS (
+          SELECT 1 FROM pg_policies
+          WHERE schemaname = 'public' AND tablename = 'login_logs' AND policyname = 'Allow all access for authenticated'
+        ) THEN
+          CREATE POLICY "Allow all access for authenticated" ON public.login_logs FOR ALL USING (true);
+        END IF;
+
+        IF NOT EXISTS (
+          SELECT 1 FROM pg_policies
+          WHERE schemaname = 'public' AND tablename = 'direct_messages' AND policyname = 'Allow all access for authenticated'
+        ) THEN
+          CREATE POLICY "Allow all access for authenticated" ON public.direct_messages FOR ALL USING (true);
+        END IF;
+
+        IF NOT EXISTS (
+          SELECT 1 FROM pg_policies
+          WHERE schemaname = 'public' AND tablename = 'task_notifications' AND policyname = 'Allow all access for authenticated'
+        ) THEN
+          CREATE POLICY "Allow all access for authenticated" ON public.task_notifications FOR ALL USING (true);
+        END IF;
+      END $$;
+    `
+  },
+  {
     name: 'indexes:core',
     sql: `
       CREATE INDEX IF NOT EXISTS idx_users_role ON users(role_id);
@@ -700,6 +780,10 @@ const CORE_AUTO_MIGRATE_STATEMENTS: Array<{ name: string; sql: string }> = [
       CREATE INDEX IF NOT EXISTS idx_gps_sos_status ON gps_sos_alerts(status, created_at DESC);
       CREATE INDEX IF NOT EXISTS idx_org_chart_parent ON org_chart_nodes(parent_id, sort_order ASC);
       CREATE INDEX IF NOT EXISTS idx_org_chart_dept ON org_chart_nodes(department_id, sort_order ASC);
+      CREATE INDEX IF NOT EXISTS idx_login_logs_user_id ON public.login_logs(user_id, login_at DESC);
+      CREATE INDEX IF NOT EXISTS idx_direct_messages_room ON public.direct_messages(department_room, created_at DESC);
+      CREATE INDEX IF NOT EXISTS idx_direct_messages_receiver ON public.direct_messages(receiver_id, is_read, created_at DESC);
+      CREATE INDEX IF NOT EXISTS idx_task_notifications_status ON public.task_notifications(status, department, created_at DESC);
     `
   }
 ];

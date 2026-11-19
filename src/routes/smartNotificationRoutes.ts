@@ -16,6 +16,10 @@ import {
   dbSetSetting,
   dbListEntries,
   dbInsertEntry,
+  dbListTaskNotifications,
+  dbInsertTaskNotification,
+  dbMarkTaskNotificationCompletedByTitle,
+  type TaskNotificationRow,
   type EnrichedUser
 } from '../db/pgRepository.ts';
 import type { SystemAuditLog, SystemNotification } from '../types/schema.ts';
@@ -575,15 +579,102 @@ export function createSmartNotificationRouter(deps: SmartNotificationRouterDeps)
   const router = Router();
 
   const loadTasks = async (): Promise<SmartNotificationTask[]> => {
-    const stored = await dbGetSetting<SmartNotificationTask[] | null>(TASKS_SETTING_KEY, null).catch(
-      () => null
-    );
+    const [stored, pgTaskRows] = await Promise.all([
+      dbGetSetting<SmartNotificationTask[] | null>(TASKS_SETTING_KEY, null).catch(() => null),
+      dbListTaskNotifications(300).catch(() => [] as TaskNotificationRow[])
+    ]);
+
+    let tasks: SmartNotificationTask[];
     if (Array.isArray(stored) && stored.length > 0) {
-      return stored;
+      tasks = [...stored];
+    } else {
+      tasks = createInitialCollegeTasks();
+      await dbSetSetting(TASKS_SETTING_KEY, tasks).catch(() => {});
     }
-    const seeded = createInitialCollegeTasks();
-    await dbSetSetting(TASKS_SETTING_KEY, seeded).catch(() => {});
-    return seeded;
+
+    // Seed public.task_notifications on first run when PostgreSQL table is empty
+    if (pgTaskRows.length === 0) {
+      for (const t of tasks) {
+        await dbInsertTaskNotification({
+          title: t.title,
+          description: t.description,
+          department: t.department_name,
+          assigned_to_id: t.assignee_username,
+          assigned_to_name: t.assignee_name,
+          status: t.status,
+          priority: t.severity,
+          completed_at: t.completed_at
+        }).catch(() => {});
+      }
+      return tasks;
+    }
+
+    // Reconcile completion status & merge external rows inserted directly into public.task_notifications
+    const byKey = new Map<string, number>();
+    tasks.forEach((t, idx) => byKey.set(`${t.title.trim()}||${t.department_name.trim()}`, idx));
+
+    const extraTasks: SmartNotificationTask[] = [];
+    for (const row of pgTaskRows) {
+      const key = `${row.title.trim()}||${row.department.trim()}`;
+      const matchIdx = byKey.get(key);
+      if (matchIdx !== undefined) {
+        if (row.status === 'COMPLETED' && tasks[matchIdx].status !== 'COMPLETED') {
+          tasks[matchIdx] = {
+            ...tasks[matchIdx],
+            status: 'COMPLETED',
+            severity: 'NORMAL',
+            completed_at: row.completed_at || new Date().toISOString()
+          };
+        }
+        continue;
+      }
+
+      const matchedDept =
+        Object.values(DEPARTMENT_DIRECTORY).find(
+          (d) => d.name_th === row.department || d.id === row.department
+        ) || DEPARTMENT_DIRECTORY['dept-acad'];
+      const normalizedStatus: SmartTaskStatus =
+        row.status === 'COMPLETED' ? 'COMPLETED' : row.status === 'OVERDUE' ? 'OVERDUE' : 'PENDING';
+      const normalizedSeverity: 'HIGH' | 'MEDIUM' | 'NORMAL' =
+        row.priority === 'HIGH' ? 'HIGH' : row.priority === 'MEDIUM' ? 'MEDIUM' : 'NORMAL';
+      const assigneeName = row.assigned_to_name || 'ผู้รับผิดชอบกลุ่มงาน';
+      const assigneeUsername = row.assigned_to_id || assigneeName.toLowerCase().replace(/\s+/g, '.');
+
+      extraTasks.push({
+        id: row.id,
+        task_code: `TASK-${row.id.slice(0, 6).toUpperCase()}`,
+        category: 'USER_ANALYTICS',
+        category_label: CATEGORY_META.USER_ANALYTICS.label,
+        title: row.title,
+        description: row.description || `รายการแจ้งเตือนงานในสังกัด ${matchedDept.name_th}`,
+        status: normalizedStatus,
+        severity: normalizedSeverity,
+        department_id: matchedDept.id,
+        department_name: matchedDept.name_th,
+        assignee_name: assigneeName,
+        assignee_username: assigneeUsername,
+        assignee_position: 'บุคลากรผู้รับผิดชอบงาน',
+        department_head_name: matchedDept.head_name,
+        department_head_username: matchedDept.head_username,
+        super_admin_name: SUPER_ADMIN_NAME,
+        due_date: row.created_at,
+        created_at: row.created_at,
+        updated_at: row.completed_at || row.created_at,
+        completed_at: row.completed_at,
+        completed_by: normalizedStatus === 'COMPLETED' ? assigneeName : null,
+        completion_note: null,
+        related_menu_tab: CATEGORY_META.USER_ANALYTICS.related_menu_tab,
+        escalation_chain: buildEscalationChain(
+          assigneeName,
+          assigneeUsername,
+          matchedDept.id,
+          row.created_at,
+          normalizedStatus === 'COMPLETED'
+        )
+      });
+    }
+
+    return [...extraTasks, ...tasks];
   };
 
   const saveTasks = async (tasks: SmartNotificationTask[]): Promise<void> => {
@@ -780,6 +871,12 @@ export function createSmartNotificationRouter(deps: SmartNotificationRouterDeps)
       const nextTasks = [...tasks];
       nextTasks[idx] = updatedTask;
       await saveTasks(nextTasks);
+
+      await dbMarkTaskNotificationCompletedByTitle({
+        title: updatedTask.title,
+        department: updatedTask.department_name,
+        completed_at: now
+      }).catch(() => {});
 
       // 1) Persist completion report entry
       await dbInsertEntry(
@@ -1048,6 +1145,16 @@ export function createSmartNotificationRouter(deps: SmartNotificationRouterDeps)
       };
 
       await saveTasks([newTask, ...tasks]);
+
+      await dbInsertTaskNotification({
+        title: newTask.title,
+        description: newTask.description,
+        department: newTask.department_name,
+        assigned_to_id: newTask.assignee_username,
+        assigned_to_name: newTask.assignee_name,
+        status: newTask.status,
+        priority: newTask.severity
+      }).catch(() => {});
 
       if (deps.onNotifyDirectChat) {
         const recipients = Array.from(
