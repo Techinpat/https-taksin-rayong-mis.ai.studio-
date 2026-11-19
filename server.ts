@@ -125,6 +125,7 @@ import { createPrOitRouter } from './src/routes/prOitRoutes.ts';
 import { createHelpCenterRouter } from './src/routes/helpCenterRoutes.ts';
 import { createDutyRosterRouter } from './src/routes/dutyRosterRoutes.ts';
 import { createStudentAffairsRouter } from './src/routes/studentAffairsRoutes.ts';
+import { createHrPortalRouter } from './src/routes/hrPortalRoutes.ts';
 import {
   firewallConfig as defaultFirewallConfig,
   securityRuntimeFlags,
@@ -1827,6 +1828,13 @@ const studentAffairsRouter = createStudentAffairsRouter({
   addNotification: dbAddNotification
 });
 app.use('/api', studentAffairsRouter);
+
+const hrPortalRouter = createHrPortalRouter({
+  getAuthUser: (req) => (req as AuthedRequest).authUser || null,
+  addAuditLog: dbAddAuditLog,
+  addNotification: dbAddNotification
+});
+app.use('/api', hrPortalRouter);
 
 // -----------------------------------------------------------------------------
 // Core Decoupled Architecture & RBAC Endpoints (100% PostgreSQL)

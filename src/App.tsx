@@ -65,6 +65,8 @@ import { HelpCenterView } from './components/help/HelpCenterView.tsx';
 import { DutyRosterSystemView } from './components/duty/DutyRosterSystemView.tsx';
 import { ScholarshipPortalView } from './components/student-affairs/ScholarshipPortalView.tsx';
 import { RotcRegistrationView } from './components/student-affairs/RotcRegistrationView.tsx';
+import { ERecruitmentView } from './components/hr/ERecruitmentView.tsx';
+import { HrSelfServiceView } from './components/hr/HrSelfServiceView.tsx';
 export type { EnrichedAuthUser };
 import {
   RoleTaskDelegationView,
@@ -142,6 +144,8 @@ export function getAllowedTabsForUser(
       'vehicle_booking',
       'equipment_borrowing',
       'smart_maintenance',
+      'e_recruitment',
+      'hr_self_service',
       'strategic_budget_plan',
       'project_management_plan',
       'qa_data_center',
@@ -182,6 +186,8 @@ export function getAllowedTabsForUser(
       'vehicle_booking',
       'equipment_borrowing',
       'smart_maintenance',
+      'e_recruitment',
+      'hr_self_service',
       'strategic_budget_plan',
       'project_management_plan',
       'qa_data_center',
@@ -233,6 +239,8 @@ export function getAllowedTabsForUser(
         'vehicle_booking',
         'equipment_borrowing',
         'smart_maintenance',
+        'e_recruitment',
+        'hr_self_service',
         'strategic_budget_plan',
         'project_management_plan',
         'qa_data_center',
@@ -269,6 +277,8 @@ export function getAllowedTabsForUser(
       'vehicle_booking',
       'equipment_borrowing',
       'smart_maintenance',
+      'e_recruitment',
+      'hr_self_service',
       'strategic_budget_plan',
       'project_management_plan',
       'qa_data_center',
@@ -911,6 +921,14 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
             {effectiveTab === 'rotc_registration' && (
               <RotcRegistrationView currentUser={effectiveUser} onShowToast={showToast} />
+            )}
+
+            {effectiveTab === 'e_recruitment' && (
+              <ERecruitmentView currentUser={effectiveUser} onShowToast={showToast} />
+            )}
+
+            {effectiveTab === 'hr_self_service' && (
+              <HrSelfServiceView currentUser={effectiveUser} onShowToast={showToast} />
             )}
 
             {effectiveTab === 'smart_library' && (

@@ -37,6 +37,8 @@ import {
   CircleHelp,
   ClipboardList,
   Shield,
+  UserPlus,
+  UserCog,
 } from 'lucide-react';
 import { TabType } from './Header';
 
@@ -72,6 +74,8 @@ const ALL_SIDEBAR_TABS: {
   { id: 'vehicle_booking', label: 'ระบบจองยานพาหนะส่วนกลาง (Vehicle Booking)', shortLabel: 'ระบบจองยานพาหนะส่วนกลาง (Vehicle Booking)', group: 'กลุ่มงานบริหารทรัพยากร', icon: Car },
   { id: 'equipment_borrowing', label: 'ระบบยืม-คืนพัสดุและครุภัณฑ์ (Equipment Borrowing)', shortLabel: 'ระบบยืม-คืนพัสดุและครุภัณฑ์ (Equipment Borrowing)', group: 'กลุ่มงานบริหารทรัพยากร', icon: Boxes },
   { id: 'smart_maintenance', label: 'ระบบแจ้งซ่อมออนไลน์ (Smart Maintenance)', shortLabel: 'ระบบแจ้งซ่อมออนไลน์ (Smart Maintenance)', group: 'กลุ่มงานบริหารทรัพยากร', icon: Wrench },
+  { id: 'e_recruitment', label: 'ระบบรับสมัครบุคลากรออนไลน์ (E-Recruitment)', shortLabel: 'ระบบรับสมัครบุคลากรออนไลน์ (E-Recruitment)', group: 'กลุ่มงานบริหารทรัพยากร / งานบุคคล', icon: UserPlus },
+  { id: 'hr_self_service', label: 'ระบบอัปเดตข้อมูลทะเบียนประวัติและบัญชีเงินเดือน (HR Self-Service)', shortLabel: 'ระบบอัปเดตข้อมูลทะเบียนประวัติและบัญชีเงินเดือน (HR Self-Service)', group: 'กลุ่มงานบริหารทรัพยากร / งานบุคคล', icon: UserCog },
   { id: 'strategic_budget_plan', label: 'ระบบบริหารแผนยุทธศาสตร์และงบประมาณ', shortLabel: 'ระบบบริหารแผนยุทธศาสตร์และงบประมาณ', group: 'กลุ่มงานแผนงานและงบประมาณ', icon: Landmark },
   { id: 'project_management_plan', label: 'ระบบบริหารจัดการโครงการ (Project Management)', shortLabel: 'ระบบบริหารจัดการโครงการ (Project Management)', group: 'กลุ่มงานแผนงานและงบประมาณ', icon: ClipboardCheck },
   { id: 'qa_data_center', label: 'ระบบฐานข้อมูลประกันคุณภาพการศึกษา (QA Data Center)', shortLabel: 'ระบบฐานข้อมูลประกันคุณภาพการศึกษา (QA Data Center)', group: 'กลุ่มงานแผนงานและงบประมาณ', icon: Award },
