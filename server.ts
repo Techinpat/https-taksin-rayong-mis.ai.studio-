@@ -116,6 +116,7 @@ import { createPhase4Router } from './src/routes/phase4Routes.ts';
 import { createGpsAndOrgChartRouter } from './src/routes/gpsAndOrgChartRoutes.ts';
 import { createUserAnalyticsRouter } from './src/routes/userAnalyticsRoutes.ts';
 import { createDirectChatService } from './src/routes/directChatService.ts';
+import { createSmartNotificationRouter } from './src/routes/smartNotificationRoutes.ts';
 import {
   firewallConfig as defaultFirewallConfig,
   securityRuntimeFlags,
@@ -1753,6 +1754,14 @@ const userAnalyticsService = createUserAnalyticsRouter({
   onReminderSentToDirectChat: directChatService.pushSystemReminderToDirectChat
 });
 app.use('/api', userAnalyticsService);
+
+const smartNotificationService = createSmartNotificationRouter({
+  getAuthUser: (req) => (req as AuthedRequest).authUser || null,
+  addAuditLog: dbAddAuditLog,
+  addNotification: dbAddNotification,
+  onNotifyDirectChat: directChatService.pushSystemReminderToDirectChat
+});
+app.use('/api', smartNotificationService);
 
 // -----------------------------------------------------------------------------
 // Core Decoupled Architecture & RBAC Endpoints (100% PostgreSQL)

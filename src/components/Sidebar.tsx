@@ -22,6 +22,7 @@ import {
   PackageCheck,
   Activity,
   MessageSquare,
+  Bell,
 } from 'lucide-react';
 import { TabType } from './Header';
 
@@ -43,6 +44,7 @@ const ALL_SIDEBAR_TABS: {
   icon: React.ComponentType<{ className?: string }>;
 }[] = [
   { id: 'my_workspace', label: 'งานของฉัน (My Workspace)', shortLabel: 'งานของฉัน', group: 'ปฏิบัติการหลัก', icon: Briefcase },
+  { id: 'smart_notifications', label: 'แจ้งเตือนสถานะงาน (Smart Notification)', shortLabel: 'แจ้งเตือนสถานะงาน (Smart Notification)', group: 'ปฏิบัติการหลัก', icon: Bell },
   { id: 'direct_chat', label: 'ศูนย์สนทนาและประสานงาน (Direct Chat)', shortLabel: 'ศูนย์สนทนาและประสานงาน (Direct Chat)', group: 'ปฏิบัติการหลัก', icon: MessageSquare },
   { id: 'trct_edusmart', label: 'TRCT EduSmart (ควบคุมการเรียนการสอน)', shortLabel: 'TRCT EduSmart (ควบคุมการเรียนการสอน)', group: 'ปฏิบัติการหลัก', icon: BookOpenCheck },
   { id: 'executive_dashboard', label: 'แดชบอร์ดผู้บริหาร (MIS)', shortLabel: 'แดชบอร์ดผู้บริหาร', group: 'ปฏิบัติการหลัก', icon: BarChart3 },

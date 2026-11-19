@@ -23,6 +23,7 @@ import {
   handlePaoLogoError
 } from '../constants/brandingAssets.ts';
 import { AvatarImage } from './AvatarImage.tsx';
+import { SmartNotificationBell } from './notifications/SmartNotificationBell.tsx';
 
 export type TabType = string;
 export type FontScaleMode = 'normal' | 'large' | 'xlarge';
@@ -44,11 +45,13 @@ interface HeaderProps {
   onOpenMobileSidebar?: () => void;
   fontScale?: FontScaleMode;
   onCycleFontScale?: () => void;
+  onShowToast?: (msg: string, type?: 'success' | 'error') => void;
 }
 
 export const Header: React.FC<HeaderProps> = ({
   onSyncDb,
   setActiveTab,
+  allowedTabs,
   isSyncing,
   currentUser,
   onLogout,
@@ -58,7 +61,8 @@ export const Header: React.FC<HeaderProps> = ({
   onToggleSidebarCollapse,
   onOpenMobileSidebar,
   fontScale = 'normal',
-  onCycleFontScale
+  onCycleFontScale,
+  onShowToast
 }) => {
   const getTierColor = (roleCode?: string) => {
     switch (roleCode) {
@@ -173,8 +177,24 @@ export const Header: React.FC<HeaderProps> = ({
           </div>
         </div>
 
-        {/* Right Side: ONLY 1. User Info (Name & Position), 2. Sync Button, 3. Font Size Button, 4. Logout Button */}
+        {/* Right Side: Smart Notification Bell + User Info, Sync, Font Size, Logout */}
         <div className="flex items-center gap-2 shrink-0">
+          {/* Smart Notification Center Bell Popover */}
+          {currentUser && (
+            <SmartNotificationBell
+              currentUserRole={currentUser.role_code}
+              onOpenFullCenter={() => setActiveTab('smart_notifications')}
+              onNavigateToTab={(tabId) => {
+                if (allowedTabs.includes(tabId)) {
+                  setActiveTab(tabId);
+                } else {
+                  setActiveTab('smart_notifications');
+                }
+              }}
+              onShowToast={onShowToast}
+            />
+          )}
+
           {/* 1. Logged-in User Info (Name & Position) */}
           {currentUser && (
             <button

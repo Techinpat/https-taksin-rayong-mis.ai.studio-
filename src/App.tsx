@@ -49,6 +49,7 @@ import { Std02WebhookSyncView } from './components/std02/Std02WebhookSyncView.ts
 import { OnlineInventoryControlView } from './components/inventory/OnlineInventoryControlView.tsx';
 import { UserAnalyticsView } from './components/analytics/UserAnalyticsView.tsx';
 import { DirectChatView } from './components/chat/DirectChatView.tsx';
+import { SmartNotificationCenterView } from './components/notifications/SmartNotificationCenterView.tsx';
 import {
   RoleTaskDelegationView,
   UserDelegationProfile,
@@ -108,6 +109,7 @@ export function getAllowedTabsForUser(
   if (role === 'SUPER_ADMIN') {
     return [
       'my_workspace',
+      'smart_notifications',
       'direct_chat',
       'trct_edusmart',
       'executive_dashboard',
@@ -132,6 +134,7 @@ export function getAllowedTabsForUser(
   if (role === 'DEPUTY_ADMIN') {
     return [
       'my_workspace',
+      'smart_notifications',
       'direct_chat',
       'trct_edusmart',
       'executive_dashboard',
@@ -169,6 +172,7 @@ export function getAllowedTabsForUser(
     return Array.from(
       new Set([
         'my_workspace',
+        'smart_notifications',
         'direct_chat',
         'operations',
         'org_chart',
@@ -189,6 +193,7 @@ export function getAllowedTabsForUser(
   return Array.from(
     new Set([
       'my_workspace',
+      'smart_notifications',
       'direct_chat',
       'operations',
       'org_chart',
@@ -794,6 +799,7 @@ export default function App() {
         onOpenMobileSidebar={() => setIsMobileSidebarOpen(true)}
         fontScale={fontScale}
         onCycleFontScale={handleCycleFontScale}
+        onShowToast={showToast}
       />
 
       {/* Body Layout: Collapsible Left Sidebar (Hidden for Student / Parent / External views) + Main Content Area */}
@@ -902,6 +908,20 @@ export default function App() {
             allowedTabs={allowedTabs}
             onNavigateTab={setActiveTab}
             onSelectModule={handleSelectModule}
+            onShowToast={showToast}
+          />
+        )}
+
+        {effectiveTab === 'smart_notifications' && (
+          <SmartNotificationCenterView
+            currentUser={effectiveUser}
+            onNavigateToTab={(tabId) => {
+              if (allowedTabs.includes(tabId)) {
+                setActiveTab(tabId);
+              } else {
+                showToast('สิทธิ์ผู้ใช้งานปัจจุบันไม่สามารถเปิดเมนูปลายทางดังกล่าวได้', 'error');
+              }
+            }}
             onShowToast={showToast}
           />
         )}
