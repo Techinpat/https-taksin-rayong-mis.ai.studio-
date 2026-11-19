@@ -61,6 +61,7 @@ import { ItMisCenterView } from './components/services/ItMisCenterView.tsx';
 import { LineOaChannelsView } from './components/services/LineOaChannelsView.tsx';
 import { DocumentFormCenterView } from './components/services/DocumentFormCenterView.tsx';
 import { PrOitCenterView } from './components/pr/PrOitCenterView.tsx';
+import { HelpCenterView } from './components/help/HelpCenterView.tsx';
 export type { EnrichedAuthUser };
 import {
   RoleTaskDelegationView,
@@ -76,7 +77,8 @@ import {
   Users,
   Sparkles,
   BookOpen,
-  ArrowLeft
+  ArrowLeft,
+  CircleHelp
 } from 'lucide-react';
 import {
   COLLEGE_LOGO_SRC,
@@ -104,7 +106,7 @@ export function getAllowedTabsForUser(
     : [];
 
   if (user.login_mode === 'EXTERNAL_GUEST') {
-    return ['smart_library', 'profile'];
+    return ['smart_library', 'help_center', 'profile'];
   }
 
   // ซ่อนเมนูของแอดมินและบุคลากรทั้งหมดเมื่อเข้าใช้งานในบทบาท นักเรียน/นักศึกษา หรือ ผู้ปกครอง
@@ -113,6 +115,7 @@ export function getAllowedTabsForUser(
       new Set([
         'student_portal',
         'smart_library',
+        'help_center',
         'profile',
         ...delegatedTabs
       ])
@@ -146,6 +149,7 @@ export function getAllowedTabsForUser(
       'line_oa_channels',
       'document_form_center',
       'pr_oit_center',
+      'help_center',
       'user_analytics',
       'role_task_delegation',
       'users',
@@ -182,6 +186,7 @@ export function getAllowedTabsForUser(
       'line_oa_channels',
       'document_form_center',
       'pr_oit_center',
+      'help_center',
       'role_task_delegation',
       'users',
       'profile'
@@ -224,6 +229,7 @@ export function getAllowedTabsForUser(
         'line_oa_channels',
         'document_form_center',
         'pr_oit_center',
+        'help_center',
         'workflow',
         'role_task_delegation',
         'users',
@@ -256,6 +262,7 @@ export function getAllowedTabsForUser(
       'line_oa_channels',
       'document_form_center',
       'pr_oit_center',
+      'help_center',
       ...(canAccessDelegationMenu ? ['role_task_delegation'] : []),
       ...(isHrStaff ? ['users'] : []),
       'profile',
@@ -373,12 +380,27 @@ const StudentDashboard: React.FC<RolePortalDashboardProps> = ({
             <BookOpen className="w-3.5 h-3.5" />
             <span>ห้องสมุดอัจฉริยะ (OPAC / Kiosk / สมัครสมาชิก)</span>
           </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveTab('help_center')}
+            className={`px-3.5 py-1.5 rounded-xl text-xs font-extrabold flex items-center gap-1.5 transition cursor-pointer ${
+              effectiveTab === 'help_center'
+                ? 'bg-[#0F2C59] text-white'
+                : 'bg-sky-50 hover:bg-sky-100 text-[#0F2C59] border border-sky-200'
+            }`}
+          >
+            <CircleHelp className="w-3.5 h-3.5" />
+            <span>คู่มือการใช้งานระบบ (Help Center)</span>
+          </button>
         </div>
       </div>
 
       <div className="flex-1">
         {effectiveTab === 'smart_library' ? (
           <TrctSmartLibraryView currentUser={effectiveUser} onShowToast={showToast} />
+        ) : effectiveTab === 'help_center' ? (
+          <HelpCenterView currentUser={effectiveUser} onShowToast={showToast} />
         ) : effectiveTab === 'profile' ? (
           <UserProfileView currentUser={effectiveUser} onProfileUpdated={onProfileUpdated} />
         ) : (
@@ -446,12 +468,27 @@ const ParentDashboard: React.FC<RolePortalDashboardProps> = ({
             <BookOpen className="w-3.5 h-3.5" />
             <span>ห้องสมุดอัจฉริยะ (OPAC / Kiosk / สมัครสมาชิก)</span>
           </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveTab('help_center')}
+            className={`px-3.5 py-1.5 rounded-xl text-xs font-extrabold flex items-center gap-1.5 transition cursor-pointer ${
+              effectiveTab === 'help_center'
+                ? 'bg-[#0F2C59] text-white'
+                : 'bg-sky-50 hover:bg-sky-100 text-[#0F2C59] border border-sky-200'
+            }`}
+          >
+            <CircleHelp className="w-3.5 h-3.5" />
+            <span>คู่มือการใช้งานระบบ (Help Center)</span>
+          </button>
         </div>
       </div>
 
       <div className="flex-1">
         {effectiveTab === 'smart_library' ? (
           <TrctSmartLibraryView currentUser={effectiveUser} onShowToast={showToast} />
+        ) : effectiveTab === 'help_center' ? (
+          <HelpCenterView currentUser={effectiveUser} onShowToast={showToast} />
         ) : effectiveTab === 'profile' ? (
           <UserProfileView currentUser={effectiveUser} onProfileUpdated={onProfileUpdated} />
         ) : (
@@ -506,11 +543,26 @@ const GuestDemo: React.FC<RolePortalDashboardProps> = ({
             <BookOpen className="w-3.5 h-3.5" />
             <span>ห้องสมุดอัจฉริยะ (OPAC / Kiosk / สมัครสมาชิก)</span>
           </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveTab('help_center')}
+            className={`px-3.5 py-1.5 rounded-xl text-xs font-extrabold flex items-center gap-1.5 transition cursor-pointer ${
+              effectiveTab === 'help_center'
+                ? 'bg-[#0F2C59] text-white'
+                : 'bg-sky-50 hover:bg-sky-100 text-[#0F2C59] border border-sky-200'
+            }`}
+          >
+            <CircleHelp className="w-3.5 h-3.5" />
+            <span>คู่มือการใช้งานระบบ (Help Center)</span>
+          </button>
         </div>
       </div>
 
       <div className="flex-1">
-        {effectiveTab === 'profile' ? (
+        {effectiveTab === 'help_center' ? (
+          <HelpCenterView currentUser={effectiveUser} onShowToast={showToast} />
+        ) : effectiveTab === 'profile' ? (
           <UserProfileView currentUser={effectiveUser} onProfileUpdated={onProfileUpdated} />
         ) : (
           <TrctSmartLibraryView
@@ -745,6 +797,10 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
             {effectiveTab === 'pr_oit_center' && (
               <PrOitCenterView currentUser={effectiveUser} onShowToast={showToast} />
+            )}
+
+            {effectiveTab === 'help_center' && (
+              <HelpCenterView currentUser={effectiveUser} onShowToast={showToast} />
             )}
 
             {effectiveTab === 'smart_library' && (

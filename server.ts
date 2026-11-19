@@ -122,6 +122,7 @@ import { createResourceServicesRouter } from './src/routes/resourceServicesRoute
 import { createPlanningBudgetRouter } from './src/routes/planningBudgetRoutes.ts';
 import { createCollegeServicesRouter } from './src/routes/collegeServicesRoutes.ts';
 import { createPrOitRouter } from './src/routes/prOitRoutes.ts';
+import { createHelpCenterRouter } from './src/routes/helpCenterRoutes.ts';
 import {
   firewallConfig as defaultFirewallConfig,
   securityRuntimeFlags,
@@ -1804,6 +1805,12 @@ const prOitRouter = createPrOitRouter({
   addNotification: dbAddNotification
 });
 app.use('/api', prOitRouter);
+
+const helpCenterRouter = createHelpCenterRouter({
+  getAuthUser: (req) => (req as AuthedRequest).authUser || null,
+  addAuditLog: dbAddAuditLog
+});
+app.use('/api', helpCenterRouter);
 
 // -----------------------------------------------------------------------------
 // Core Decoupled Architecture & RBAC Endpoints (100% PostgreSQL)

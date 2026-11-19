@@ -34,6 +34,7 @@ import {
   QrCode,
   FileDown,
   Megaphone,
+  CircleHelp,
 } from 'lucide-react';
 import { TabType } from './Header';
 
@@ -81,6 +82,7 @@ const ALL_SIDEBAR_TABS: {
   { id: 'line_oa_channels', label: 'ช่องทางติดต่อ LINE OA แยกตามกลุ่มงาน', shortLabel: 'ช่องทางติดต่อ LINE OA แยกตามกลุ่มงาน', group: 'บริการกลางและสื่อสารองค์กร', icon: QrCode },
   { id: 'document_form_center', label: 'ศูนย์ดาวน์โหลดแบบฟอร์มเอกสาร (Document & Form Center)', shortLabel: 'ศูนย์ดาวน์โหลดแบบฟอร์มเอกสาร (Document & Form Center)', group: 'บริการกลางและสื่อสารองค์กร', icon: FileDown },
   { id: 'pr_oit_center', label: 'ประชาสัมพันธ์และศูนย์ข้อมูลข่าวสาร (OIT / พ.ร.บ. ข้อมูลข่าวสาร)', shortLabel: 'ประชาสัมพันธ์และศูนย์ข้อมูลข่าวสาร (OIT / พ.ร.บ. ข้อมูลข่าวสาร)', group: 'บริการกลางและสื่อสารองค์กร', icon: Megaphone },
+  { id: 'help_center', label: 'คู่มือการใช้งานระบบ (Help Center)', shortLabel: 'คู่มือการใช้งานระบบ (Help Center)', group: 'บริการกลางและสื่อสารองค์กร', icon: CircleHelp },
   { id: 'user_analytics', label: 'สถิติและประวัติการเข้าใช้งานระบบ (User Analytics)', shortLabel: 'สถิติและประวัติการเข้าใช้งานระบบ (User Analytics)', group: 'ระบบและบัญชีผู้ใช้', icon: Activity },
   { id: 'role_task_delegation', label: 'มอบหมายงานและจัดการสิทธิ์ผู้ใช้', shortLabel: 'มอบหมายงานและจัดการสิทธิ์ผู้ใช้', group: 'ระบบและบัญชีผู้ใช้', icon: ShieldCheck },
   { id: 'users', label: 'จัดการผู้ใช้งาน (RBAC)', shortLabel: 'จัดการผู้ใช้งาน', group: 'ระบบและบัญชีผู้ใช้', icon: Users },
