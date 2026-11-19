@@ -7,6 +7,7 @@
  */
 
 import 'dotenv/config';
+import http from 'http';
 import express from 'express';
 import type { Request, Response, NextFunction } from 'express';
 import path from 'path';
@@ -113,6 +114,8 @@ import { createOperationsExtendedRouter } from './src/routes/operationsExtendedR
 import { createStd02Router } from './src/routes/std02Routes.ts';
 import { createPhase4Router } from './src/routes/phase4Routes.ts';
 import { createGpsAndOrgChartRouter } from './src/routes/gpsAndOrgChartRoutes.ts';
+import { createUserAnalyticsRouter } from './src/routes/userAnalyticsRoutes.ts';
+import { createDirectChatService } from './src/routes/directChatService.ts';
 import {
   firewallConfig as defaultFirewallConfig,
   securityRuntimeFlags,
@@ -1735,6 +1738,21 @@ const gpsAndOrgService = createGpsAndOrgChartRouter({
   addNotification: dbAddNotification
 });
 app.use('/api', gpsAndOrgService);
+
+const directChatService = createDirectChatService({
+  getAuthUser: (req) => (req as AuthedRequest).authUser || null,
+  addAuditLog: dbAddAuditLog,
+  addNotification: dbAddNotification
+});
+app.use('/api', directChatService.router);
+
+const userAnalyticsService = createUserAnalyticsRouter({
+  getAuthUser: (req) => (req as AuthedRequest).authUser || null,
+  addAuditLog: dbAddAuditLog,
+  addNotification: dbAddNotification,
+  onReminderSentToDirectChat: directChatService.pushSystemReminderToDirectChat
+});
+app.use('/api', userAnalyticsService);
 
 // -----------------------------------------------------------------------------
 // Core Decoupled Architecture & RBAC Endpoints (100% PostgreSQL)
@@ -5587,9 +5605,11 @@ async function startServer() {
     return sendFrontendIndexSafely(res, indexHtmlPath);
   });
 
-  app.listen(PORT, '0.0.0.0', () => {
+  const httpServer = http.createServer(app);
+  directChatService.attachWebSocketServer(httpServer);
+  httpServer.listen(PORT, '0.0.0.0', () => {
     console.log(
-      `Taksin Rayong MIS Server running on http://0.0.0.0:${PORT} (NODE_ENV=${isProduction ? 'production' : 'development'})`
+      `Taksin Rayong MIS Server running on http://0.0.0.0:${PORT} (NODE_ENV=${isProduction ? 'production' : 'development'}) [DirectChat WS Ready]`
     );
   });
 

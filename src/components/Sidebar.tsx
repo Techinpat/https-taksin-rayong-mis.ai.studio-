@@ -20,6 +20,8 @@ import {
   X,
   ChevronRight,
   PackageCheck,
+  Activity,
+  MessageSquare,
 } from 'lucide-react';
 import { TabType } from './Header';
 
@@ -41,6 +43,7 @@ const ALL_SIDEBAR_TABS: {
   icon: React.ComponentType<{ className?: string }>;
 }[] = [
   { id: 'my_workspace', label: 'งานของฉัน (My Workspace)', shortLabel: 'งานของฉัน', group: 'ปฏิบัติการหลัก', icon: Briefcase },
+  { id: 'direct_chat', label: 'ศูนย์สนทนาและประสานงาน (Direct Chat)', shortLabel: 'ศูนย์สนทนาและประสานงาน (Direct Chat)', group: 'ปฏิบัติการหลัก', icon: MessageSquare },
   { id: 'trct_edusmart', label: 'TRCT EduSmart (ควบคุมการเรียนการสอน)', shortLabel: 'TRCT EduSmart (ควบคุมการเรียนการสอน)', group: 'ปฏิบัติการหลัก', icon: BookOpenCheck },
   { id: 'executive_dashboard', label: 'แดชบอร์ดผู้บริหาร (MIS)', shortLabel: 'แดชบอร์ดผู้บริหาร', group: 'ปฏิบัติการหลัก', icon: BarChart3 },
   { id: 'operations', label: 'ระบบงานกลุ่มงาน', shortLabel: 'ระบบงานกลุ่มงาน', group: 'ปฏิบัติการหลัก', icon: FolderKanban },
@@ -54,6 +57,7 @@ const ALL_SIDEBAR_TABS: {
   { id: 'student_registry', label: 'ทะเบียนนักเรียน ศธ.02', shortLabel: 'ทะเบียนนักเรียน ศธ.02', group: 'ดูแลผู้เรียนและความปลอดภัย', icon: GraduationCap },
   { id: 'std02_sync', label: 'เชื่อมต่อระบบ ศธ.02 (STD02 Sync)', shortLabel: 'เชื่อมต่อระบบ ศธ.02 (STD02 Sync)', group: 'ดูแลผู้เรียนและความปลอดภัย', icon: RefreshCw },
   { id: 'student_portal', label: 'พอร์ทัลนักเรียน & ผู้ปกครอง', shortLabel: 'พอร์ทัลนักเรียน & ผู้ปกครอง', group: 'ดูแลผู้เรียนและความปลอดภัย', icon: GraduationCap },
+  { id: 'user_analytics', label: 'สถิติและประวัติการเข้าใช้งานระบบ (User Analytics)', shortLabel: 'สถิติและประวัติการเข้าใช้งานระบบ (User Analytics)', group: 'ระบบและบัญชีผู้ใช้', icon: Activity },
   { id: 'role_task_delegation', label: 'มอบหมายงานและจัดการสิทธิ์ผู้ใช้', shortLabel: 'มอบหมายงานและจัดการสิทธิ์ผู้ใช้', group: 'ระบบและบัญชีผู้ใช้', icon: ShieldCheck },
   { id: 'users', label: 'จัดการผู้ใช้งาน (RBAC)', shortLabel: 'จัดการผู้ใช้งาน', group: 'ระบบและบัญชีผู้ใช้', icon: Users },
   { id: 'profile', label: 'โปรไฟล์ส่วนตัว', shortLabel: 'โปรไฟล์ส่วนตัว', group: 'ระบบและบัญชีผู้ใช้', icon: UserCircle2 },

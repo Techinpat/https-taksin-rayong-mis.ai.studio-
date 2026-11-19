@@ -47,6 +47,8 @@ import { TrctSmartLibraryView } from './components/library/TrctSmartLibraryView.
 import { TrctEduSmartView } from './components/edusmart/TrctEduSmartView.tsx';
 import { Std02WebhookSyncView } from './components/std02/Std02WebhookSyncView.tsx';
 import { OnlineInventoryControlView } from './components/inventory/OnlineInventoryControlView.tsx';
+import { UserAnalyticsView } from './components/analytics/UserAnalyticsView.tsx';
+import { DirectChatView } from './components/chat/DirectChatView.tsx';
 import {
   RoleTaskDelegationView,
   UserDelegationProfile,
@@ -83,7 +85,9 @@ export function getAllowedTabsForUser(
   const role = user.role_code;
   const userDelegation = resolveDelegationForUser(user, delegationsMap);
   const delegatedTabs = Array.isArray(userDelegation?.assigned_sidebar_tabs)
-    ? userDelegation.assigned_sidebar_tabs
+    ? userDelegation.assigned_sidebar_tabs.filter(
+        (tabId) => role === 'SUPER_ADMIN' || tabId !== 'user_analytics'
+      )
     : [];
 
   if (user.login_mode === 'EXTERNAL_GUEST') {
@@ -104,6 +108,7 @@ export function getAllowedTabsForUser(
   if (role === 'SUPER_ADMIN') {
     return [
       'my_workspace',
+      'direct_chat',
       'trct_edusmart',
       'executive_dashboard',
       'operations',
@@ -116,6 +121,7 @@ export function getAllowedTabsForUser(
       'std02_sync',
       'workflow',
       'departments',
+      'user_analytics',
       'role_task_delegation',
       'users',
       'student_portal',
@@ -126,6 +132,7 @@ export function getAllowedTabsForUser(
   if (role === 'DEPUTY_ADMIN') {
     return [
       'my_workspace',
+      'direct_chat',
       'trct_edusmart',
       'executive_dashboard',
       'operations',
@@ -162,6 +169,7 @@ export function getAllowedTabsForUser(
     return Array.from(
       new Set([
         'my_workspace',
+        'direct_chat',
         'operations',
         'org_chart',
         'personnel_directory',
@@ -181,6 +189,7 @@ export function getAllowedTabsForUser(
   return Array.from(
     new Set([
       'my_workspace',
+      'direct_chat',
       'operations',
       'org_chart',
       'personnel_directory',
@@ -804,13 +813,15 @@ export default function App() {
         {/* Main Content Area */}
         <main
           className={`flex-1 min-w-0 h-full ${
-            effectiveTab === 'inventory_online_report'
+            effectiveTab === 'inventory_online_report' || effectiveTab === 'direct_chat'
               ? 'overflow-hidden flex flex-col'
               : 'overflow-y-auto overflow-x-hidden print:h-auto print:overflow-visible'
           }`}
         >
           {effectiveTab === 'inventory_online_report' ? (
             <OnlineInventoryControlView onShowToast={showToast} />
+          ) : effectiveTab === 'direct_chat' ? (
+            <DirectChatView currentUser={effectiveUser} onShowToast={showToast} />
           ) : (
             <div className="max-w-[1600px] w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 pb-16 min-h-full flex flex-col">
             {/* Quick Role Navigation Strip when in Student / Parent / External mode */}
@@ -1046,6 +1057,13 @@ export default function App() {
               );
               showToast('บันทึกข้อมูลโปรไฟล์ส่วนตัวเรียบร้อยแล้ว');
             }}
+          />
+        )}
+
+        {effectiveTab === 'user_analytics' && effectiveUser.role_code === 'SUPER_ADMIN' && (
+          <UserAnalyticsView
+            currentUser={effectiveUser}
+            onShowToast={showToast}
           />
         )}
 
