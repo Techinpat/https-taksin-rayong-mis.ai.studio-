@@ -31,7 +31,9 @@ import {
   GraduationCap,
   RefreshCw,
   BookOpen,
-  PackageCheck
+  PackageCheck,
+  Mail,
+  MessageSquare
 } from 'lucide-react';
 import { Department, SystemModule, User } from '../../types/schema.ts';
 import { EnrichedAuthUser } from '../AuthLoginView.tsx';
@@ -169,6 +171,24 @@ export const DELEGATABLE_SIDEBAR_MENUS: DelegatableSidebarMenu[] = [
     dept_name: 'กลุ่มงานวิชาการ',
     is_strict_restricted: true,
     icon: RefreshCw
+  },
+  {
+    tab_id: 'multi_email_hub',
+    label: 'ระบบ E-Office & ศูนย์รวมอีเมล (Multi-Email Hub)',
+    description: 'ศูนย์รวมกล่องจดหมายหลายบัญชีอีเมลราชการ พร้อมถังขยะสำรองและระบบเรียกคืนประวัติ',
+    dept_id: 'dept-resource',
+    dept_name: 'กลุ่มงานบริหารทรัพยากร / สารบรรณกลาง',
+    is_strict_restricted: true,
+    icon: Mail
+  },
+  {
+    tab_id: 'line_archive_complaints',
+    label: 'คลังประวัติการสนทนาและข้อร้องเรียน LINE (LINE Archive & Complaints)',
+    description: 'จัดเก็บประวัติแชท/รูปภาพกลุ่มไลน์สำคัญ และระบบจัดการเรื่องร้องเรียนผู้ปกครองผ่าน LINE OA',
+    dept_id: 'dept-resource',
+    dept_name: 'กลุ่มงานสื่อสารองค์กร / บริหารทั่วไป',
+    is_strict_restricted: true,
+    icon: MessageSquare
   },
   {
     tab_id: 'inventory_online_report',

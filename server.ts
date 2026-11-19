@@ -126,6 +126,8 @@ import { createHelpCenterRouter } from './src/routes/helpCenterRoutes.ts';
 import { createDutyRosterRouter } from './src/routes/dutyRosterRoutes.ts';
 import { createStudentAffairsRouter } from './src/routes/studentAffairsRoutes.ts';
 import { createHrPortalRouter } from './src/routes/hrPortalRoutes.ts';
+import { createEOfficeLineRouter } from './src/routes/eOfficeLineRoutes.ts';
+import { createHeritageStatsCctvRouter } from './src/routes/heritageStatsCctvRoutes.ts';
 import {
   firewallConfig as defaultFirewallConfig,
   securityRuntimeFlags,
@@ -1835,6 +1837,20 @@ const hrPortalRouter = createHrPortalRouter({
   addNotification: dbAddNotification
 });
 app.use('/api', hrPortalRouter);
+
+const eOfficeLineRouter = createEOfficeLineRouter({
+  getAuthUser: (req) => (req as AuthedRequest).authUser || null,
+  addAuditLog: dbAddAuditLog,
+  addNotification: dbAddNotification
+});
+app.use('/api', eOfficeLineRouter);
+
+const heritageStatsCctvRouter = createHeritageStatsCctvRouter({
+  getAuthUser: (req) => (req as AuthedRequest).authUser || null,
+  addAuditLog: dbAddAuditLog,
+  addNotification: dbAddNotification
+});
+app.use('/api', heritageStatsCctvRouter);
 
 // -----------------------------------------------------------------------------
 // Core Decoupled Architecture & RBAC Endpoints (100% PostgreSQL)

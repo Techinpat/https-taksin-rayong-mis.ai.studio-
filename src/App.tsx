@@ -67,6 +67,11 @@ import { ScholarshipPortalView } from './components/student-affairs/ScholarshipP
 import { RotcRegistrationView } from './components/student-affairs/RotcRegistrationView.tsx';
 import { ERecruitmentView } from './components/hr/ERecruitmentView.tsx';
 import { HrSelfServiceView } from './components/hr/HrSelfServiceView.tsx';
+import { MultiEmailHubView } from './components/eoffice/MultiEmailHubView.tsx';
+import { TrctHeritageTimelineView } from './components/heritage/TrctHeritageTimelineView.tsx';
+import { AnnualStatisticsArchiveView } from './components/heritage/AnnualStatisticsArchiveView.tsx';
+import { LineArchiveComplaintsView } from './components/line-archive/LineArchiveComplaintsView.tsx';
+import { SmartDressCodeCctvView } from './components/dress-code/SmartDressCodeCctvView.tsx';
 export type { EnrichedAuthUser };
 import {
   RoleTaskDelegationView,
@@ -161,8 +166,13 @@ export function getAllowedTabsForUser(
       'pr_oit_center',
       'help_center',
       'duty_roster_system',
+      'smart_dress_code_cctv',
       'scholarship_portal',
       'rotc_registration',
+      'multi_email_hub',
+      'line_archive_complaints',
+      'trct_heritage_timeline',
+      'annual_statistics_archive',
       'user_analytics',
       'role_task_delegation',
       'users',
@@ -193,8 +203,13 @@ export function getAllowedTabsForUser(
       'qa_data_center',
       'smart_library',
       'duty_roster_system',
+      'smart_dress_code_cctv',
       'scholarship_portal',
       'rotc_registration',
+      'multi_email_hub',
+      'line_archive_complaints',
+      'trct_heritage_timeline',
+      'annual_statistics_archive',
       'gps_tracking',
       'student_registry',
       'std02_sync',
@@ -251,8 +266,11 @@ export function getAllowedTabsForUser(
         'pr_oit_center',
         'help_center',
         'duty_roster_system',
+        'smart_dress_code_cctv',
         'scholarship_portal',
         'rotc_registration',
+        'trct_heritage_timeline',
+        'annual_statistics_archive',
         'workflow',
         'role_task_delegation',
         'users',
@@ -284,8 +302,11 @@ export function getAllowedTabsForUser(
       'qa_data_center',
       'smart_library',
       'duty_roster_system',
+      'smart_dress_code_cctv',
       'scholarship_portal',
       'rotc_registration',
+      'trct_heritage_timeline',
+      'annual_statistics_archive',
       'it_mis_center',
       'line_oa_channels',
       'document_form_center',
@@ -929,6 +950,26 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
             {effectiveTab === 'hr_self_service' && (
               <HrSelfServiceView currentUser={effectiveUser} onShowToast={showToast} />
+            )}
+
+            {effectiveTab === 'multi_email_hub' && (
+              <MultiEmailHubView currentUser={effectiveUser} onShowToast={showToast} />
+            )}
+
+            {effectiveTab === 'trct_heritage_timeline' && (
+              <TrctHeritageTimelineView currentUser={effectiveUser} onShowToast={showToast} />
+            )}
+
+            {effectiveTab === 'annual_statistics_archive' && (
+              <AnnualStatisticsArchiveView currentUser={effectiveUser} onShowToast={showToast} />
+            )}
+
+            {effectiveTab === 'line_archive_complaints' && (
+              <LineArchiveComplaintsView currentUser={effectiveUser} onShowToast={showToast} />
+            )}
+
+            {effectiveTab === 'smart_dress_code_cctv' && (
+              <SmartDressCodeCctvView currentUser={effectiveUser} onShowToast={showToast} />
             )}
 
             {effectiveTab === 'smart_library' && (
