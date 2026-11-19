@@ -35,6 +35,8 @@ import {
   FileDown,
   Megaphone,
   CircleHelp,
+  ClipboardList,
+  Shield,
 } from 'lucide-react';
 import { TabType } from './Header';
 
@@ -74,6 +76,9 @@ const ALL_SIDEBAR_TABS: {
   { id: 'project_management_plan', label: 'ระบบบริหารจัดการโครงการ (Project Management)', shortLabel: 'ระบบบริหารจัดการโครงการ (Project Management)', group: 'กลุ่มงานแผนงานและงบประมาณ', icon: ClipboardCheck },
   { id: 'qa_data_center', label: 'ระบบฐานข้อมูลประกันคุณภาพการศึกษา (QA Data Center)', shortLabel: 'ระบบฐานข้อมูลประกันคุณภาพการศึกษา (QA Data Center)', group: 'กลุ่มงานแผนงานและงบประมาณ', icon: Award },
   { id: 'smart_library', label: 'ระบบบริหารจัดการห้องสมุด (TRCT Smart Library)', shortLabel: 'ระบบบริหารจัดการห้องสมุด (TRCT Smart Library)', group: 'กลุ่มงานวิชาการ', icon: BookOpen },
+  { id: 'duty_roster_system', label: 'ระบบบริหารจัดการเวรและออกคำสั่งอัตโนมัติ (Duty & Roster System)', shortLabel: 'ระบบบริหารจัดการเวรและออกคำสั่งอัตโนมัติ (Duty & Roster System)', group: 'กลุ่มงานกิจการนักเรียน / บริหารทั่วไป', icon: ClipboardList },
+  { id: 'scholarship_portal', label: 'ระบบยื่นขอทุนการศึกษา (Scholarship Portal)', shortLabel: 'ระบบยื่นขอทุนการศึกษา (Scholarship Portal)', group: 'กลุ่มงานพัฒนานักเรียน นักศึกษา', icon: Award },
+  { id: 'rotc_registration', label: 'ระบบรับสมัครนักศึกษาวิชาทหาร (รด.)', shortLabel: 'ระบบรับสมัครนักศึกษาวิชาทหาร (รด.)', group: 'กลุ่มงานพัฒนานักเรียน นักศึกษา', icon: Shield },
   { id: 'gps_tracking', label: 'ติดตามพิกัด GPS & SOS', shortLabel: 'ติดตามพิกัด GPS & SOS', group: 'ดูแลผู้เรียนและความปลอดภัย', icon: Radar },
   { id: 'student_registry', label: 'ทะเบียนนักเรียน ศธ.02', shortLabel: 'ทะเบียนนักเรียน ศธ.02', group: 'ดูแลผู้เรียนและความปลอดภัย', icon: GraduationCap },
   { id: 'std02_sync', label: 'เชื่อมต่อระบบ ศธ.02 (STD02 Sync)', shortLabel: 'เชื่อมต่อระบบ ศธ.02 (STD02 Sync)', group: 'ดูแลผู้เรียนและความปลอดภัย', icon: RefreshCw },
