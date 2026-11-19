@@ -92,21 +92,21 @@ export const Header: React.FC<HeaderProps> = ({
     fontScale === 'xlarge' ? 'ก++ (120%)' : fontScale === 'large' ? 'ก+ (110%)' : 'ก (100%)';
 
   return (
-    <header className="sticky top-0 z-40 bg-white/95 backdrop-blur-md border-b border-slate-200 shadow-xs print:hidden">
+    <header className="sticky top-0 z-40 w-full max-w-full overflow-x-clip bg-white/95 backdrop-blur-md border-b border-slate-200 shadow-xs print:hidden">
       {/* Subtle Top Institutional Color Accent Line */}
       <div className="h-1 w-full bg-gradient-to-r from-amber-500 via-sky-600 to-emerald-500" />
 
       {/* Global Maintenance Mode Notice Banner */}
       {systemConfig?.maintenance_mode && (
-        <div className="bg-amber-50 border-b border-amber-200 px-4 py-1.5 text-center text-xs text-amber-900 flex items-center justify-center gap-2">
-          <AlertTriangle className="w-4 h-4 text-amber-600" />
+        <div className="bg-amber-50 border-b border-amber-200 px-3 sm:px-4 py-1.5 text-center text-xs text-amber-900 flex flex-wrap items-center justify-center gap-1.5 sm:gap-2">
+          <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
           <span className="font-bold">โหมดปิดปรับปรุงระบบชั่วคราว (Maintenance Mode Active):</span>
           <span>{systemConfig.maintenance_message}</span>
           {isSuperAdmin && (
             <button
               type="button"
               onClick={() => onToggleGlobalMaintenance(false)}
-              className="ml-3 px-2.5 py-0.5 rounded-md bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold transition cursor-pointer"
+              className="sm:ml-3 px-2.5 py-0.5 rounded-md bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold transition cursor-pointer"
             >
               ปิดโหมดปรับปรุง (เปิดระบบ)
             </button>
@@ -114,10 +114,10 @@ export const Header: React.FC<HeaderProps> = ({
         </div>
       )}
 
-      {/* Clean Single-Row Top Header: Left = Logos + Full Institution Title | Right = User Info, Sync, Font Size, Logout */}
-      <div className="w-full px-3 sm:px-5 py-2.5 flex items-center justify-between gap-3">
-        {/* Left Side: Sidebar Toggle + Dual Logos + Full Unobstructed Institution Name */}
-        <div className="flex items-center gap-3 min-w-0">
+      {/* Clean Single-Row Top Header: Mobile = Hamburger + College Logo | Bell + Compact Profile + Logout; Desktop = Full Title + Controls */}
+      <div className="w-full max-w-full px-2.5 sm:px-5 py-2 sm:py-2.5 flex items-center justify-between gap-2">
+        {/* Left Side: Sidebar Toggle + Logos + Institution Name (Desktop) */}
+        <div className="flex items-center gap-2 sm:gap-3 min-w-0">
           {/* Mobile Menu Trigger */}
           {onOpenMobileSidebar && (
             <button
@@ -125,6 +125,7 @@ export const Header: React.FC<HeaderProps> = ({
               onClick={onOpenMobileSidebar}
               className="lg:hidden flex items-center justify-center w-9 h-9 rounded-xl border border-slate-200 bg-slate-50 hover:bg-emerald-50 text-slate-700 hover:text-emerald-700 transition shrink-0 cursor-pointer"
               title="เปิดแถบเมนูด้านซ้าย"
+              aria-label="เปิดแถบเมนูด้านซ้าย"
             >
               <Menu className="w-5 h-5" />
             </button>
@@ -146,15 +147,15 @@ export const Header: React.FC<HeaderProps> = ({
             </button>
           )}
 
-          {/* College Logo (Left, +5% size) + Rayong PAO Logo (Right) */}
-          <div className="flex items-center gap-2 shrink-0">
+          {/* College Logo (Always Visible, Compact on Mobile) + Rayong PAO Logo (Tablet/Desktop) */}
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
             <img
               src={COLLEGE_LOGO_SRC}
               data-supabase-src={SUPABASE_COLLEGE_LOGO_URL}
               onError={handleCollegeLogoError}
               alt="ตราสัญลักษณ์ วิทยาลัยเทคโนโลยีและอาชีวศึกษาตากสินระยอง"
               referrerPolicy="no-referrer"
-              className="w-[55px] h-[55px] sm:w-[61px] sm:h-[61px] rounded-full overflow-hidden object-cover bg-white border-2 border-sky-300 shadow-xs shrink-0"
+              className="w-10 h-10 sm:w-[61px] sm:h-[61px] rounded-full overflow-hidden object-cover bg-white border-2 border-sky-300 shadow-xs shrink-0"
             />
             <img
               src={PAO_RAYONG_LOGO_SRC}
@@ -162,23 +163,23 @@ export const Header: React.FC<HeaderProps> = ({
               onError={handlePaoLogoError}
               alt="ตราสัญลักษณ์ องค์การบริหารส่วนจังหวัดระยอง"
               referrerPolicy="no-referrer"
-              className="w-[52px] h-[52px] sm:w-[58px] sm:h-[58px] rounded-full overflow-hidden object-cover bg-white border-2 border-amber-300 shadow-xs shrink-0"
+              className="hidden sm:block w-[52px] h-[52px] sm:w-[58px] sm:h-[58px] rounded-full overflow-hidden object-cover bg-white border-2 border-amber-300 shadow-xs shrink-0"
             />
           </div>
 
-          {/* Unobstructed Single-Line College Name */}
-          <div className="min-w-0">
-            <h1 className="text-[clamp(0.95rem,1.8vw,1.35rem)] font-extrabold text-slate-900 tracking-tight leading-snug whitespace-nowrap">
+          {/* Unobstructed College Name (Hidden on Mobile to prevent overlap) */}
+          <div className="hidden md:block min-w-0">
+            <h1 className="text-[clamp(0.95rem,1.8vw,1.35rem)] font-extrabold text-slate-900 tracking-tight leading-snug truncate">
               วิทยาลัยเทคโนโลยีและอาชีวศึกษาตากสินระยอง
             </h1>
-            <p className="text-[11px] text-amber-800 font-bold tracking-wide whitespace-nowrap">
+            <p className="text-[11px] text-amber-800 font-bold tracking-wide truncate">
               สังกัด องค์การบริหารส่วนจังหวัดระยอง
             </p>
           </div>
         </div>
 
-        {/* Right Side: Smart Notification Bell + User Info, Sync, Font Size, Logout */}
-        <div className="flex items-center gap-2 shrink-0">
+        {/* Right Side: Smart Notification Bell + Compact Profile Avatar + (Desktop Sync/Font) + Logout */}
+        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
           {/* Smart Notification Center Bell Popover */}
           {currentUser && (
             <SmartNotificationBell
@@ -195,12 +196,12 @@ export const Header: React.FC<HeaderProps> = ({
             />
           )}
 
-          {/* 1. Logged-in User Info (Name & Position) */}
+          {/* 1. Logged-in User Info (Compact Avatar on Mobile, Full Name & Position on md+) */}
           {currentUser && (
             <button
               type="button"
               onClick={() => setActiveTab('profile')}
-              className="flex items-center gap-2.5 bg-slate-50 hover:bg-sky-50/70 px-3 py-1.5 rounded-xl border border-slate-200 hover:border-sky-300 transition text-left shadow-2xs cursor-pointer"
+              className="flex items-center gap-2 sm:gap-2.5 bg-slate-50 hover:bg-sky-50/70 p-1 sm:px-3 sm:py-1.5 rounded-xl border border-slate-200 hover:border-sky-300 transition text-left shadow-2xs cursor-pointer shrink-0"
               title="คลิกเพื่อดูและแก้ไขโปรไฟล์ส่วนตัว"
             >
               <div className="w-8 h-8 rounded-lg overflow-hidden bg-gradient-to-br from-emerald-600 to-teal-700 border border-emerald-200 shadow-2xs shrink-0 flex items-center justify-center">
@@ -225,39 +226,40 @@ export const Header: React.FC<HeaderProps> = ({
             </button>
           )}
 
-          {/* 2. Sync DB Button */}
+          {/* 2. Sync DB Button (Tablet/Desktop to keep Mobile Header uncluttered) */}
           <button
             type="button"
             onClick={onSyncDb}
             disabled={isSyncing}
-            className="flex items-center gap-1.5 px-3 py-2 text-xs font-bold rounded-xl bg-sky-600 hover:bg-sky-700 text-white shadow-2xs transition disabled:opacity-50 whitespace-nowrap cursor-pointer"
+            className="hidden sm:flex items-center gap-1.5 px-3 py-2 text-xs font-bold rounded-xl bg-sky-600 hover:bg-sky-700 text-white shadow-2xs transition disabled:opacity-50 whitespace-nowrap cursor-pointer"
             title="ซิงค์ข้อมูลล่าสุดจากฐานข้อมูล"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${isSyncing ? 'animate-spin' : ''}`} />
-            <span className="hidden sm:inline">ซิงค์ข้อมูล</span>
+            <span className="hidden md:inline">ซิงค์ข้อมูล</span>
           </button>
 
-          {/* 3. Font Size Adjuster Button */}
+          {/* 3. Font Size Adjuster Button (Tablet/Desktop) */}
           {onCycleFontScale && (
             <button
               type="button"
               onClick={onCycleFontScale}
-              className="flex items-center gap-1.5 px-3 py-2 text-xs font-bold rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 transition whitespace-nowrap cursor-pointer"
+              className="hidden sm:flex items-center gap-1.5 px-3 py-2 text-xs font-bold rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 transition whitespace-nowrap cursor-pointer"
               title="ปรับขนาดตัวอักษรของระบบ (ปกติ / ใหญ่ / ใหญ่มาก)"
             >
               <Type className="w-3.5 h-3.5 text-emerald-700" />
-              <span className="hidden sm:inline">{fontScaleLabel}</span>
+              <span className="hidden md:inline">{fontScaleLabel}</span>
             </button>
           )}
 
-          {/* 4. Logout Button */}
+          {/* 4. Logout Button (Compact Icon on Mobile, Label on sm+) */}
           <button
             type="button"
             onClick={onLogout}
-            className="flex items-center gap-1.5 px-3 py-2 text-xs font-bold rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 transition whitespace-nowrap cursor-pointer"
+            className="flex items-center justify-center gap-1.5 w-9 h-9 sm:w-auto sm:h-auto sm:px-3 sm:py-2 text-xs font-bold rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 transition whitespace-nowrap cursor-pointer shrink-0"
             title="ออกจากระบบ (Log out)"
+            aria-label="ออกจากระบบ"
           >
-            <LogOut className="w-3.5 h-3.5" />
+            <LogOut className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
             <span className="hidden sm:inline">ออกจากระบบ</span>
           </button>
         </div>

@@ -1018,7 +1018,7 @@ export const ProjectManagementPlanView: React.FC<ProjectManagementPlanViewProps>
             </div>
 
             {/* Official A4 Document Content */}
-            <div className="p-8 space-y-5 text-slate-900 text-xs leading-relaxed">
+            <div className="p-4 sm:p-8 space-y-5 text-slate-900 text-xs leading-relaxed">
               <div className="text-center border-b-2 border-slate-800 pb-4">
                 <h2 className="text-base font-bold">แบบสรุปรายงานผลการดำเนินงานโครงการ ประจำปีงบประมาณ พ.ศ. {printTarget.fiscal_year}</h2>
                 <p className="text-sm font-semibold mt-1">
@@ -1029,98 +1029,104 @@ export const ProjectManagementPlanView: React.FC<ProjectManagementPlanViewProps>
                 </p>
               </div>
 
-              <table className="w-full border-collapse border border-slate-300 text-xs">
-                <tbody>
-                  <tr>
-                    <td className="border border-slate-300 bg-slate-50 font-bold p-2.5 w-44">ชื่อโครงการ</td>
-                    <td className="border border-slate-300 p-2.5 font-bold">{printTarget.title}</td>
-                  </tr>
-                  <tr>
-                    <td className="border border-slate-300 bg-slate-50 font-bold p-2.5">ความสอดคล้องยุทธศาสตร์</td>
-                    <td className="border border-slate-300 p-2.5">{printTarget.strategic_alignment}</td>
-                  </tr>
-                  <tr>
-                    <td className="border border-slate-300 bg-slate-50 font-bold p-2.5">หน่วยงาน / ผู้รับผิดชอบ</td>
-                    <td className="border border-slate-300 p-2.5">
-                      {printTarget.department_name} · ผู้รับผิดชอบโครงการ: {printTarget.project_owner}
-                    </td>
-                  </tr>
-                  <tr>
-                    <td className="border border-slate-300 bg-slate-50 font-bold p-2.5">ระยะเวลาดำเนินการ</td>
-                    <td className="border border-slate-300 p-2.5 tabular-nums">
-                      {formatDateShort(printTarget.start_date)} ถึง {formatDateShort(printTarget.end_date)}
-                    </td>
-                  </tr>
-                  <tr>
-                    <td className="border border-slate-300 bg-slate-50 font-bold p-2.5">วัตถุประสงค์โครงการ</td>
-                    <td className="border border-slate-300 p-2.5">{printTarget.objective}</td>
-                  </tr>
-                  <tr>
-                    <td className="border border-slate-300 bg-slate-50 font-bold p-2.5">กลุ่มเป้าหมาย</td>
-                    <td className="border border-slate-300 p-2.5">{printTarget.target_group}</td>
-                  </tr>
-                  <tr>
-                    <td className="border border-slate-300 bg-slate-50 font-bold p-2.5">ตัวชี้วัดเป้าหมาย (KPI)</td>
-                    <td className="border border-slate-300 p-2.5">{printTarget.kpi_target}</td>
-                  </tr>
-                </tbody>
-              </table>
-
-              {/* Financial Summary */}
-              <div>
-                <h3 className="font-bold text-slate-900 mb-2">1. สรุปการใช้งบประมาณโครงการ</h3>
-                <table className="w-full border-collapse border border-slate-300 text-xs tabular-nums">
-                  <thead>
-                    <tr className="bg-slate-50">
-                      <th className="border border-slate-300 p-2 text-right">งบประมาณที่ได้รับจัดสรร</th>
-                      <th className="border border-slate-300 p-2 text-right">เบิกจ่ายจริง</th>
-                      <th className="border border-slate-300 p-2 text-right">งบประมาณคงเหลือ</th>
-                      <th className="border border-slate-300 p-2 text-right">ร้อยละการเบิกจ่าย</th>
-                    </tr>
-                  </thead>
+              <div className="w-full overflow-x-auto">
+                <table className="w-full min-w-[500px] border-collapse border border-slate-300 text-xs">
                   <tbody>
                     <tr>
-                      <td className="border border-slate-300 p-2 text-right font-bold">{formatBaht(printTarget.allocated_budget)}</td>
-                      <td className="border border-slate-300 p-2 text-right font-bold">{formatBaht(printTarget.spent_budget)}</td>
-                      <td className="border border-slate-300 p-2 text-right font-bold">
-                        {formatBaht(Math.max(0, printTarget.allocated_budget - printTarget.spent_budget))}
+                      <td className="border border-slate-300 bg-slate-50 font-bold p-2.5 w-44">ชื่อโครงการ</td>
+                      <td className="border border-slate-300 p-2.5 font-bold">{printTarget.title}</td>
+                    </tr>
+                    <tr>
+                      <td className="border border-slate-300 bg-slate-50 font-bold p-2.5">ความสอดคล้องยุทธศาสตร์</td>
+                      <td className="border border-slate-300 p-2.5">{printTarget.strategic_alignment}</td>
+                    </tr>
+                    <tr>
+                      <td className="border border-slate-300 bg-slate-50 font-bold p-2.5">หน่วยงาน / ผู้รับผิดชอบ</td>
+                      <td className="border border-slate-300 p-2.5">
+                        {printTarget.department_name} · ผู้รับผิดชอบโครงการ: {printTarget.project_owner}
                       </td>
-                      <td className="border border-slate-300 p-2 text-right font-bold">
-                        {printTarget.allocated_budget > 0
-                          ? `${((printTarget.spent_budget / printTarget.allocated_budget) * 100).toFixed(1)}%`
-                          : '0.0%'}
+                    </tr>
+                    <tr>
+                      <td className="border border-slate-300 bg-slate-50 font-bold p-2.5">ระยะเวลาดำเนินการ</td>
+                      <td className="border border-slate-300 p-2.5 tabular-nums">
+                        {formatDateShort(printTarget.start_date)} ถึง {formatDateShort(printTarget.end_date)}
                       </td>
+                    </tr>
+                    <tr>
+                      <td className="border border-slate-300 bg-slate-50 font-bold p-2.5">วัตถุประสงค์โครงการ</td>
+                      <td className="border border-slate-300 p-2.5">{printTarget.objective}</td>
+                    </tr>
+                    <tr>
+                      <td className="border border-slate-300 bg-slate-50 font-bold p-2.5">กลุ่มเป้าหมาย</td>
+                      <td className="border border-slate-300 p-2.5">{printTarget.target_group}</td>
+                    </tr>
+                    <tr>
+                      <td className="border border-slate-300 bg-slate-50 font-bold p-2.5">ตัวชี้วัดเป้าหมาย (KPI)</td>
+                      <td className="border border-slate-300 p-2.5">{printTarget.kpi_target}</td>
                     </tr>
                   </tbody>
                 </table>
               </div>
 
+              {/* Financial Summary */}
+              <div>
+                <h3 className="font-bold text-slate-900 mb-2">1. สรุปการใช้งบประมาณโครงการ</h3>
+                <div className="w-full overflow-x-auto">
+                  <table className="w-full min-w-[500px] border-collapse border border-slate-300 text-xs tabular-nums">
+                    <thead>
+                      <tr className="bg-slate-50">
+                        <th className="border border-slate-300 p-2 text-right">งบประมาณที่ได้รับจัดสรร</th>
+                        <th className="border border-slate-300 p-2 text-right">เบิกจ่ายจริง</th>
+                        <th className="border border-slate-300 p-2 text-right">งบประมาณคงเหลือ</th>
+                        <th className="border border-slate-300 p-2 text-right">ร้อยละการเบิกจ่าย</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      <tr>
+                        <td className="border border-slate-300 p-2 text-right font-bold">{formatBaht(printTarget.allocated_budget)}</td>
+                        <td className="border border-slate-300 p-2 text-right font-bold">{formatBaht(printTarget.spent_budget)}</td>
+                        <td className="border border-slate-300 p-2 text-right font-bold">
+                          {formatBaht(Math.max(0, printTarget.allocated_budget - printTarget.spent_budget))}
+                        </td>
+                        <td className="border border-slate-300 p-2 text-right font-bold">
+                          {printTarget.allocated_budget > 0
+                            ? `${((printTarget.spent_budget / printTarget.allocated_budget) * 100).toFixed(1)}%`
+                            : '0.0%'}
+                        </td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+
               {/* Quarterly Progress */}
               <div>
                 <h3 className="font-bold text-slate-900 mb-2">2. ความคืบหน้าการดำเนินงานรายไตรมาส</h3>
-                <table className="w-full border-collapse border border-slate-300 text-xs">
-                  <thead>
-                    <tr className="bg-slate-50">
-                      <th className="border border-slate-300 p-2 text-left w-36">ไตรมาส</th>
-                      <th className="border border-slate-300 p-2 text-right w-24">ร้อยละ</th>
-                      <th className="border border-slate-300 p-2 text-left">สรุปผลการดำเนินงาน</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {[
-                      { q: 'ไตรมาส 1 (ต.ค.–ธ.ค.)', pct: printTarget.q1_percent, note: printTarget.q1_note },
-                      { q: 'ไตรมาส 2 (ม.ค.–มี.ค.)', pct: printTarget.q2_percent, note: printTarget.q2_note },
-                      { q: 'ไตรมาส 3 (เม.ย.–มิ.ย.)', pct: printTarget.q3_percent, note: printTarget.q3_note },
-                      { q: 'ไตรมาส 4 (ก.ค.–ก.ย.)', pct: printTarget.q4_percent, note: printTarget.q4_note }
-                    ].map((row) => (
-                      <tr key={row.q}>
-                        <td className="border border-slate-300 p-2 font-semibold">{row.q}</td>
-                        <td className="border border-slate-300 p-2 text-right tabular-nums">{row.pct}%</td>
-                        <td className="border border-slate-300 p-2">{row.note || '-'}</td>
+                <div className="w-full overflow-x-auto">
+                  <table className="w-full min-w-[500px] border-collapse border border-slate-300 text-xs">
+                    <thead>
+                      <tr className="bg-slate-50">
+                        <th className="border border-slate-300 p-2 text-left w-36">ไตรมาส</th>
+                        <th className="border border-slate-300 p-2 text-right w-24">ร้อยละ</th>
+                        <th className="border border-slate-300 p-2 text-left">สรุปผลการดำเนินงาน</th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
+                    </thead>
+                    <tbody>
+                      {[
+                        { q: 'ไตรมาส 1 (ต.ค.–ธ.ค.)', pct: printTarget.q1_percent, note: printTarget.q1_note },
+                        { q: 'ไตรมาส 2 (ม.ค.–มี.ค.)', pct: printTarget.q2_percent, note: printTarget.q2_note },
+                        { q: 'ไตรมาส 3 (เม.ย.–มิ.ย.)', pct: printTarget.q3_percent, note: printTarget.q3_note },
+                        { q: 'ไตรมาส 4 (ก.ค.–ก.ย.)', pct: printTarget.q4_percent, note: printTarget.q4_note }
+                      ].map((row) => (
+                        <tr key={row.q}>
+                          <td className="border border-slate-300 p-2 font-semibold">{row.q}</td>
+                          <td className="border border-slate-300 p-2 text-right tabular-nums">{row.pct}%</td>
+                          <td className="border border-slate-300 p-2">{row.note || '-'}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
               </div>
 
               {/* Outcome & Evaluation */}

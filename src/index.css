@@ -35,6 +35,8 @@
     font-family: "Sarabun", sans-serif;
     line-height: 1.65;
     color-scheme: light;
+    overflow-x: hidden;
+    max-width: 100%;
   }
 
   body,
@@ -51,6 +53,8 @@
     font-size: 1.05rem;
     line-height: 1.65;
     font-weight: 400;
+    overflow-x: hidden;
+    max-width: 100%;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
   }
@@ -138,4 +142,14 @@ svg text,
 
 ::-webkit-scrollbar-thumb:hover {
   background: #94a3b8;
+}
+
+/* Hide scrollbars cleanly on single-row horizontal swipe toolbars */
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
 }

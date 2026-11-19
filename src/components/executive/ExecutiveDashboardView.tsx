@@ -547,31 +547,33 @@ export const ExecutiveDashboardView: React.FC<ExecutiveDashboardViewProps> = ({
               {/* Department Table */}
               <div className="pt-2">
                 <h6 className="font-bold text-slate-900 text-xs mb-2">ตารางสรุปสถานะการดำเนินงานรายกลุ่มงาน:</h6>
-                <table className="w-full text-left text-xs border border-slate-300">
-                  <thead className="bg-slate-100 border-b border-slate-300">
-                    <tr>
-                      <th className="p-2 border-r border-slate-300">กลุ่มงานหลัก</th>
-                      <th className="p-2 text-right border-r border-slate-300">งบจัดสรร (บาท)</th>
-                      <th className="p-2 text-right border-r border-slate-300">เบิกจ่ายแล้ว (บาท)</th>
-                      <th className="p-2 text-center border-r border-slate-300">ร้อยละ</th>
-                      <th className="p-2 text-center">งานค้างอนุมัติ</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-200">
-                    {kpi.budget_by_department.map((dept) => {
-                      const pending = kpi.pending_approvals.find((p) => p.dept_id === dept.dept_id);
-                      return (
-                        <tr key={dept.dept_id}>
-                          <td className="p-2 border-r border-slate-300 font-medium">{dept.dept_name}</td>
-                          <td className="p-2 text-right border-r border-slate-300">{dept.allocated_thb.toLocaleString()}</td>
-                          <td className="p-2 text-right border-r border-slate-300">{dept.disbursed_thb.toLocaleString()}</td>
-                          <td className="p-2 text-center border-r border-slate-300 font-bold">{dept.percentage}%</td>
-                          <td className="p-2 text-center">{pending ? `${pending.pending_count} รายการ` : '-'}</td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
+                <div className="w-full overflow-x-auto">
+                  <table className="w-full min-w-[520px] text-left text-xs border border-slate-300">
+                    <thead className="bg-slate-100 border-b border-slate-300">
+                      <tr>
+                        <th className="p-2 border-r border-slate-300">กลุ่มงานหลัก</th>
+                        <th className="p-2 text-right border-r border-slate-300">งบจัดสรร (บาท)</th>
+                        <th className="p-2 text-right border-r border-slate-300">เบิกจ่ายแล้ว (บาท)</th>
+                        <th className="p-2 text-center border-r border-slate-300">ร้อยละ</th>
+                        <th className="p-2 text-center">งานค้างอนุมัติ</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-200">
+                      {kpi.budget_by_department.map((dept) => {
+                        const pending = kpi.pending_approvals.find((p) => p.dept_id === dept.dept_id);
+                        return (
+                          <tr key={dept.dept_id}>
+                            <td className="p-2 border-r border-slate-300 font-medium">{dept.dept_name}</td>
+                            <td className="p-2 text-right border-r border-slate-300">{dept.allocated_thb.toLocaleString()}</td>
+                            <td className="p-2 text-right border-r border-slate-300">{dept.disbursed_thb.toLocaleString()}</td>
+                            <td className="p-2 text-center border-r border-slate-300 font-bold">{dept.percentage}%</td>
+                            <td className="p-2 text-center">{pending ? `${pending.pending_count} รายการ` : '-'}</td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
               </div>
 
               {/* Director Signature Block */}

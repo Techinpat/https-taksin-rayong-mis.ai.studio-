@@ -550,8 +550,8 @@ export const Std02ApiConnectorPanel: React.FC<Std02ApiConnectorPanelProps> = ({
 
       {/* VIEW 3: OPENAPI ENDPOINT CATALOG */}
       {activeSubView === 'endpoints' && (
-        <div className="bg-white border border-slate-200 rounded-xl overflow-hidden shadow-xs relative z-10">
-          <table className="w-full text-left text-xs">
+        <div className="bg-white border border-slate-200 rounded-xl overflow-x-auto shadow-xs relative z-10">
+          <table className="w-full min-w-[640px] text-left text-xs">
             <thead className="bg-slate-50 text-slate-600 border-b border-slate-200 text-[11px] uppercase font-bold">
               <tr>
                 <th className="py-2.5 px-3">Method</th>

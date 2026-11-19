@@ -353,7 +353,7 @@ const InstitutionalFooter: React.FC = () => (
           className="w-[34px] h-[34px] rounded-full overflow-hidden object-cover bg-white border border-amber-200 shrink-0"
         />
         <span className="text-sm">
-          <span className="font-bold text-slate-900 whitespace-nowrap">
+          <span className="font-bold text-slate-900 sm:whitespace-nowrap">
             วิทยาลัยเทคโนโลยีและอาชีวศึกษาตากสินระยอง
           </span>{' '}
           <span>• สังกัดองค์การบริหารส่วนจังหวัดระยอง</span>
@@ -390,20 +390,20 @@ const StudentDashboard: React.FC<RolePortalDashboardProps> = ({
   onProfileUpdated,
   showToast
 }) => (
-  <main className="flex-1 min-w-0 h-full overflow-y-auto overflow-x-hidden print:h-auto print:overflow-visible">
-    <div className="max-w-[1600px] w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 pb-16 min-h-full flex flex-col">
-      <div className="mb-5 bg-white border border-slate-200 rounded-2xl px-4 py-3 shadow-2xs flex flex-wrap items-center justify-between gap-3 print:hidden">
-        <div className="flex items-center gap-2.5">
-          <span className="px-3 py-1 rounded-xl text-xs font-extrabold flex items-center gap-1.5 bg-emerald-100 text-emerald-900 border border-emerald-300">
-            <GraduationCap className="w-3.5 h-3.5" />
-            <span>มุมมองนักเรียน/นักศึกษา (Student Dashboard)</span>
+  <main className="flex-1 min-w-0 max-w-full h-full overflow-y-auto overflow-x-hidden print:h-auto print:overflow-visible">
+    <div className="max-w-[1600px] w-full mx-auto px-3 sm:px-6 lg:px-8 py-4 sm:py-6 pb-20 sm:pb-16 min-h-full flex flex-col">
+      <div className="mb-5 bg-white border border-slate-200 rounded-2xl px-3 sm:px-4 py-3 shadow-2xs flex flex-col sm:flex-row sm:flex-wrap sm:items-center justify-between gap-2.5 sm:gap-3 print:hidden">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <span className="px-3 py-1 rounded-xl text-xs font-extrabold flex items-center gap-1.5 bg-emerald-100 text-emerald-900 border border-emerald-300 truncate">
+            <GraduationCap className="w-3.5 h-3.5 shrink-0" />
+            <span className="truncate">มุมมองนักเรียน/นักศึกษา (Student Dashboard)</span>
           </span>
           <span className="text-xs text-slate-500 hidden sm:inline">
             ซ่อนเมนูของแอดมินและบุคลากรทั้งหมดตามสิทธิ์ของบทบาท
           </span>
         </div>
 
-        <div className="flex items-center gap-2 flex-wrap">
+        <div className="flex items-center gap-2 overflow-x-auto whitespace-nowrap no-scrollbar sm:flex-wrap pb-0.5 sm:pb-0">
           <button
             type="button"
             onClick={() => setActiveTab('student_portal')}
@@ -558,20 +558,20 @@ const ParentDashboard: React.FC<RolePortalDashboardProps> = ({
   onProfileUpdated,
   showToast
 }) => (
-  <main className="flex-1 min-w-0 h-full overflow-y-auto overflow-x-hidden print:h-auto print:overflow-visible">
-    <div className="max-w-[1600px] w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 pb-16 min-h-full flex flex-col">
-      <div className="mb-5 bg-white border border-slate-200 rounded-2xl px-4 py-3 shadow-2xs flex flex-wrap items-center justify-between gap-3 print:hidden">
-        <div className="flex items-center gap-2.5">
-          <span className="px-3 py-1 rounded-xl text-xs font-extrabold flex items-center gap-1.5 bg-amber-100 text-amber-900 border border-amber-300">
-            <Users className="w-3.5 h-3.5" />
-            <span>มุมมองผู้ปกครอง (Parent Dashboard)</span>
+  <main className="flex-1 min-w-0 max-w-full h-full overflow-y-auto overflow-x-hidden print:h-auto print:overflow-visible">
+    <div className="max-w-[1600px] w-full mx-auto px-3 sm:px-6 lg:px-8 py-4 sm:py-6 pb-20 sm:pb-16 min-h-full flex flex-col">
+      <div className="mb-5 bg-white border border-slate-200 rounded-2xl px-3 sm:px-4 py-3 shadow-2xs flex flex-col sm:flex-row sm:flex-wrap sm:items-center justify-between gap-2.5 sm:gap-3 print:hidden">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <span className="px-3 py-1 rounded-xl text-xs font-extrabold flex items-center gap-1.5 bg-amber-100 text-amber-900 border border-amber-300 truncate">
+            <Users className="w-3.5 h-3.5 shrink-0" />
+            <span className="truncate">มุมมองผู้ปกครอง (Parent Dashboard)</span>
           </span>
           <span className="text-xs text-slate-500 hidden sm:inline">
             ซ่อนเมนูของแอดมินและบุคลากรทั้งหมดตามสิทธิ์ของบทบาท
           </span>
         </div>
 
-        <div className="flex items-center gap-2 flex-wrap">
+        <div className="flex items-center gap-2 overflow-x-auto whitespace-nowrap no-scrollbar sm:flex-wrap pb-0.5 sm:pb-0">
           <button
             type="button"
             onClick={() => setActiveTab('student_portal')}
@@ -646,20 +646,20 @@ const GuestDemo: React.FC<RolePortalDashboardProps> = ({
   onProfileUpdated,
   showToast
 }) => (
-  <main className="flex-1 min-w-0 h-full overflow-y-auto overflow-x-hidden print:h-auto print:overflow-visible">
-    <div className="max-w-[1600px] w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 pb-16 min-h-full flex flex-col">
-      <div className="mb-5 bg-white border border-slate-200 rounded-2xl px-4 py-3 shadow-2xs flex flex-wrap items-center justify-between gap-3 print:hidden">
-        <div className="flex items-center gap-2.5">
-          <span className="px-3 py-1 rounded-xl text-xs font-extrabold flex items-center gap-1.5 bg-rose-100 text-rose-900 border border-rose-300">
-            <Sparkles className="w-3.5 h-3.5" />
-            <span>มุมมองบุคคลภายนอก (External Patron Portal)</span>
+  <main className="flex-1 min-w-0 max-w-full h-full overflow-y-auto overflow-x-hidden print:h-auto print:overflow-visible">
+    <div className="max-w-[1600px] w-full mx-auto px-3 sm:px-6 lg:px-8 py-4 sm:py-6 pb-20 sm:pb-16 min-h-full flex flex-col">
+      <div className="mb-5 bg-white border border-slate-200 rounded-2xl px-3 sm:px-4 py-3 shadow-2xs flex flex-col sm:flex-row sm:flex-wrap sm:items-center justify-between gap-2.5 sm:gap-3 print:hidden">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <span className="px-3 py-1 rounded-xl text-xs font-extrabold flex items-center gap-1.5 bg-rose-100 text-rose-900 border border-rose-300 truncate">
+            <Sparkles className="w-3.5 h-3.5 shrink-0" />
+            <span className="truncate">มุมมองบุคคลภายนอก (External Patron Portal)</span>
           </span>
           <span className="text-xs text-slate-500 hidden sm:inline">
             ซ่อนเมนูของแอดมินและบุคลากรทั้งหมดตามสิทธิ์ของบทบาท
           </span>
         </div>
 
-        <div className="flex items-center gap-2 flex-wrap">
+        <div className="flex items-center gap-2 overflow-x-auto whitespace-nowrap no-scrollbar sm:flex-wrap pb-0.5 sm:pb-0">
           <button
             type="button"
             onClick={() => setActiveTab('smart_library')}
@@ -797,7 +797,7 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({
     />
 
     <main
-      className={`flex-1 min-w-0 h-full ${
+      className={`flex-1 min-w-0 max-w-full h-full ${
         effectiveTab === 'inventory_online_report' || effectiveTab === 'direct_chat'
           ? 'overflow-hidden flex flex-col'
           : 'overflow-y-auto overflow-x-hidden print:h-auto print:overflow-visible'
@@ -808,8 +808,8 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({
       ) : effectiveTab === 'direct_chat' ? (
         <DirectChatView currentUser={effectiveUser} onShowToast={showToast} />
       ) : (
-        <div className="max-w-[1600px] w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 pb-16 min-h-full flex flex-col">
-          <div className="flex-1">
+        <div className="max-w-[1600px] w-full mx-auto px-3 sm:px-6 lg:px-8 py-4 sm:py-6 pb-20 sm:pb-16 min-h-full flex flex-col min-w-0">
+          <div className="flex-1 min-w-0">
             {effectiveTab === 'my_workspace' && (
               <MyWorkspaceView
                 currentUser={effectiveUser}
@@ -1585,8 +1585,8 @@ export default function App() {
           />
         </div>
         <div className="w-10 h-10 border-4 border-sky-200 border-t-sky-600 rounded-full animate-spin mb-4" />
-        <h2 className="font-bold text-xl text-slate-900">กำลังเชื่อมต่อฐานข้อมูล PostgreSQL (Supabase)...</h2>
-        <p className="text-[clamp(1rem,2.6vw,1.25rem)] font-bold text-slate-800 mt-1.5 whitespace-nowrap">
+        <h2 className="font-bold text-lg sm:text-xl text-slate-900">กำลังเชื่อมต่อฐานข้อมูล PostgreSQL (Supabase)...</h2>
+        <p className="text-[clamp(0.95rem,2.6vw,1.25rem)] font-bold text-slate-800 mt-1.5 sm:whitespace-nowrap">
           วิทยาลัยเทคโนโลยีและอาชีวศึกษาตากสินระยอง
         </p>
         <p className="text-xs text-slate-500 font-semibold mt-0.5">สังกัดองค์การบริหารส่วนจังหวัดระยอง</p>
@@ -1606,11 +1606,11 @@ export default function App() {
   }
 
   return (
-    <div className="h-dvh overflow-hidden print:h-auto print:overflow-visible bg-[#f4f8fc] text-slate-900 flex flex-col font-sans selection:bg-sky-200 selection:text-sky-900">
+    <div className="h-dvh w-full max-w-full overflow-hidden overflow-x-hidden print:h-auto print:overflow-visible bg-[#f4f8fc] text-slate-900 flex flex-col font-sans selection:bg-sky-200 selection:text-sky-900">
       {/* Toast Alert */}
       {toast && (
         <div
-          className={`fixed bottom-6 right-6 z-50 bg-white px-4 py-3 rounded-2xl shadow-xl flex items-center gap-3 border ${
+          className={`fixed bottom-14 sm:bottom-6 right-3 sm:right-6 left-3 sm:left-auto sm:max-w-md z-50 bg-white px-4 py-3 rounded-2xl shadow-xl flex items-center gap-3 border ${
             toast.type === 'error'
               ? 'border-rose-300 text-rose-900 shadow-rose-900/10'
               : 'border-emerald-300 text-emerald-900 shadow-emerald-900/10'
@@ -1627,75 +1627,78 @@ export default function App() {
               <CheckCircle2 className="w-4 h-4 text-emerald-600" />
             )}
           </div>
-          <div className="text-sm font-semibold">{toast.message}</div>
+          <div className="text-sm font-semibold min-w-0 break-words">{toast.message}</div>
         </div>
       )}
 
-      {/* Top Bar Preview Switcher (แสดงเฉพาะตอนแอดมินล็อกอิน) */}
+      {/* Top Bar Preview Switcher (แสดงเฉพาะตอนแอดมินล็อกอิน — แถวเดียวเลื่อนแนวนอนบนมือถือ) */}
       {isRealAdminUser && (
-        <div className="bg-slate-900 text-white px-4 py-2 border-b border-slate-800 print:hidden shrink-0 z-40">
-          <div className="max-w-[1600px] mx-auto flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-            <div className="flex items-center gap-2 text-xs font-extrabold">
-              <span className="px-2 py-0.5 rounded bg-amber-400 text-slate-950 font-mono text-[10px] font-extrabold flex items-center gap-1">
+        <div className="bg-slate-900 text-white px-2.5 sm:px-4 py-1.5 sm:py-2 border-b border-slate-800 print:hidden shrink-0 z-40 w-full max-w-full overflow-x-hidden">
+          <div className="max-w-[1600px] mx-auto flex items-center justify-between gap-2 overflow-x-auto whitespace-nowrap no-scrollbar">
+            <div className="flex items-center gap-1.5 sm:gap-2 text-xs font-extrabold shrink-0">
+              <span className="hidden sm:inline-flex px-2 py-0.5 rounded bg-amber-400 text-slate-950 font-mono text-[10px] font-extrabold items-center gap-1 shrink-0">
                 <Eye className="w-3 h-3" />
                 <span>ADMIN PREVIEW</span>
               </span>
-              <span className="text-amber-300">สลับมุมมองทดสอบ:</span>
-              <span className="hidden md:inline text-slate-300 font-normal text-[11px]">
+              <span className="text-amber-300 text-[11px] sm:text-xs flex items-center gap-1 shrink-0">
+                <Eye className="w-3 h-3 sm:hidden" />
+                <span>สลับมุมมองทดสอบ:</span>
+              </span>
+              <span className="hidden xl:inline text-slate-300 font-normal text-[11px]">
                 คลิกเพื่อดูหน้าจอใช้งานจริงของแต่ละบทบาทใน 1 คลิก
               </span>
             </div>
 
-            <div className="flex items-center gap-1.5 flex-wrap">
+            <div className="flex items-center gap-1.5 shrink-0">
               <button
                 type="button"
                 onClick={() => handleSwitchAdminPreview('ADMIN')}
-                className={`px-3 py-1.5 rounded-lg text-xs font-extrabold flex items-center gap-1.5 transition cursor-pointer ${
+                className={`px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-lg text-[11px] sm:text-xs font-extrabold flex items-center gap-1 sm:gap-1.5 transition cursor-pointer whitespace-nowrap shrink-0 ${
                   adminPreviewMode === 'ADMIN'
                     ? 'bg-amber-400 text-slate-950 shadow-xs'
                     : 'bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700'
                 }`}
               >
-                <ShieldCheck className="w-3.5 h-3.5" />
+                <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
                 <span>แอดมิน</span>
               </button>
 
               <button
                 type="button"
                 onClick={() => handleSwitchAdminPreview('STUDENT')}
-                className={`px-3 py-1.5 rounded-lg text-xs font-extrabold flex items-center gap-1.5 transition cursor-pointer ${
+                className={`px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-lg text-[11px] sm:text-xs font-extrabold flex items-center gap-1 sm:gap-1.5 transition cursor-pointer whitespace-nowrap shrink-0 ${
                   adminPreviewMode === 'STUDENT'
                     ? 'bg-emerald-500 text-slate-950 shadow-xs'
                     : 'bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700'
                 }`}
               >
-                <GraduationCap className="w-3.5 h-3.5" />
+                <GraduationCap className="w-3.5 h-3.5 shrink-0" />
                 <span>นักเรียน/นักศึกษา</span>
               </button>
 
               <button
                 type="button"
                 onClick={() => handleSwitchAdminPreview('PARENT')}
-                className={`px-3 py-1.5 rounded-lg text-xs font-extrabold flex items-center gap-1.5 transition cursor-pointer ${
+                className={`px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-lg text-[11px] sm:text-xs font-extrabold flex items-center gap-1 sm:gap-1.5 transition cursor-pointer whitespace-nowrap shrink-0 ${
                   adminPreviewMode === 'PARENT'
                     ? 'bg-amber-500 text-slate-950 shadow-xs'
                     : 'bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700'
                 }`}
               >
-                <Users className="w-3.5 h-3.5" />
+                <Users className="w-3.5 h-3.5 shrink-0" />
                 <span>ผู้ปกครอง</span>
               </button>
 
               <button
                 type="button"
                 onClick={() => handleSwitchAdminPreview('EXTERNAL')}
-                className={`px-3 py-1.5 rounded-lg text-xs font-extrabold flex items-center gap-1.5 transition cursor-pointer ${
+                className={`px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-lg text-[11px] sm:text-xs font-extrabold flex items-center gap-1 sm:gap-1.5 transition cursor-pointer whitespace-nowrap shrink-0 ${
                   adminPreviewMode === 'EXTERNAL'
                     ? 'bg-rose-500 text-white shadow-xs'
                     : 'bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700'
                 }`}
               >
-                <Sparkles className="w-3.5 h-3.5" />
+                <Sparkles className="w-3.5 h-3.5 shrink-0" />
                 <span>บุคคลภายนอก</span>
               </button>
             </div>

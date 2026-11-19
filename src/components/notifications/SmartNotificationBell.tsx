@@ -246,7 +246,7 @@ export const SmartNotificationBell: React.FC<SmartNotificationBellProps> = ({
       </button>
 
       {isOpen && (
-        <div className="absolute right-0 mt-2 w-[360px] sm:w-[440px] bg-white border border-slate-200 rounded-xl shadow-xl z-50 overflow-hidden">
+        <div className="fixed sm:absolute right-2 sm:right-0 top-14 sm:top-auto sm:mt-2 w-[calc(100vw-1rem)] max-w-[440px] sm:w-[440px] bg-white border border-slate-200 rounded-xl shadow-xl z-50 overflow-hidden">
           {/* Popover Header */}
           <div className="px-4 py-3 border-b border-slate-200 bg-slate-50 flex items-center justify-between gap-2">
             <div>
