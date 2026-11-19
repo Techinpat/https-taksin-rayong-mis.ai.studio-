@@ -42,6 +42,7 @@ import {
   Mail,
   History,
   Camera,
+  Database,
 } from 'lucide-react';
 import { TabType } from './Header';
 
@@ -101,6 +102,7 @@ const ALL_SIDEBAR_TABS: {
   { id: 'trct_heritage_timeline', label: 'ประวัติและไทม์ไลน์การก่อตั้งวิทยาลัยฯ (TRCT Heritage & Timeline)', shortLabel: 'ประวัติและไทม์ไลน์การก่อตั้งวิทยาลัยฯ (TRCT Heritage & Timeline)', group: 'ข้อมูลองค์กรและสถิติประจำปี', icon: History },
   { id: 'annual_statistics_archive', label: 'คลังสถิติสรุปประจำปี (Annual Statistics Archive)', shortLabel: 'คลังสถิติสรุปประจำปี (Annual Statistics Archive)', group: 'ข้อมูลองค์กรและสถิติประจำปี', icon: BarChart3 },
   { id: 'user_analytics', label: 'สถิติและประวัติการเข้าใช้งานระบบ (User Analytics)', shortLabel: 'สถิติและประวัติการเข้าใช้งานระบบ (User Analytics)', group: 'ระบบและบัญชีผู้ใช้', icon: Activity },
+  { id: 'backup_recovery', label: 'ระบบสำรองและกู้คืนข้อมูล (Backup & Recovery)', shortLabel: 'ระบบสำรองและกู้คืนข้อมูล (Backup & Recovery)', group: 'ระบบและบัญชีผู้ใช้', icon: Database },
   { id: 'role_task_delegation', label: 'มอบหมายงานและจัดการสิทธิ์ผู้ใช้', shortLabel: 'มอบหมายงานและจัดการสิทธิ์ผู้ใช้', group: 'ระบบและบัญชีผู้ใช้', icon: ShieldCheck },
   { id: 'users', label: 'จัดการผู้ใช้งาน (RBAC)', shortLabel: 'จัดการผู้ใช้งาน', group: 'ระบบและบัญชีผู้ใช้', icon: Users },
   { id: 'profile', label: 'โปรไฟล์ส่วนตัว', shortLabel: 'โปรไฟล์ส่วนตัว', group: 'ระบบและบัญชีผู้ใช้', icon: UserCircle2 },

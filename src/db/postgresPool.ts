@@ -548,10 +548,18 @@ const CORE_AUTO_MIGRATE_STATEMENTS: Array<{ name: string; sql: string }> = [
         grades_json JSONB NOT NULL DEFAULT '[]'::jsonb,
         user_id VARCHAR(50) NULL REFERENCES users(id) ON UPDATE CASCADE ON DELETE SET NULL,
         parent_user_id VARCHAR(50) NULL REFERENCES users(id) ON UPDATE CASCADE ON DELETE SET NULL,
+        student_status VARCHAR(80) DEFAULT 'กำลังศึกษา',
         import_source VARCHAR(50) DEFAULT 'MANUAL',
         created_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
         updated_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP
       );
+    `
+  },
+  {
+    name: 'alter:students_student_status',
+    sql: `
+      ALTER TABLE students
+      ADD COLUMN IF NOT EXISTS student_status VARCHAR(80) DEFAULT 'กำลังศึกษา';
     `
   },
   {

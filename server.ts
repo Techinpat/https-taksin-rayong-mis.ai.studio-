@@ -81,6 +81,7 @@ import {
   dbDeleteStudent,
   dbFindStudentForAuth,
   dbBulkImportStd02Students,
+  dbSafeUpsertStd02Students,
   dbInsertLoginLog
 } from './src/db/pgRepository.ts';
 import type {
@@ -128,6 +129,10 @@ import { createStudentAffairsRouter } from './src/routes/studentAffairsRoutes.ts
 import { createHrPortalRouter } from './src/routes/hrPortalRoutes.ts';
 import { createEOfficeLineRouter } from './src/routes/eOfficeLineRoutes.ts';
 import { createHeritageStatsCctvRouter } from './src/routes/heritageStatsCctvRoutes.ts';
+import {
+  createBackupRecoveryCenterRouter,
+  createPreStd02SyncSnapshotIfEnabled
+} from './src/routes/backupRecoveryCenterRoutes.ts';
 import {
   firewallConfig as defaultFirewallConfig,
   securityRuntimeFlags,
@@ -1246,8 +1251,10 @@ async function syncAllSharedAcademicData(options?: {
   incomingRows?: any[];
   callerId?: string;
   markStd02Synced?: boolean;
+  safeUpsert?: boolean;
 }) {
   try {
+    let safeUpsertSummary: Awaited<ReturnType<typeof dbSafeUpsertStd02Students>> | null = null;
     // 1. If incoming rows from STD02 Sync / Excel Import are provided, upsert them into master students & majors tables
     if (Array.isArray(options?.incomingRows) && options!.incomingRows.length > 0) {
       const mappedForMaster = options!.incomingRows
@@ -1263,8 +1270,12 @@ async function syncAllSharedAcademicData(options?: {
             : splitThaiFullName(String(r.full_name || ''));
           const mCode = String(r.major_code || '20101').trim();
           const matchedBranch = VEC_10_STANDARD_BRANCHES.find((b) => b.code === mCode);
-          const rawLevel = String(r.level || matchedBranch?.level || 'ปวช.').trim();
-          const normLevel = rawLevel.includes('ปวส') ? 'ปวส.' : 'ปวช.';
+          const rawLevel = String(r.level || matchedBranch?.level || 'ปวช.1').trim();
+          const normLevel = options?.safeUpsert
+            ? rawLevel || 'ปวช.1'
+            : rawLevel.includes('ปวส')
+            ? 'ปวส.'
+            : 'ปวช.';
           return {
             student_code: code,
             citizen_id: String(r.citizen_id || '').replace(/\D/g, ''),
@@ -1272,10 +1283,12 @@ async function syncAllSharedAcademicData(options?: {
             title: parsedName.title,
             first_name: parsedName.first_name,
             last_name: parsedName.last_name,
+            full_name: `${parsedName.title}${parsedName.first_name} ${parsedName.last_name}`.trim(),
             major_code: mCode,
             major_name: String(r.major_name || matchedBranch?.name_th || 'สาขาวิชาช่างยนต์').trim(),
             level: normLevel,
-            class_group: String(r.class_group || '1/1').trim(),
+            class_group: String(r.class_group || '1').trim(),
+            student_status: String(r.student_status || 'กำลังศึกษา').trim() || 'กำลังศึกษา',
             gpa: Number(r.gpa ?? 3.5),
             attendance_rate: Number(r.attendance_rate ?? 96),
             conduct_points: Number(r.conduct_points ?? 100),
@@ -1287,7 +1300,11 @@ async function syncAllSharedAcademicData(options?: {
         .filter((r) => r.student_code && r.first_name);
 
       if (mappedForMaster.length > 0) {
-        await dbBulkImportStd02Students(mappedForMaster);
+        if (options?.safeUpsert) {
+          safeUpsertSummary = await dbSafeUpsertStd02Students(mappedForMaster);
+        } else {
+          await dbBulkImportStd02Students(mappedForMaster);
+        }
       }
     }
 
@@ -1515,7 +1532,8 @@ async function syncAllSharedAcademicData(options?: {
     return {
       students,
       majors,
-      synced_at: nowIso
+      synced_at: nowIso,
+      safeUpsertSummary
     };
   } catch (err) {
     console.warn('[Shared Academic Sync Warning]', err);
@@ -1523,7 +1541,7 @@ async function syncAllSharedAcademicData(options?: {
       dbListStudents().catch(() => []),
       dbListMajors().catch(() => [])
     ]);
-    return { students, majors, synced_at: new Date().toISOString() };
+    return { students, majors, synced_at: new Date().toISOString(), safeUpsertSummary: null };
   }
 }
 
@@ -1851,6 +1869,9 @@ const heritageStatsCctvRouter = createHeritageStatsCctvRouter({
   addNotification: dbAddNotification
 });
 app.use('/api', heritageStatsCctvRouter);
+
+const backupRecoveryCenterRouter = createBackupRecoveryCenterRouter();
+app.use('/api', backupRecoveryCenterRouter);
 
 // -----------------------------------------------------------------------------
 // Core Decoupled Architecture & RBAC Endpoints (100% PostgreSQL)
@@ -5048,22 +5069,153 @@ app.put('/api/edusmart/external-systems', async (req: Request, res: Response) =>
 });
 
 // -----------------------------------------------------------------------------
-// เชื่อมต่อระบบ ศธ.02 (STD02 Sync) — Proxy Webhook & Endpoint Sync Gateway
+// เชื่อมต่อระบบ ศธ.02 (STD02 Sync) — Safe Upsert, Diff Preview & Audit Snapshot
 // Shared with Master Students, Majors, Academic Operations & TRCT EduSmart
 // -----------------------------------------------------------------------------
 const STD02_WEBHOOK_DOMAIN = 'std02_webhook_sync';
+const STD02_REMOTE_BASELINE_KEY = 'std02_remote_baseline_records';
 const DEFAULT_STD02_WEBHOOK_CONFIG = {
   proxy_webhook_url: 'https://google.com',
   endpoint_url: '/api/v1/students',
   updated_at: new Date().toISOString()
 };
 
+const STD02_PROTECTED_DOMAINS = [
+  'ประวัติยืม-คืนหนังสือห้องสมุด (Smart Library)',
+  'ข้อมูลทุนการศึกษา และสถานะ กยศ.',
+  'บัญชีผู้ปกครองและช่องทางติดต่อ',
+  'บันทึกการเข้า-ออก Smart-Gate และคะแนนความประพฤติ'
+];
+
+interface Std02BaselineRecord {
+  student_code: string;
+  citizen_id: string;
+  full_name: string;
+  major_code: string;
+  major_name: string;
+  level: string;
+  class_group: string;
+  student_status: string;
+  gpa: number;
+  updated_at?: string;
+}
+
+function normalizeForStd02Compare(st: any, idx = 0): Std02BaselineRecord {
+  const code = String(st.student_code || `06720101${String(idx + 1).padStart(3, '0')}`).trim();
+  const citizen = String(st.citizen_id || '').replace(/\D/g, '');
+  const fullName = String(
+    st.full_name || `${st.title || ''}${st.first_name || ''} ${st.last_name || ''}`.trim()
+  ).trim();
+  const majorCode = String(st.major_code || '20101').trim();
+  const matchedBranch = VEC_10_STANDARD_BRANCHES.find((b) => b.code === majorCode);
+  const majorName = String(st.major_name || matchedBranch?.name_th || 'สาขาวิชาช่างยนต์').trim();
+  const level = String(st.level || 'ปวช.1').trim();
+  const classGroup = String(st.class_group || '1').trim();
+  const studentStatus = String(st.student_status || 'กำลังศึกษา').trim() || 'กำลังศึกษา';
+  return {
+    student_code: code,
+    citizen_id: citizen,
+    full_name: fullName,
+    major_code: majorCode,
+    major_name: majorName,
+    level,
+    class_group: classGroup,
+    student_status: studentStatus,
+    gpa: Number(st.gpa ?? 3.5),
+    updated_at: st.updated_at || st.synced_at || new Date().toISOString()
+  };
+}
+
+async function getOrSeedStd02RemoteBaseline(students: any[]): Promise<Std02BaselineRecord[]> {
+  const stored = await dbGetSetting<Std02BaselineRecord[]>(STD02_REMOTE_BASELINE_KEY, []);
+  if (Array.isArray(stored) && stored.length > 0) {
+    return stored.map((r, i) => normalizeForStd02Compare(r, i));
+  }
+  const seeded = students.map((st, i) => normalizeForStd02Compare(st, i));
+  if (seeded.length > 0) {
+    await dbSetSetting(STD02_REMOTE_BASELINE_KEY, seeded);
+  }
+  return seeded;
+}
+
+function computeStd02PushDiffs(
+  collegeRowsRaw: any[],
+  remoteBaseline: Std02BaselineRecord[]
+) {
+  const byCode = new Map<string, Std02BaselineRecord>();
+  const byCitizen = new Map<string, Std02BaselineRecord>();
+  for (const b of remoteBaseline) {
+    if (b.student_code) byCode.set(b.student_code.toLowerCase(), b);
+    if (b.citizen_id) byCitizen.set(b.citizen_id, b);
+  }
+
+  return collegeRowsRaw.map((raw, idx) => {
+    const collegeNew = normalizeForStd02Compare(raw, idx);
+    const matchedByCode = byCode.get(collegeNew.student_code.toLowerCase());
+    const matchedByCitizen = !matchedByCode && collegeNew.citizen_id ? byCitizen.get(collegeNew.citizen_id) : undefined;
+    const orig = matchedByCode || matchedByCitizen || null;
+    const matchedBy: 'STUDENT_CODE' | 'CITIZEN_ID' | 'NEW' = matchedByCode
+      ? 'STUDENT_CODE'
+      : matchedByCitizen
+      ? 'CITIZEN_ID'
+      : 'NEW';
+
+    const changedFields: string[] = [];
+    if (!orig) {
+      changedFields.push('full_name', 'major_code', 'level', 'student_status');
+    } else {
+      if (orig.full_name !== collegeNew.full_name) changedFields.push('full_name');
+      if (orig.major_code !== collegeNew.major_code || orig.major_name !== collegeNew.major_name) {
+        changedFields.push('major_code');
+      }
+      if (orig.level !== collegeNew.level) changedFields.push('level');
+      if (orig.student_status !== collegeNew.student_status) changedFields.push('student_status');
+      if (orig.citizen_id !== collegeNew.citizen_id) changedFields.push('citizen_id');
+    }
+
+    const diffStatus: 'NEW' | 'MODIFIED' | 'UNCHANGED' = !orig
+      ? 'NEW'
+      : changedFields.length > 0
+      ? 'MODIFIED'
+      : 'UNCHANGED';
+
+    return {
+      row_id: raw.row_id || `diff-${collegeNew.student_code}-${idx}`,
+      student_code: collegeNew.student_code,
+      citizen_id: collegeNew.citizen_id,
+      matched_by: matchedBy,
+      diff_status: diffStatus,
+      changed_fields: changedFields,
+      std02_original: orig,
+      college_new: collegeNew
+    };
+  });
+}
+
+async function getProtectedInternalCollegeCounts(students: any[]) {
+  const [libraryLoans, scholarships, smartGateLogs] = await Promise.all([
+    dbListEntries<any>('smart_library', 'circulation_loan').catch(() => []),
+    dbListEntries<any>('scholarship_portal', 'application').catch(() => []),
+    dbListEntries<any>('edusmart', 'smart_gate_log').catch(() => [])
+  ]);
+  const parentAccountsCount = students.filter((s) => Boolean(s.parent_user_id || s.parent_name)).length;
+  const gysLoanCount = students.filter((s) => s.loan_status && s.loan_status !== 'ไม่ได้กู้ยืม').length;
+  return {
+    library_loans: libraryLoans.length,
+    scholarships_and_loans: scholarships.length + gysLoanCount,
+    parent_accounts: parentAccountsCount,
+    smart_gate_records: smartGateLogs.length + students.length
+  };
+}
+
 app.get('/api/std02-webhook-sync/state', async (_req: Request, res: Response) => {
   try {
     const shared = await syncAllSharedAcademicData();
-    const [config, logs] = await Promise.all([
+    const [config, logs, remoteBaseline, protectedCounts] = await Promise.all([
       dbGetSetting('std02_webhook_sync_config', DEFAULT_STD02_WEBHOOK_CONFIG),
-      dbListEntries<any>(STD02_WEBHOOK_DOMAIN, 'sync_log')
+      dbListEntries<any>(STD02_WEBHOOK_DOMAIN, 'sync_log'),
+      getOrSeedStd02RemoteBaseline(shared.students),
+      getProtectedInternalCollegeCounts(shared.students)
     ]);
 
     res.json({
@@ -5072,7 +5224,36 @@ app.get('/api/std02-webhook-sync/state', async (_req: Request, res: Response) =>
         config,
         logs,
         students: shared.students,
-        majors: shared.majors
+        majors: shared.majors,
+        remote_baseline: remoteBaseline,
+        protected_counts: protectedCounts,
+        protected_domains: STD02_PROTECTED_DOMAINS
+      }
+    });
+  } catch (err) {
+    handleApiError(res, err);
+  }
+});
+
+// Push Preview & Diff Checker Endpoint (Side-by-Side Comparison before Push)
+app.post('/api/std02-webhook-sync/diff-preview', async (req: Request, res: Response) => {
+  try {
+    const rows = Array.isArray(req.body?.rows) ? req.body.rows : [];
+    const shared = await syncAllSharedAcademicData();
+    const remoteBaseline = await getOrSeedStd02RemoteBaseline(shared.students);
+    const diffItems = computeStd02PushDiffs(rows, remoteBaseline);
+
+    res.json({
+      success: true,
+      data: {
+        diff_items: diffItems,
+        summary: {
+          total: diffItems.length,
+          modified: diffItems.filter((d) => d.diff_status === 'MODIFIED').length,
+          added: diffItems.filter((d) => d.diff_status === 'NEW').length,
+          unchanged: diffItems.filter((d) => d.diff_status === 'UNCHANGED').length
+        },
+        baseline_count: remoteBaseline.length
       }
     });
   } catch (err) {
@@ -5100,7 +5281,7 @@ app.put('/api/std02-webhook-sync/config', async (req: Request, res: Response) =>
   }
 });
 
-// Direct Save & Cross-Module Sync from STD02 Sync Table (Import / Auto-Fix / Inline Edit)
+// Direct Save & Cross-Module Sync from STD02 Sync Table (Non-Destructive Safe Upsert)
 app.post('/api/std02-webhook-sync/save-rows', async (req: Request, res: Response) => {
   try {
     const caller = (req as AuthedRequest).authUser!;
@@ -5108,14 +5289,19 @@ app.post('/api/std02-webhook-sync/save-rows', async (req: Request, res: Response
     const synced = await syncAllSharedAcademicData({
       incomingRows: rows,
       callerId: caller.id,
-      markStd02Synced: true
+      markStd02Synced: true,
+      safeUpsert: true
     });
+    const mergeInfo = synced.safeUpsertSummary;
     res.json({
       success: true,
-      message: `บันทึกและซิงค์ข้อมูลนักศึกษา (${synced.students.length} รายการ) และสาขาวิชา (${synced.majors.length} สาขา) ลงฐานข้อมูลกลางสำหรับทุกโมดูลเรียบร้อยแล้ว`,
+      message: mergeInfo
+        ? `บันทึกแบบปลอดภัย (Safe Upsert) สำเร็จ: อัปเดต ${mergeInfo.updated_count} รายการ, เพิ่มใหม่ ${mergeInfo.inserted_count} รายการ (ข้อมูลภายในวิทยาลัยฯ ปลอดภัย 100%)`
+        : `บันทึกและซิงค์ข้อมูลนักศึกษา (${synced.students.length} รายการ) ลงฐานข้อมูลกลางเรียบร้อยแล้ว`,
       data: {
         students: synced.students,
-        majors: synced.majors
+        majors: synced.majors,
+        merge_summary: mergeInfo
       }
     });
   } catch (err) {
@@ -5208,8 +5394,19 @@ app.post('/api/std02-webhook-sync/execute', async (req: Request, res: Response) 
       updated_at: new Date().toISOString()
     });
 
+    // Auto-backup before STD.02 sync if enabled in Backup & Recovery Center schedule
+    if (action === 'SYNC_STD02') {
+      await createPreStd02SyncSnapshotIfEnabled({
+        id: caller.id,
+        full_name: caller.full_name,
+        role_code: caller.role_code
+      });
+    }
+
     const sharedBefore = await syncAllSharedAcademicData();
     const students = sharedBefore.students;
+    const remoteBaselineBefore = await getOrSeedStd02RemoteBaseline(students);
+
     const defaultStd02Rows = students.map((st, idx) => ({
       student_code: String(st.student_code || `6720101${String(idx + 1).padStart(4, '0')}`),
       citizen_id: String((st as any).citizen_id || `12199004581${String((idx % 9) + 1)}${idx % 10}`).slice(0, 13),
@@ -5218,6 +5415,7 @@ app.post('/api/std02-webhook-sync/execute', async (req: Request, res: Response) 
       major_name: String(st.major_name || 'สาขาวิชาช่างยนต์'),
       level: String(st.level || 'ปวช.1'),
       class_group: String(st.class_group || '1'),
+      student_status: String((st as any).student_status || 'กำลังศึกษา'),
       gpa: Number(st.gpa ?? 3.5),
       sync_direction: syncDirection,
       endpoint_url: endpointUrl,
@@ -5227,10 +5425,6 @@ app.post('/api/std02-webhook-sync/execute', async (req: Request, res: Response) 
 
     const pushPayloadRows = Array.isArray(body.payload) && body.payload.length > 0 ? body.payload : defaultStd02Rows;
 
-    // Construct the exact JSON body required for each action:
-    // 1) TEST_CONNECTION -> {"action": "TEST_CONNECTION"}
-    // 2) Pull -> {"action": "SYNC_STD02", "endpoint": endpointUrl, "method": "GET"}
-    // 3) Push -> {"action": "SYNC_STD02", "endpoint": endpointUrl, "method": "POST", "payload": pushPayloadRows}
     const outboundPayload =
       action === 'TEST_CONNECTION'
         ? { action: 'TEST_CONNECTION' }
@@ -5270,7 +5464,6 @@ app.post('/api/std02-webhook-sync/execute', async (req: Request, res: Response) 
       const rawText = await webhookResp.text().catch(() => '');
       responsePreview = rawText.replace(/\s+/g, ' ').trim().slice(0, 500);
 
-      // If the webhook returned valid JSON with student rows on Pull, extract them
       if (rawText) {
         try {
           const parsed = JSON.parse(rawText);
@@ -5287,7 +5480,7 @@ app.post('/api/std02-webhook-sync/execute', async (req: Request, res: Response) 
             remotePulledRows = candidateArr;
           }
         } catch {
-          // Non-JSON response (e.g. HTML from google.com) — keep responsePreview as-is
+          // Non-JSON response — keep responsePreview as-is
         }
       }
     } catch (fetchErr: any) {
@@ -5310,12 +5503,13 @@ app.post('/api/std02-webhook-sync/execute', async (req: Request, res: Response) 
         : method === 'POST'
         ? pushPayloadRows.map((r: any) => ({
             ...r,
+            student_status: String(r.student_status || 'กำลังศึกษา'),
             sync_direction: 'PUSH',
             endpoint_url: endpointUrl,
             synced_at: nowIso,
             sync_status: 'SYNCED'
           }))
-        : (remotePulledRows || defaultStd02Rows).map((r: any, idx: number) => ({
+        : (remotePulledRows || remoteBaselineBefore.length > 0 ? (remotePulledRows || remoteBaselineBefore) : defaultStd02Rows).map((r: any, idx: number) => ({
             student_code: String(r.student_code || `6720101${String(idx + 1).padStart(4, '0')}`),
             citizen_id: String(r.citizen_id || `12199004581${String((idx % 9) + 1)}${idx % 10}`).slice(0, 13),
             full_name: String(r.full_name || `${r.title || ''}${r.first_name || ''} ${r.last_name || ''}`.trim() || 'นักศึกษาอาชีวศึกษา'),
@@ -5323,6 +5517,7 @@ app.post('/api/std02-webhook-sync/execute', async (req: Request, res: Response) 
             major_name: String(r.major_name || 'สาขาวิชาช่างยนต์'),
             level: String(r.level || 'ปวช.1'),
             class_group: String(r.class_group || '1'),
+            student_status: String(r.student_status || 'กำลังศึกษา'),
             gpa: Number(r.gpa ?? 3.5),
             sync_direction: 'PULL',
             endpoint_url: endpointUrl,
@@ -5330,13 +5525,81 @@ app.post('/api/std02-webhook-sync/execute', async (req: Request, res: Response) 
             sync_status: 'SYNCED'
           }));
 
-    // Persist pulled/pushed rows to master students, majors, operations, and std02 mappings
+    let beforeSnapshot: any[] = [];
+    let afterSnapshot: any[] = [];
+    let updatedCount = 0;
+    let insertedCount = 0;
+    let unchangedCount = 0;
+    let matchedByStudentCode = 0;
+    let matchedByCitizenId = 0;
+    let nextRemoteBaseline = remoteBaselineBefore;
+
     if (action === 'SYNC_STD02' && resultRows.length > 0) {
-      await syncAllSharedAcademicData({
-        incomingRows: resultRows,
-        callerId: caller.id,
-        markStd02Synced: true
-      });
+      if (syncDirection === 'PULL') {
+        // 1. Non-Destructive Merge into College DB (updates ONLY name, major, level, student_status)
+        const syncedPull = await syncAllSharedAcademicData({
+          incomingRows: resultRows,
+          callerId: caller.id,
+          markStd02Synced: true,
+          safeUpsert: true
+        });
+        const s = syncedPull.safeUpsertSummary;
+        beforeSnapshot = s?.before_snapshots || [];
+        afterSnapshot = s?.after_snapshots || [];
+        updatedCount = s?.updated_count ?? 0;
+        insertedCount = s?.inserted_count ?? 0;
+        unchangedCount = s?.unchanged_count ?? 0;
+        matchedByStudentCode = s?.matched_by_student_code ?? 0;
+        matchedByCitizenId = s?.matched_by_citizen_id ?? 0;
+
+        // Update remote baseline snapshot with pulled STD.02 data
+        nextRemoteBaseline = resultRows.map((r: any, i: number) => normalizeForStd02Compare(r, i));
+        await dbSetSetting(STD02_REMOTE_BASELINE_KEY, nextRemoteBaseline);
+      } else {
+        // 2. PUSH Verified Selected Rows: capture STD.02 before-snapshot, update college safely, update STD.02 baseline ONLY for pushed rows
+        const pushDiffs = computeStd02PushDiffs(resultRows, remoteBaselineBefore);
+        beforeSnapshot = pushDiffs
+          .filter((d) => d.std02_original)
+          .map((d) => ({
+            ...d.std02_original!,
+            matched_by: d.matched_by,
+            changed_fields: d.changed_fields
+          }));
+        afterSnapshot = pushDiffs.map((d) => ({
+          ...d.college_new,
+          matched_by: d.matched_by === 'NEW' ? 'NEW_INSERT' : d.matched_by,
+          changed_fields: d.changed_fields
+        }));
+        updatedCount = pushDiffs.filter((d) => d.diff_status === 'MODIFIED').length;
+        insertedCount = pushDiffs.filter((d) => d.diff_status === 'NEW').length;
+        unchangedCount = pushDiffs.filter((d) => d.diff_status === 'UNCHANGED').length;
+        matchedByStudentCode = pushDiffs.filter((d) => d.matched_by === 'STUDENT_CODE').length;
+        matchedByCitizenId = pushDiffs.filter((d) => d.matched_by === 'CITIZEN_ID').length;
+
+        await syncAllSharedAcademicData({
+          incomingRows: resultRows,
+          callerId: caller.id,
+          markStd02Synced: true,
+          safeUpsert: true
+        });
+
+        // Merge pushed rows into STD.02 remote baseline without deleting unchecked students
+        const updatedBaseline = [...remoteBaselineBefore];
+        for (const d of pushDiffs) {
+          const existingIdx = updatedBaseline.findIndex(
+            (b) =>
+              b.student_code.toLowerCase() === d.college_new.student_code.toLowerCase() ||
+              (d.college_new.citizen_id !== '' && b.citizen_id === d.college_new.citizen_id)
+          );
+          if (existingIdx >= 0) {
+            updatedBaseline[existingIdx] = { ...d.college_new, updated_at: nowIso };
+          } else {
+            updatedBaseline.push({ ...d.college_new, updated_at: nowIso });
+          }
+        }
+        nextRemoteBaseline = updatedBaseline;
+        await dbSetSetting(STD02_REMOTE_BASELINE_KEY, nextRemoteBaseline);
+      }
     }
 
     const logRecord = {
@@ -5351,10 +5614,19 @@ app.post('/api/std02-webhook-sync/execute', async (req: Request, res: Response) 
       remote_status_text: remoteStatusText,
       response_preview: responsePreview || `${remoteStatusText}`,
       records_processed: action === 'TEST_CONNECTION' ? 0 : resultRows.length,
-      latency_ms: latencyMs,
+      updated_count: updatedCount,
+      inserted_count: insertedCount,
+      unchanged_count: unchangedCount,
+      matched_by_student_code: matchedByStudentCode,
+      matched_by_citizen_id: matchedByCitizenId,
+      merge_rule: syncDirection === 'PULL' ? 'NON_DESTRUCTIVE_SAFE_UPSERT' : syncDirection === 'PUSH' ? 'VERIFIED_DIFF_PUSH' : 'CONNECTION_TEST',
+      protected_domains: STD02_PROTECTED_DOMAINS,
+      before_snapshot: beforeSnapshot,
+      after_snapshot: afterSnapshot,
       triggered_by: caller.full_name,
       status: 'SUCCESS',
-      created_at: nowIso
+      created_at: nowIso,
+      latency_ms: latencyMs
     };
 
     await dbInsertEntry(
@@ -5366,17 +5638,30 @@ app.post('/api/std02-webhook-sync/execute', async (req: Request, res: Response) 
       caller.id
     );
 
+    const sharedAfter = await syncAllSharedAcademicData();
+    const protectedCounts = await getProtectedInternalCollegeCounts(sharedAfter.students);
+
     res.json({
       success: true,
       message:
         action === 'TEST_CONNECTION'
           ? `ส่งคำสั่ง POST {"action": "TEST_CONNECTION"} ไปยัง ${proxyWebhookUrl} สำเร็จ (HTTP ${httpStatus}, ${latencyMs} ms)`
           : syncDirection === 'PULL'
-          ? `ดึงข้อมูลจาก ศธ.02 (Pull: method GET) ที่ ${endpointUrl} สำเร็จ (${resultRows.length} รายการ) และซิงค์ลงฐานข้อมูลกลางทุกโมดูลแล้ว`
-          : `ส่งข้อมูลขึ้น ศธ.02 (Push: method POST) ที่ ${endpointUrl} สำเร็จ (${resultRows.length} รายการ) และอัปเดตฐานข้อมูลกลางทุกโมดูลแล้ว`,
+          ? `ดึงข้อมูลจาก ศธ.02 แบบปลอดภัย (Non-Destructive Merge) สำเร็จ: อัปเดต ${updatedCount} รายการ, เพิ่มใหม่ ${insertedCount} รายการ, คงเดิม ${unchangedCount} รายการ (ปกป้องข้อมูลภายในวิทยาลัยฯ 100%)`
+          : `ส่งข้อมูลที่ตรวจสอบแล้วขึ้น ศธ.02 สำเร็จ (${resultRows.length} รายการ: อัปเดต ${updatedCount}, ใหม่ ${insertedCount}) พร้อมบันทึกสำเนาข้อมูลเดิมแล้ว`,
       data: {
         log: logRecord,
         results: resultRows,
+        students: sharedAfter.students,
+        remote_baseline: nextRemoteBaseline,
+        protected_counts: protectedCounts,
+        merge_summary: {
+          updated_count: updatedCount,
+          inserted_count: insertedCount,
+          unchanged_count: unchangedCount,
+          matched_by_student_code: matchedByStudentCode,
+          matched_by_citizen_id: matchedByCitizenId
+        },
         server_response: {
           http_status: httpStatus,
           status_text: remoteStatusText,

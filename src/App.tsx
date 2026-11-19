@@ -72,6 +72,7 @@ import { TrctHeritageTimelineView } from './components/heritage/TrctHeritageTime
 import { AnnualStatisticsArchiveView } from './components/heritage/AnnualStatisticsArchiveView.tsx';
 import { LineArchiveComplaintsView } from './components/line-archive/LineArchiveComplaintsView.tsx';
 import { SmartDressCodeCctvView } from './components/dress-code/SmartDressCodeCctvView.tsx';
+import { BackupRecoveryCenterView } from './components/backup/BackupRecoveryCenterView.tsx';
 export type { EnrichedAuthUser };
 import {
   RoleTaskDelegationView,
@@ -113,7 +114,7 @@ export function getAllowedTabsForUser(
   const userDelegation = resolveDelegationForUser(user, delegationsMap);
   const delegatedTabs = Array.isArray(userDelegation?.assigned_sidebar_tabs)
     ? userDelegation.assigned_sidebar_tabs.filter(
-        (tabId) => role === 'SUPER_ADMIN' || tabId !== 'user_analytics'
+        (tabId) => role === 'SUPER_ADMIN' || (tabId !== 'user_analytics' && tabId !== 'backup_recovery')
       )
     : [];
 
@@ -174,6 +175,7 @@ export function getAllowedTabsForUser(
       'trct_heritage_timeline',
       'annual_statistics_archive',
       'user_analytics',
+      'backup_recovery',
       'role_task_delegation',
       'users',
       'student_portal',
@@ -1068,6 +1070,14 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
             {effectiveTab === 'user_analytics' && effectiveUser.role_code === 'SUPER_ADMIN' && (
               <UserAnalyticsView currentUser={effectiveUser} onShowToast={showToast} />
+            )}
+
+            {effectiveTab === 'backup_recovery' && effectiveUser.role_code === 'SUPER_ADMIN' && (
+              <BackupRecoveryCenterView
+                currentUser={effectiveUser}
+                onShowToast={showToast}
+                onRefreshData={onRefreshData}
+              />
             )}
 
             {effectiveTab === 'system_settings' && currentUser.role_code === 'SUPER_ADMIN' && (

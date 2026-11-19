@@ -1377,6 +1377,7 @@ function mapStudentRow(row: any): StudentMasterRecord {
     grades_json: Array.isArray(row.grades_json) ? (row.grades_json as StudentGradeItem[]) : [],
     user_id: row.user_id || null,
     parent_user_id: row.parent_user_id || null,
+    student_status: row.student_status || 'กำลังศึกษา',
     import_source: row.import_source || 'MANUAL',
     created_at: row.created_at ? new Date(row.created_at).toISOString() : undefined,
     updated_at: row.updated_at ? new Date(row.updated_at).toISOString() : undefined
@@ -1973,6 +1974,295 @@ export async function dbBulkImportStd02Students(rows: Std02ImportRow[]): Promise
       created_majors: createdMajors,
       auto_created_accounts: autoCreatedAccounts,
       skipped_rows: skippedRows
+    };
+  } catch (err) {
+    await client.query('ROLLBACK').catch(() => {});
+    throw err;
+  } finally {
+    client.release();
+  }
+}
+
+export interface SafeStd02RegistryRow {
+  student_code: string;
+  citizen_id?: string;
+  title?: string;
+  first_name: string;
+  last_name?: string;
+  full_name?: string;
+  major_code?: string;
+  major_name?: string;
+  level?: string;
+  class_group?: string;
+  student_status?: string;
+  gpa?: number | string;
+}
+
+export interface SafeStd02SnapshotItem {
+  student_code: string;
+  citizen_id: string;
+  full_name: string;
+  major_code: string;
+  major_name: string;
+  level: string;
+  class_group: string;
+  student_status: string;
+  matched_by?: 'STUDENT_CODE' | 'CITIZEN_ID' | 'NEW_INSERT';
+  changed_fields?: string[];
+  protected_internal_preserved?: {
+    loan_status: string;
+    parent_account_linked: boolean;
+    attendance_rate: number;
+    conduct_points: number;
+  };
+}
+
+/**
+ * Non-Destructive Safe Upsert for STD.02 Pull / Verified Sync:
+ * - Matches existing student by `student_code` OR `citizen_id` (13-digit national ID)
+ * - Updates ONLY basic registry fields: full name (title, first_name, last_name), major (major_id, major_code, major_name), level/class_group, and student_status
+ * - STRICTLY PRESERVES all internal college data (library loans, scholarships/loan_status/loan_details, parent accounts & contacts, Smart-Gate attendance_rate & conduct_points, tuition_receipts, grades_json)
+ */
+export async function dbSafeUpsertStd02Students(rows: SafeStd02RegistryRow[]): Promise<{
+  total_rows: number;
+  updated_count: number;
+  inserted_count: number;
+  unchanged_count: number;
+  matched_by_student_code: number;
+  matched_by_citizen_id: number;
+  before_snapshots: SafeStd02SnapshotItem[];
+  after_snapshots: SafeStd02SnapshotItem[];
+}> {
+  const pool = requirePgPool();
+  const validRows = rows.filter(
+    (r) => String(r.student_code || '').trim() && (String(r.first_name || '').trim() || String(r.full_name || '').trim())
+  );
+
+  const hashes = new Map<string, string>();
+  for (const row of validRows) {
+    const code = String(row.student_code).trim();
+    const secret = cleanDigits(row.citizen_id) || code;
+    hashes.set(code, await hashPasswordAsync(secret));
+  }
+
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+
+    // Ensure student_status column exists even on older databases
+    await client.query(
+      `ALTER TABLE students ADD COLUMN IF NOT EXISTS student_status VARCHAR(80) DEFAULT 'กำลังศึกษา'`
+    );
+
+    const majorMap = new Map<string, string>();
+    for (const r of validRows) {
+      const mCode = String(r.major_code || '20101').trim();
+      const mName = String(r.major_name || 'สาขาวิชาชีพ').trim();
+      const level = String(r.level || 'ปวช.1').trim();
+      const cGroup = String(r.class_group || '1').trim();
+      const key = `${mCode}|${level}|${cGroup}`;
+      if (!majorMap.has(key)) {
+        const majId = `maj-${makeSlug(`${mCode}-${level}-${cGroup}`)}`;
+        const mRes = await client.query(
+          `INSERT INTO majors (id, major_code, major_name_th, level, year_level, class_group, department_id, is_active)
+           VALUES ($1, $2, $3, $4, $5, $6, 'dept-acad', TRUE)
+           ON CONFLICT (major_code, level, class_group) DO UPDATE SET
+             major_name_th = EXCLUDED.major_name_th,
+             updated_at = CURRENT_TIMESTAMP
+           RETURNING id`,
+          [majId, mCode, mName, level, `${level} ${cGroup}`, cGroup]
+        );
+        majorMap.set(key, mRes.rows[0].id);
+      }
+    }
+
+    let updatedCount = 0;
+    let insertedCount = 0;
+    let unchangedCount = 0;
+    let matchedByCode = 0;
+    let matchedByCitizen = 0;
+    const beforeSnapshots: SafeStd02SnapshotItem[] = [];
+    const afterSnapshots: SafeStd02SnapshotItem[] = [];
+
+    for (const r of validRows) {
+      const code = String(r.student_code).trim();
+      const citizenClean = cleanDigits(r.citizen_id) || String(r.citizen_id || '').trim();
+      const title = String(r.title || '').trim();
+      const firstName = String(r.first_name || '').trim();
+      const lastName = String(r.last_name || '').trim();
+      const fullName = String(r.full_name || `${title}${firstName} ${lastName}`).trim();
+      const mCode = String(r.major_code || '20101').trim();
+      const mName = String(r.major_name || 'สาขาวิชาชีพ').trim();
+      const level = String(r.level || 'ปวช.1').trim();
+      const cGroup = String(r.class_group || '1').trim();
+      const studentStatus = String(r.student_status || 'กำลังศึกษา').trim() || 'กำลังศึกษา';
+      const majorId = majorMap.get(`${mCode}|${level}|${cGroup}`) || null;
+
+      // Match existing record by student_code OR citizen_id
+      const existingRes = await client.query(
+        `SELECT * FROM students
+         WHERE LOWER(student_code) = LOWER($1)
+            OR ($2 <> '' AND citizen_id = $2)
+         ORDER BY CASE WHEN LOWER(student_code) = LOWER($1) THEN 0 ELSE 1 END
+         LIMIT 1`,
+        [code, citizenClean]
+      );
+
+      if (existingRes.rows.length > 0) {
+        const ex = existingRes.rows[0];
+        const matchedBy: 'STUDENT_CODE' | 'CITIZEN_ID' =
+          String(ex.student_code || '').toLowerCase() === code.toLowerCase() ? 'STUDENT_CODE' : 'CITIZEN_ID';
+        if (matchedBy === 'STUDENT_CODE') matchedByCode++;
+        else matchedByCitizen++;
+
+        const prevFullName = `${ex.title || ''}${ex.first_name || ''} ${ex.last_name || ''}`.trim();
+        const prevStatus = String(ex.student_status || 'กำลังศึกษา').trim();
+        const prevMajorCode = String(ex.major_code || '').trim();
+        const prevMajorName = String(ex.major_name || '').trim();
+        const prevLevel = String(ex.level || '').trim();
+        const prevGroup = String(ex.class_group || '').trim();
+
+        const changedFields: string[] = [];
+        if (prevFullName !== fullName) changedFields.push('full_name');
+        if (prevMajorCode !== mCode || prevMajorName !== mName) changedFields.push('major');
+        if (prevLevel !== level || prevGroup !== cGroup) changedFields.push('level');
+        if (prevStatus !== studentStatus) changedFields.push('student_status');
+
+        const protectedInfo = {
+          loan_status: String(ex.loan_status || 'ไม่ได้กู้ยืม'),
+          parent_account_linked: Boolean(ex.parent_user_id || ex.parent_name),
+          attendance_rate: Number(ex.attendance_rate ?? 100),
+          conduct_points: Number(ex.conduct_points ?? 100)
+        };
+
+        beforeSnapshots.push({
+          student_code: String(ex.student_code || ''),
+          citizen_id: String(ex.citizen_id || ''),
+          full_name: prevFullName,
+          major_code: prevMajorCode,
+          major_name: prevMajorName,
+          level: prevLevel,
+          class_group: prevGroup,
+          student_status: prevStatus,
+          matched_by: matchedBy,
+          changed_fields: changedFields,
+          protected_internal_preserved: protectedInfo
+        });
+
+        // NON-DESTRUCTIVE UPDATE: strictly update ONLY basic registry fields!
+        // Never overwrite loan_status, loan_details, tuition_receipts, grades_json, parent_user_id, parent_name, parent_phone, attendance_rate, conduct_points
+        if (changedFields.length > 0 || (!ex.citizen_id && citizenClean)) {
+          await client.query(
+            `UPDATE students SET
+               citizen_id = CASE WHEN students.citizen_id = '' AND $2 <> '' THEN $2 ELSE students.citizen_id END,
+               title = $3,
+               first_name = $4,
+               last_name = $5,
+               major_id = COALESCE($6, students.major_id),
+               major_code = $7,
+               major_name = $8,
+               level = $9,
+               class_group = $10,
+               student_status = $11,
+               updated_at = CURRENT_TIMESTAMP
+             WHERE id = $1`,
+            [
+              ex.id,
+              citizenClean,
+              title,
+              firstName,
+              lastName,
+              majorId,
+              mCode,
+              mName,
+              level,
+              cGroup,
+              studentStatus
+            ]
+          );
+          updatedCount++;
+        } else {
+          unchangedCount++;
+        }
+
+        afterSnapshots.push({
+          student_code: String(ex.student_code || code),
+          citizen_id: String(ex.citizen_id || citizenClean),
+          full_name: fullName,
+          major_code: mCode,
+          major_name: mName,
+          level,
+          class_group: cGroup,
+          student_status: studentStatus,
+          matched_by: matchedBy,
+          changed_fields: changedFields,
+          protected_internal_preserved: protectedInfo
+        });
+      } else {
+        // Safe insert for brand-new student not yet in college DB
+        const { studentUserId, parentUserId } = await ensureStudentAndParentUsers(client, {
+          student_code: code,
+          full_name: fullName,
+          default_password: citizenClean || code,
+          precomputed_hash: hashes.get(code)
+        });
+
+        const studentId = `stu-${makeSlug(code) || Date.now()}`;
+        const gpaVal = Math.min(4, Math.max(0, Number(r.gpa ?? 0) || 0));
+
+        await client.query(
+          `INSERT INTO students (
+             id, student_code, citizen_id, birth_date, title, first_name, last_name,
+             major_id, major_code, major_name, level, class_group, gpa, attendance_rate, conduct_points,
+             parent_name, parent_phone, parent_relation, loan_status, loan_details, tuition_receipts, grades_json,
+             user_id, parent_user_id, student_status, import_source, updated_at
+           )
+           VALUES ($1,$2,$3,'',$4,$5,$6,$7,$8,$9,$10,$11,$12,100,100,'','','ผู้ปกครอง','ไม่ได้กู้ยืม','{}'::jsonb,'[]'::jsonb,'[]'::jsonb,$13,$14,$15,'STD02_SAFE_UPSERT',CURRENT_TIMESTAMP)`,
+          [
+            studentId,
+            code,
+            citizenClean,
+            title,
+            firstName,
+            lastName,
+            majorId,
+            mCode,
+            mName,
+            level,
+            cGroup,
+            gpaVal,
+            studentUserId,
+            parentUserId,
+            studentStatus
+          ]
+        );
+        insertedCount++;
+
+        afterSnapshots.push({
+          student_code: code,
+          citizen_id: citizenClean,
+          full_name: fullName,
+          major_code: mCode,
+          major_name: mName,
+          level,
+          class_group: cGroup,
+          student_status: studentStatus,
+          matched_by: 'NEW_INSERT',
+          changed_fields: ['full_name', 'major', 'level', 'student_status']
+        });
+      }
+    }
+
+    await client.query('COMMIT');
+    return {
+      total_rows: validRows.length,
+      updated_count: updatedCount,
+      inserted_count: insertedCount,
+      unchanged_count: unchangedCount,
+      matched_by_student_code: matchedByCode,
+      matched_by_citizen_id: matchedByCitizen,
+      before_snapshots: beforeSnapshots,
+      after_snapshots: afterSnapshots
     };
   } catch (err) {
     await client.query('ROLLBACK').catch(() => {});

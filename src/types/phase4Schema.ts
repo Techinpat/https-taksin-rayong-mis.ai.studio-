@@ -114,6 +114,7 @@ export interface StudentMasterRecord {
   grades_json?: StudentGradeItem[];
   user_id?: string | null;
   parent_user_id?: string | null;
+  student_status?: string;
   import_source?: string;
   created_at?: string;
   updated_at?: string;
