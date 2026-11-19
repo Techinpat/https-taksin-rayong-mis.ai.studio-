@@ -554,6 +554,26 @@ export const StudentParentPortalView: React.FC<StudentParentPortalViewProps> = (
     return allLoans.filter((l) => l.status === 'BORROWED' && l.member_id === '6720101001');
   }, [libraryState.loans, activeStudentId]);
 
+  // Calculate overdue or due-soon count for Parent Library Alert (must run unconditionally before any early return)
+  const parentLibraryAlertSummary = useMemo(() => {
+    let overdueCount = 0;
+    let dueSoonCount = 0;
+    myActiveLibraryLoans.forEach((loan) => {
+      const overdueDays = calculateOverdueDays(loan.due_date);
+      if (overdueDays > 0) {
+        overdueCount++;
+      } else {
+        const dueMs = new Date(`${loan.due_date.slice(0, 10)}T00:00:00`).getTime();
+        const todayMs = new Date(new Date().toISOString().slice(0, 10) + 'T00:00:00').getTime();
+        const daysRemaining = Math.round((dueMs - todayMs) / (1000 * 60 * 60 * 24));
+        if (daysRemaining <= 2) {
+          dueSoonCount++;
+        }
+      }
+    });
+    return { overdueCount, dueSoonCount };
+  }, [myActiveLibraryLoans]);
+
   // Renew a Library Book (+7 days) and persist to /api/smart-library/state
   const handleRenewLibraryBook = async (loan: SlimsLoanTransaction) => {
     const currentDue = new Date(`${loan.due_date.slice(0, 10)}T00:00:00`);
@@ -828,26 +848,6 @@ export const StudentParentPortalView: React.FC<StudentParentPortalViewProps> = (
 
   const p = profile;
   const todayTimetableList = timetable.length > 0 ? timetable.slice(0, 3) : DEFAULT_TODAY_TIMETABLE;
-
-  // Calculate overdue or due-soon count for Parent Library Alert
-  const parentLibraryAlertSummary = useMemo(() => {
-    let overdueCount = 0;
-    let dueSoonCount = 0;
-    myActiveLibraryLoans.forEach((loan) => {
-      const overdueDays = calculateOverdueDays(loan.due_date);
-      if (overdueDays > 0) {
-        overdueCount++;
-      } else {
-        const dueMs = new Date(`${loan.due_date.slice(0, 10)}T00:00:00`).getTime();
-        const todayMs = new Date(new Date().toISOString().slice(0, 10) + 'T00:00:00').getTime();
-        const daysRemaining = Math.round((dueMs - todayMs) / (1000 * 60 * 60 * 24));
-        if (daysRemaining <= 2) {
-          dueSoonCount++;
-        }
-      }
-    });
-    return { overdueCount, dueSoonCount };
-  }, [myActiveLibraryLoans]);
 
   return (
     <div className="space-y-6">

@@ -6,7 +6,7 @@
  * Full-Stack PostgreSQL (Supabase) MIS & ERP Platform
  */
 
-import React, { useState, useEffect, useCallback, useRef } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import {
   Department,
   SystemModule,
@@ -218,6 +218,567 @@ export function getDefaultTabForUser(user: EnrichedAuthUser | null): string {
   }
   return 'my_workspace';
 }
+
+// =============================================================================
+// Shared Institutional Footer (used inside scrollable role dashboard panes)
+// =============================================================================
+const InstitutionalFooter: React.FC = () => (
+  <footer className="mt-10 border-t border-slate-200 bg-white/80 rounded-2xl py-5 px-4 text-center text-xs text-slate-600 print:hidden">
+    <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-3">
+      <div className="flex items-center gap-2.5 flex-wrap justify-center sm:justify-start">
+        <img
+          src={COLLEGE_LOGO_SRC}
+          data-supabase-src={SUPABASE_COLLEGE_LOGO_URL}
+          onError={handleCollegeLogoError}
+          alt="วิทยาลัยเทคโนโลยีและอาชีวศึกษาตากสินระยอง"
+          className="w-[36px] h-[36px] rounded-full overflow-hidden object-cover bg-white border border-sky-200 shrink-0"
+        />
+        <img
+          src={PAO_RAYONG_LOGO_SRC}
+          data-supabase-src={SUPABASE_PAO_LOGO_URL}
+          onError={handlePaoLogoError}
+          alt="อบจ.ระยอง"
+          className="w-[34px] h-[34px] rounded-full overflow-hidden object-cover bg-white border border-amber-200 shrink-0"
+        />
+        <span className="text-sm">
+          <span className="font-bold text-slate-900 whitespace-nowrap">
+            วิทยาลัยเทคโนโลยีและอาชีวศึกษาตากสินระยอง
+          </span>{' '}
+          <span>• สังกัดองค์การบริหารส่วนจังหวัดระยอง</span>
+        </span>
+      </div>
+      <div className="flex items-center gap-3 text-xs text-slate-500 flex-wrap justify-center">
+        <span>PostgreSQL Real Persistence</span>
+        <span>•</span>
+        <span>Multi-Tier RBAC Engine</span>
+        <span>•</span>
+        <span>PDPA Compliance</span>
+        <span>•</span>
+        <span className="text-sky-700 font-semibold font-mono">Std.02 API Ready</span>
+      </div>
+    </div>
+  </footer>
+);
+
+// =============================================================================
+// Role Sub-Component 1: StudentDashboard (มุมมองนักเรียน/นักศึกษา)
+// =============================================================================
+interface RolePortalDashboardProps {
+  effectiveUser: EnrichedAuthUser;
+  effectiveTab: string;
+  setActiveTab: (tab: string) => void;
+  onProfileUpdated: (updated: EnrichedAuthUser) => void;
+  showToast: (message: string, type?: 'success' | 'error') => void;
+}
+
+const StudentDashboard: React.FC<RolePortalDashboardProps> = ({
+  effectiveUser,
+  effectiveTab,
+  setActiveTab,
+  onProfileUpdated,
+  showToast
+}) => (
+  <main className="flex-1 min-w-0 h-full overflow-y-auto overflow-x-hidden print:h-auto print:overflow-visible">
+    <div className="max-w-[1600px] w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 pb-16 min-h-full flex flex-col">
+      <div className="mb-5 bg-white border border-slate-200 rounded-2xl px-4 py-3 shadow-2xs flex flex-wrap items-center justify-between gap-3 print:hidden">
+        <div className="flex items-center gap-2.5">
+          <span className="px-3 py-1 rounded-xl text-xs font-extrabold flex items-center gap-1.5 bg-emerald-100 text-emerald-900 border border-emerald-300">
+            <GraduationCap className="w-3.5 h-3.5" />
+            <span>มุมมองนักเรียน/นักศึกษา (Student Dashboard)</span>
+          </span>
+          <span className="text-xs text-slate-500 hidden sm:inline">
+            ซ่อนเมนูของแอดมินและบุคลากรทั้งหมดตามสิทธิ์ของบทบาท
+          </span>
+        </div>
+
+        <div className="flex items-center gap-2 flex-wrap">
+          <button
+            type="button"
+            onClick={() => setActiveTab('student_portal')}
+            className={`px-3.5 py-1.5 rounded-xl text-xs font-extrabold flex items-center gap-1.5 transition cursor-pointer ${
+              effectiveTab === 'student_portal'
+                ? 'bg-[#0F2C59] text-white'
+                : 'bg-slate-100 hover:bg-slate-200 text-slate-800'
+            }`}
+          >
+            <ArrowLeft className="w-3.5 h-3.5" />
+            <span>หน้าหลักแดชบอร์ด (Student Dashboard)</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveTab('smart_library')}
+            className={`px-3.5 py-1.5 rounded-xl text-xs font-extrabold flex items-center gap-1.5 transition cursor-pointer ${
+              effectiveTab === 'smart_library'
+                ? 'bg-emerald-700 text-white'
+                : 'bg-emerald-50 hover:bg-emerald-100 text-emerald-900 border border-emerald-200'
+            }`}
+          >
+            <BookOpen className="w-3.5 h-3.5" />
+            <span>ห้องสมุดอัจฉริยะ (OPAC / Kiosk / สมัครสมาชิก)</span>
+          </button>
+        </div>
+      </div>
+
+      <div className="flex-1">
+        {effectiveTab === 'smart_library' ? (
+          <TrctSmartLibraryView currentUser={effectiveUser} onShowToast={showToast} />
+        ) : effectiveTab === 'profile' ? (
+          <UserProfileView currentUser={effectiveUser} onProfileUpdated={onProfileUpdated} />
+        ) : (
+          <StudentParentPortalView
+            key="portal-student"
+            currentUser={effectiveUser}
+            forcedPortalRole="STUDENT"
+            onNavigateToLibraryOpac={() => setActiveTab('smart_library')}
+            onShowToast={showToast}
+          />
+        )}
+      </div>
+
+      <InstitutionalFooter />
+    </div>
+  </main>
+);
+
+// =============================================================================
+// Role Sub-Component 2: ParentDashboard (มุมมองผู้ปกครอง)
+// =============================================================================
+const ParentDashboard: React.FC<RolePortalDashboardProps> = ({
+  effectiveUser,
+  effectiveTab,
+  setActiveTab,
+  onProfileUpdated,
+  showToast
+}) => (
+  <main className="flex-1 min-w-0 h-full overflow-y-auto overflow-x-hidden print:h-auto print:overflow-visible">
+    <div className="max-w-[1600px] w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 pb-16 min-h-full flex flex-col">
+      <div className="mb-5 bg-white border border-slate-200 rounded-2xl px-4 py-3 shadow-2xs flex flex-wrap items-center justify-between gap-3 print:hidden">
+        <div className="flex items-center gap-2.5">
+          <span className="px-3 py-1 rounded-xl text-xs font-extrabold flex items-center gap-1.5 bg-amber-100 text-amber-900 border border-amber-300">
+            <Users className="w-3.5 h-3.5" />
+            <span>มุมมองผู้ปกครอง (Parent Dashboard)</span>
+          </span>
+          <span className="text-xs text-slate-500 hidden sm:inline">
+            ซ่อนเมนูของแอดมินและบุคลากรทั้งหมดตามสิทธิ์ของบทบาท
+          </span>
+        </div>
+
+        <div className="flex items-center gap-2 flex-wrap">
+          <button
+            type="button"
+            onClick={() => setActiveTab('student_portal')}
+            className={`px-3.5 py-1.5 rounded-xl text-xs font-extrabold flex items-center gap-1.5 transition cursor-pointer ${
+              effectiveTab === 'student_portal'
+                ? 'bg-[#0F2C59] text-white'
+                : 'bg-slate-100 hover:bg-slate-200 text-slate-800'
+            }`}
+          >
+            <ArrowLeft className="w-3.5 h-3.5" />
+            <span>หน้าหลักแดชบอร์ด (Parent Dashboard)</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveTab('smart_library')}
+            className={`px-3.5 py-1.5 rounded-xl text-xs font-extrabold flex items-center gap-1.5 transition cursor-pointer ${
+              effectiveTab === 'smart_library'
+                ? 'bg-emerald-700 text-white'
+                : 'bg-emerald-50 hover:bg-emerald-100 text-emerald-900 border border-emerald-200'
+            }`}
+          >
+            <BookOpen className="w-3.5 h-3.5" />
+            <span>ห้องสมุดอัจฉริยะ (OPAC / Kiosk / สมัครสมาชิก)</span>
+          </button>
+        </div>
+      </div>
+
+      <div className="flex-1">
+        {effectiveTab === 'smart_library' ? (
+          <TrctSmartLibraryView currentUser={effectiveUser} onShowToast={showToast} />
+        ) : effectiveTab === 'profile' ? (
+          <UserProfileView currentUser={effectiveUser} onProfileUpdated={onProfileUpdated} />
+        ) : (
+          <StudentParentPortalView
+            key="portal-parent"
+            currentUser={effectiveUser}
+            forcedPortalRole="PARENT"
+            onNavigateToLibraryOpac={() => setActiveTab('smart_library')}
+            onShowToast={showToast}
+          />
+        )}
+      </div>
+
+      <InstitutionalFooter />
+    </div>
+  </main>
+);
+
+// =============================================================================
+// Role Sub-Component 3: GuestDemo (มุมมองบุคคลภายนอก / External Patron)
+// =============================================================================
+const GuestDemo: React.FC<RolePortalDashboardProps> = ({
+  effectiveUser,
+  effectiveTab,
+  setActiveTab,
+  onProfileUpdated,
+  showToast
+}) => (
+  <main className="flex-1 min-w-0 h-full overflow-y-auto overflow-x-hidden print:h-auto print:overflow-visible">
+    <div className="max-w-[1600px] w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 pb-16 min-h-full flex flex-col">
+      <div className="mb-5 bg-white border border-slate-200 rounded-2xl px-4 py-3 shadow-2xs flex flex-wrap items-center justify-between gap-3 print:hidden">
+        <div className="flex items-center gap-2.5">
+          <span className="px-3 py-1 rounded-xl text-xs font-extrabold flex items-center gap-1.5 bg-rose-100 text-rose-900 border border-rose-300">
+            <Sparkles className="w-3.5 h-3.5" />
+            <span>มุมมองบุคคลภายนอก (External Patron Portal)</span>
+          </span>
+          <span className="text-xs text-slate-500 hidden sm:inline">
+            ซ่อนเมนูของแอดมินและบุคลากรทั้งหมดตามสิทธิ์ของบทบาท
+          </span>
+        </div>
+
+        <div className="flex items-center gap-2 flex-wrap">
+          <button
+            type="button"
+            onClick={() => setActiveTab('smart_library')}
+            className={`px-3.5 py-1.5 rounded-xl text-xs font-extrabold flex items-center gap-1.5 transition cursor-pointer ${
+              effectiveTab === 'smart_library'
+                ? 'bg-emerald-700 text-white'
+                : 'bg-emerald-50 hover:bg-emerald-100 text-emerald-900 border border-emerald-200'
+            }`}
+          >
+            <BookOpen className="w-3.5 h-3.5" />
+            <span>ห้องสมุดอัจฉริยะ (OPAC / Kiosk / สมัครสมาชิก)</span>
+          </button>
+        </div>
+      </div>
+
+      <div className="flex-1">
+        {effectiveTab === 'profile' ? (
+          <UserProfileView currentUser={effectiveUser} onProfileUpdated={onProfileUpdated} />
+        ) : (
+          <TrctSmartLibraryView
+            key="library-guest"
+            currentUser={effectiveUser}
+            onShowToast={showToast}
+          />
+        )}
+      </div>
+
+      <InstitutionalFooter />
+    </div>
+  </main>
+);
+
+// =============================================================================
+// Role Sub-Component 4: AdminDashboard (มุมมองแอดมิน / ผู้บริหาร / บุคลากร / ครู)
+// =============================================================================
+interface AdminDashboardProps {
+  currentUser: EnrichedAuthUser;
+  effectiveUser: EnrichedAuthUser;
+  effectiveTab: string;
+  setActiveTab: (tab: string) => void;
+  allowedTabs: string[];
+  isSidebarCollapsed: boolean;
+  onToggleSidebarCollapse: () => void;
+  isMobileSidebarOpen: boolean;
+  onCloseMobileSidebar: () => void;
+  departments: Department[];
+  modules: (SystemModule & { current_department?: Department | null; active_assignment_id?: string })[];
+  assignments: ModuleAssignment[];
+  records: DataRecord[];
+  users: User[];
+  roles: Role[];
+  permissions: AdminPermission[];
+  auditLogs: SystemAuditLog[];
+  systemConfig: SystemConfig | null;
+  delegationsMap: Record<string, UserDelegationProfile>;
+  onDelegationsUpdated: (map: Record<string, UserDelegationProfile>) => void;
+  operationsSubTab: string;
+  setOperationsSubTab: (subTab: string) => void;
+  workflowPreselectedModuleId: string | null;
+  setWorkflowPreselectedModuleId: (id: string | null) => void;
+  onRefreshData: () => void;
+  onSelectModule: (mod: SystemModule) => void;
+  onOpenTransferModal: (moduleId?: string) => void;
+  onOpenCreateUserModal: () => void;
+  onOpenNewModuleModal: () => void;
+  onOpenNewRecordModal: () => void;
+  onUserDeleted: (userId: string) => void;
+  onToggleModuleStatus: (moduleId: string) => void;
+  onToggleGlobalMaintenance: (enabled: boolean) => void;
+  onProfileUpdated: (updated: EnrichedAuthUser) => void;
+  showToast: (message: string, type?: 'success' | 'error') => void;
+}
+
+const AdminDashboard: React.FC<AdminDashboardProps> = ({
+  currentUser,
+  effectiveUser,
+  effectiveTab,
+  setActiveTab,
+  allowedTabs,
+  isSidebarCollapsed,
+  onToggleSidebarCollapse,
+  isMobileSidebarOpen,
+  onCloseMobileSidebar,
+  departments,
+  modules,
+  assignments,
+  records,
+  users,
+  roles,
+  permissions,
+  auditLogs,
+  systemConfig,
+  delegationsMap,
+  onDelegationsUpdated,
+  operationsSubTab,
+  setOperationsSubTab,
+  workflowPreselectedModuleId,
+  setWorkflowPreselectedModuleId,
+  onRefreshData,
+  onSelectModule,
+  onOpenTransferModal,
+  onOpenCreateUserModal,
+  onOpenNewModuleModal,
+  onOpenNewRecordModal,
+  onUserDeleted,
+  onToggleModuleStatus,
+  onToggleGlobalMaintenance,
+  onProfileUpdated,
+  showToast
+}) => (
+  <>
+    <Sidebar
+      activeTab={effectiveTab}
+      setActiveTab={setActiveTab}
+      allowedTabs={allowedTabs}
+      isCollapsed={isSidebarCollapsed}
+      onToggleCollapse={onToggleSidebarCollapse}
+      isMobileOpen={isMobileSidebarOpen}
+      onCloseMobile={onCloseMobileSidebar}
+    />
+
+    <main
+      className={`flex-1 min-w-0 h-full ${
+        effectiveTab === 'inventory_online_report' || effectiveTab === 'direct_chat'
+          ? 'overflow-hidden flex flex-col'
+          : 'overflow-y-auto overflow-x-hidden print:h-auto print:overflow-visible'
+      }`}
+    >
+      {effectiveTab === 'inventory_online_report' ? (
+        <OnlineInventoryControlView onShowToast={showToast} />
+      ) : effectiveTab === 'direct_chat' ? (
+        <DirectChatView currentUser={effectiveUser} onShowToast={showToast} />
+      ) : (
+        <div className="max-w-[1600px] w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 pb-16 min-h-full flex flex-col">
+          <div className="flex-1">
+            {effectiveTab === 'my_workspace' && (
+              <MyWorkspaceView
+                currentUser={effectiveUser}
+                departments={departments}
+                modules={modules}
+                allowedTabs={allowedTabs}
+                onNavigateTab={setActiveTab}
+                onSelectModule={onSelectModule}
+                onShowToast={showToast}
+              />
+            )}
+
+            {effectiveTab === 'smart_notifications' && (
+              <SmartNotificationCenterView
+                currentUser={effectiveUser}
+                onNavigateToTab={(tabId) => {
+                  if (allowedTabs.includes(tabId)) {
+                    setActiveTab(tabId);
+                  } else {
+                    showToast('สิทธิ์ผู้ใช้งานปัจจุบันไม่สามารถเปิดเมนูปลายทางดังกล่าวได้', 'error');
+                  }
+                }}
+                onShowToast={showToast}
+              />
+            )}
+
+            {effectiveTab === 'trct_edusmart' && (
+              <TrctEduSmartView
+                currentUser={effectiveUser}
+                onNavigateTab={setActiveTab}
+                onShowToast={showToast}
+              />
+            )}
+
+            {effectiveTab === 'executive_dashboard' && (
+              <ExecutiveDashboardView
+                currentUser={effectiveUser}
+                onNavigateToWorkflow={() => setActiveTab('workflow')}
+              />
+            )}
+
+            {effectiveTab === 'operations' && (
+              <OperationsConsole
+                currentUser={effectiveUser}
+                departments={departments}
+                modules={modules}
+                initialSubTab={operationsSubTab}
+                onRefreshParent={onRefreshData}
+                onShowToast={showToast}
+                onNavigateTab={setActiveTab}
+                onNavigateToCanvas={
+                  allowedTabs.includes('system_settings')
+                    ? () => setActiveTab('system_settings')
+                    : undefined
+                }
+              />
+            )}
+
+            {effectiveTab === 'org_chart' && (
+              <OfficialOrgChartView
+                currentUser={effectiveUser}
+                departments={departments}
+                users={users}
+                onShowToast={showToast}
+              />
+            )}
+
+            {effectiveTab === 'personnel_directory' && (
+              <ExecutivePersonnelDirectoryView
+                currentUser={effectiveUser}
+                onShowToast={showToast}
+              />
+            )}
+
+            {effectiveTab === 'smart_library' && (
+              <TrctSmartLibraryView currentUser={effectiveUser} onShowToast={showToast} />
+            )}
+
+            {effectiveTab === 'gps_tracking' && (
+              <GpsTrackingEmergencyView currentUser={effectiveUser} onShowToast={showToast} />
+            )}
+
+            {effectiveTab === 'student_registry' && (
+              <StudentRegistryView onShowToast={showToast} />
+            )}
+
+            {effectiveTab === 'std02_sync' && (
+              <Std02WebhookSyncView
+                currentUser={effectiveUser}
+                onShowToast={showToast}
+                onSharedDataChanged={onRefreshData}
+                onSwitchAcademicModule={(targetSubTab) => {
+                  if (
+                    targetSubTab === 'student_registry_mod' &&
+                    allowedTabs.includes('student_registry')
+                  ) {
+                    setActiveTab('student_registry');
+                  } else if (
+                    targetSubTab === 'edusmart_mod' &&
+                    allowedTabs.includes('trct_edusmart')
+                  ) {
+                    setActiveTab('trct_edusmart');
+                  } else {
+                    setOperationsSubTab(targetSubTab);
+                    setActiveTab('operations');
+                  }
+                }}
+              />
+            )}
+
+            {effectiveTab === 'workflow' && (
+              <ApprovalWorkflowView
+                currentUser={effectiveUser}
+                modules={modules}
+                departments={departments}
+                preselectedModuleId={workflowPreselectedModuleId}
+                onRefreshData={onRefreshData}
+              />
+            )}
+
+            {effectiveTab === 'departments' && (
+              <DepartmentModulesView
+                departments={departments}
+                modules={modules}
+                assignments={assignments}
+                onOpenTransferModal={onOpenTransferModal}
+                onSelectModule={onSelectModule}
+              />
+            )}
+
+            {effectiveTab === 'role_task_delegation' && (
+              <RoleTaskDelegationView
+                currentUser={effectiveUser}
+                users={users}
+                departments={departments}
+                modules={modules}
+                delegationsMap={delegationsMap}
+                onDelegationsUpdated={onDelegationsUpdated}
+                onShowToast={showToast}
+              />
+            )}
+
+            {effectiveTab === 'users' && (
+              <UserManagementView
+                users={users}
+                roles={roles}
+                departments={departments}
+                currentUser={effectiveUser}
+                onOpenCreateUserModal={onOpenCreateUserModal}
+                onRefreshData={onRefreshData}
+                onShowToast={(msg) => showToast(msg)}
+              />
+            )}
+
+            {effectiveTab === 'student_portal' && (
+              <StudentParentPortalView
+                key="portal-admin-view"
+                currentUser={effectiveUser}
+                forcedPortalRole={null}
+                onNavigateToLibraryOpac={() => setActiveTab('smart_library')}
+                onShowToast={showToast}
+              />
+            )}
+
+            {effectiveTab === 'profile' && (
+              <UserProfileView currentUser={effectiveUser} onProfileUpdated={onProfileUpdated} />
+            )}
+
+            {effectiveTab === 'user_analytics' && effectiveUser.role_code === 'SUPER_ADMIN' && (
+              <UserAnalyticsView currentUser={effectiveUser} onShowToast={showToast} />
+            )}
+
+            {effectiveTab === 'system_settings' && currentUser.role_code === 'SUPER_ADMIN' && (
+              <SystemSettingsView
+                currentUser={currentUser}
+                departments={departments}
+                modules={modules}
+                records={records}
+                users={users}
+                roles={roles}
+                permissions={permissions}
+                auditLogs={auditLogs}
+                systemConfig={systemConfig}
+                onRefreshData={onRefreshData}
+                onShowToast={showToast}
+                onOpenNewModuleModal={onOpenNewModuleModal}
+                onOpenNewRecordModal={onOpenNewRecordModal}
+                onOpenTransferModal={onOpenTransferModal}
+                onOpenCreateUserModal={onOpenCreateUserModal}
+                onUserDeleted={onUserDeleted}
+                onToggleModuleStatus={onToggleModuleStatus}
+                onToggleGlobalMaintenance={onToggleGlobalMaintenance}
+                onNavigateToWorkflow={(modId) => {
+                  setWorkflowPreselectedModuleId(modId || null);
+                  setActiveTab('workflow');
+                }}
+              />
+            )}
+          </div>
+
+          <InstitutionalFooter />
+        </div>
+      )}
+    </main>
+  </>
+);
 
 export default function App() {
   const [activeTab, setActiveTab] = useState<string>('my_workspace');
@@ -579,6 +1140,106 @@ export default function App() {
     [showToast]
   );
 
+  // =========================================================================
+  // Derived Role & Preview State via useMemo (strictly ABOVE any early return)
+  // =========================================================================
+  const isRealAdminUser = useMemo(
+    () =>
+      Boolean(
+        currentUser &&
+          (currentUser.role_code === 'SUPER_ADMIN' ||
+            currentUser.role_code === 'DEPUTY_ADMIN' ||
+            currentUser.role_code === 'DEPARTMENT_ADMIN')
+      ),
+    [currentUser]
+  );
+
+  const effectiveUser = useMemo<EnrichedAuthUser | null>(() => {
+    if (!currentUser) return null;
+    if (isRealAdminUser && adminPreviewMode === 'STUDENT') {
+      return {
+        ...currentUser,
+        full_name: 'นายสมชาย รักเรียน (มุมมองทดสอบนักศึกษา)',
+        position_title: 'นักศึกษา ปวช. 1/1 • สาขาวิชาช่างยนต์',
+        role_code: 'STUDENT',
+        student_code: '6720101001',
+        login_mode: 'STUDENT'
+      };
+    }
+    if (isRealAdminUser && adminPreviewMode === 'PARENT') {
+      return {
+        ...currentUser,
+        full_name: 'นายสมศักดิ์ รักเรียน (มุมมองทดสอบผู้ปกครอง)',
+        position_title: 'ผู้ปกครองนักศึกษาในปกครอง',
+        role_code: 'PARENT',
+        student_code: '6720101001',
+        login_mode: 'PARENT'
+      };
+    }
+    if (isRealAdminUser && adminPreviewMode === 'EXTERNAL') {
+      return {
+        ...currentUser,
+        full_name: 'นายวิชัย รัตนวิจิตร (มุมมองทดสอบบุคคลภายนอก)',
+        position_title: 'สมาชิกห้องสมุดบุคคลภายนอก / ประชาชนทั่วไป',
+        role_code: 'STUDENT',
+        student_code: 'EXT-69-0001',
+        login_mode: 'EXTERNAL_GUEST'
+      };
+    }
+    return currentUser;
+  }, [currentUser, isRealAdminUser, adminPreviewMode]);
+
+  const allowedTabs = useMemo(
+    () => getAllowedTabsForUser(effectiveUser, delegationsMap),
+    [effectiveUser, delegationsMap]
+  );
+
+  const effectiveTab = useMemo(
+    () =>
+      allowedTabs.includes(activeTab) ? activeTab : getDefaultTabForUser(effectiveUser),
+    [allowedTabs, activeTab, effectiveUser]
+  );
+
+  const activeRoleDashboard = useMemo<'ADMIN' | 'STUDENT' | 'PARENT' | 'GUEST'>(() => {
+    if (!effectiveUser) return 'ADMIN';
+    if (effectiveUser.login_mode === 'EXTERNAL_GUEST') return 'GUEST';
+    if (effectiveUser.role_code === 'PARENT') return 'PARENT';
+    if (effectiveUser.role_code === 'STUDENT') return 'STUDENT';
+    return 'ADMIN';
+  }, [effectiveUser]);
+
+  const handleSwitchAdminPreview = useCallback(
+    (mode: AdminPreviewRoleMode) => {
+      setAdminPreviewMode(mode);
+      if (mode === 'ADMIN') {
+        setActiveTab('my_workspace');
+        showToast('สลับกลับสู่มุมมองผู้ดูแลระบบ (แอดมิน) เรียบร้อยแล้ว');
+      } else if (mode === 'STUDENT') {
+        setActiveTab('student_portal');
+        showToast('สลับมุมมองทดสอบ: นักเรียน/นักศึกษา (Student Dashboard)');
+      } else if (mode === 'PARENT') {
+        setActiveTab('student_portal');
+        showToast('สลับมุมมองทดสอบ: ผู้ปกครอง (Parent Dashboard)');
+      } else if (mode === 'EXTERNAL') {
+        setActiveTab('smart_library');
+        showToast('สลับมุมมองทดสอบ: บุคคลภายนอก (TRCT Smart Library & OPAC)');
+      }
+    },
+    [showToast]
+  );
+
+  const handleProfileUpdated = useCallback(
+    (updated: EnrichedAuthUser) => {
+      setCurrentUser(updated);
+      setUsers((prev) => prev.map((u) => (u.id === updated.id ? { ...u, ...updated } : u)));
+      showToast('บันทึกข้อมูลโปรไฟล์ส่วนตัวเรียบร้อยแล้ว');
+    },
+    [showToast]
+  );
+
+  // =========================================================================
+  // Conditional Returns (Strictly AFTER all React Hooks above!)
+  // =========================================================================
   if (loading) {
     return (
       <div className="min-h-screen bg-gradient-to-br from-sky-50 via-white to-emerald-50 flex flex-col items-center justify-center text-slate-700 p-6 text-center">
@@ -610,7 +1271,7 @@ export default function App() {
   }
 
   // Unauthenticated View -> Dual-Mode Login Portal
-  if (!currentUser) {
+  if (!currentUser || !effectiveUser) {
     return (
       <>
         <AuthLoginView onAuthenticated={handleAuthenticated} />
@@ -618,68 +1279,6 @@ export default function App() {
       </>
     );
   }
-
-  const isRealAdminUser =
-    currentUser.role_code === 'SUPER_ADMIN' ||
-    currentUser.role_code === 'DEPUTY_ADMIN' ||
-    currentUser.role_code === 'DEPARTMENT_ADMIN';
-
-  const effectiveUser: EnrichedAuthUser =
-    isRealAdminUser && adminPreviewMode === 'STUDENT'
-      ? {
-          ...currentUser,
-          full_name: 'นายสมชาย รักเรียน (มุมมองทดสอบนักศึกษา)',
-          position_title: 'นักศึกษา ปวช. 1/1 • สาขาวิชาช่างยนต์',
-          role_code: 'STUDENT',
-          student_code: '6720101001',
-          login_mode: 'STUDENT'
-        }
-      : isRealAdminUser && adminPreviewMode === 'PARENT'
-      ? {
-          ...currentUser,
-          full_name: 'นายสมศักดิ์ รักเรียน (มุมมองทดสอบผู้ปกครอง)',
-          position_title: 'ผู้ปกครองนักศึกษาในปกครอง',
-          role_code: 'PARENT',
-          student_code: '6720101001',
-          login_mode: 'PARENT'
-        }
-      : isRealAdminUser && adminPreviewMode === 'EXTERNAL'
-      ? {
-          ...currentUser,
-          full_name: 'นายวิชัย รัตนวิจิตร (มุมมองทดสอบบุคคลภายนอก)',
-          position_title: 'สมาชิกห้องสมุดบุคคลภายนอก / ประชาชนทั่วไป',
-          role_code: 'STUDENT',
-          student_code: 'EXT-69-0001',
-          login_mode: 'EXTERNAL_GUEST'
-        }
-      : currentUser;
-
-  const isNonStaffPortalView =
-    effectiveUser.role_code === 'STUDENT' ||
-    effectiveUser.role_code === 'PARENT' ||
-    effectiveUser.login_mode === 'EXTERNAL_GUEST';
-
-  const allowedTabs = getAllowedTabsForUser(effectiveUser, delegationsMap);
-  const effectiveTab = allowedTabs.includes(activeTab)
-    ? activeTab
-    : getDefaultTabForUser(effectiveUser);
-
-  const handleSwitchAdminPreview = (mode: AdminPreviewRoleMode) => {
-    setAdminPreviewMode(mode);
-    if (mode === 'ADMIN') {
-      setActiveTab('my_workspace');
-      showToast('สลับกลับสู่มุมมองผู้ดูแลระบบ (แอดมิน) เรียบร้อยแล้ว');
-    } else if (mode === 'STUDENT') {
-      setActiveTab('student_portal');
-      showToast('สลับมุมมองทดสอบ: นักเรียน/นักศึกษา (Student Dashboard)');
-    } else if (mode === 'PARENT') {
-      setActiveTab('student_portal');
-      showToast('สลับมุมมองทดสอบ: ผู้ปกครอง (Parent Dashboard)');
-    } else if (mode === 'EXTERNAL') {
-      setActiveTab('smart_library');
-      showToast('สลับมุมมองทดสอบ: บุคคลภายนอก (TRCT Smart Library & OPAC)');
-    }
-  };
 
   return (
     <div className="h-dvh overflow-hidden print:h-auto print:overflow-visible bg-[#f4f8fc] text-slate-900 flex flex-col font-sans selection:bg-sky-200 selection:text-sky-900">
@@ -802,356 +1401,75 @@ export default function App() {
         onShowToast={showToast}
       />
 
-      {/* Body Layout: Collapsible Left Sidebar (Hidden for Student / Parent / External views) + Main Content Area */}
+      {/* Body Layout: Independent Role Sub-Component Selection */}
       <div className="flex-1 flex min-h-0 w-full overflow-hidden print:block print:overflow-visible">
-        {!isNonStaffPortalView && (
-          <Sidebar
-            activeTab={effectiveTab}
+        {activeRoleDashboard === 'STUDENT' ? (
+          <StudentDashboard
+            key="role-student-dashboard"
+            effectiveUser={effectiveUser}
+            effectiveTab={effectiveTab}
+            setActiveTab={setActiveTab}
+            onProfileUpdated={handleProfileUpdated}
+            showToast={showToast}
+          />
+        ) : activeRoleDashboard === 'PARENT' ? (
+          <ParentDashboard
+            key="role-parent-dashboard"
+            effectiveUser={effectiveUser}
+            effectiveTab={effectiveTab}
+            setActiveTab={setActiveTab}
+            onProfileUpdated={handleProfileUpdated}
+            showToast={showToast}
+          />
+        ) : activeRoleDashboard === 'GUEST' ? (
+          <GuestDemo
+            key="role-guest-demo"
+            effectiveUser={effectiveUser}
+            effectiveTab={effectiveTab}
+            setActiveTab={setActiveTab}
+            onProfileUpdated={handleProfileUpdated}
+            showToast={showToast}
+          />
+        ) : (
+          <AdminDashboard
+            key="role-admin-dashboard"
+            currentUser={currentUser}
+            effectiveUser={effectiveUser}
+            effectiveTab={effectiveTab}
             setActiveTab={setActiveTab}
             allowedTabs={allowedTabs}
-            isCollapsed={isSidebarCollapsed}
-            onToggleCollapse={() => setIsSidebarCollapsed((prev) => !prev)}
-            isMobileOpen={isMobileSidebarOpen}
-            onCloseMobile={() => setIsMobileSidebarOpen(false)}
-          />
-        )}
-
-        {/* Main Content Area */}
-        <main
-          className={`flex-1 min-w-0 h-full ${
-            effectiveTab === 'inventory_online_report' || effectiveTab === 'direct_chat'
-              ? 'overflow-hidden flex flex-col'
-              : 'overflow-y-auto overflow-x-hidden print:h-auto print:overflow-visible'
-          }`}
-        >
-          {effectiveTab === 'inventory_online_report' ? (
-            <OnlineInventoryControlView onShowToast={showToast} />
-          ) : effectiveTab === 'direct_chat' ? (
-            <DirectChatView currentUser={effectiveUser} onShowToast={showToast} />
-          ) : (
-            <div className="max-w-[1600px] w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 pb-16 min-h-full flex flex-col">
-            {/* Quick Role Navigation Strip when in Student / Parent / External mode */}
-            {isNonStaffPortalView && (
-              <div className="mb-5 bg-white border border-slate-200 rounded-2xl px-4 py-3 shadow-2xs flex flex-wrap items-center justify-between gap-3 print:hidden">
-                <div className="flex items-center gap-2.5">
-                  <span
-                    className={`px-3 py-1 rounded-xl text-xs font-extrabold flex items-center gap-1.5 ${
-                      effectiveUser.login_mode === 'EXTERNAL_GUEST'
-                        ? 'bg-rose-100 text-rose-900 border border-rose-300'
-                        : effectiveUser.role_code === 'PARENT'
-                        ? 'bg-amber-100 text-amber-900 border border-amber-300'
-                        : 'bg-emerald-100 text-emerald-900 border border-emerald-300'
-                    }`}
-                  >
-                    {effectiveUser.login_mode === 'EXTERNAL_GUEST' ? (
-                      <>
-                        <Sparkles className="w-3.5 h-3.5" />
-                        <span>มุมมองบุคคลภายนอก (External Patron Portal)</span>
-                      </>
-                    ) : effectiveUser.role_code === 'PARENT' ? (
-                      <>
-                        <Users className="w-3.5 h-3.5" />
-                        <span>มุมมองผู้ปกครอง (Parent Dashboard)</span>
-                      </>
-                    ) : (
-                      <>
-                        <GraduationCap className="w-3.5 h-3.5" />
-                        <span>มุมมองนักเรียน/นักศึกษา (Student Dashboard)</span>
-                      </>
-                    )}
-                  </span>
-                  <span className="text-xs text-slate-500 hidden sm:inline">
-                    ซ่อนเมนูของแอดมินและบุคลากรทั้งหมดตามสิทธิ์ของบทบาท
-                  </span>
-                </div>
-
-                <div className="flex items-center gap-2 flex-wrap">
-                  {effectiveUser.login_mode !== 'EXTERNAL_GUEST' && (
-                    <button
-                      type="button"
-                      onClick={() => setActiveTab('student_portal')}
-                      className={`px-3.5 py-1.5 rounded-xl text-xs font-extrabold flex items-center gap-1.5 transition cursor-pointer ${
-                        effectiveTab === 'student_portal'
-                          ? 'bg-[#0F2C59] text-white'
-                          : 'bg-slate-100 hover:bg-slate-200 text-slate-800'
-                      }`}
-                    >
-                      <ArrowLeft className="w-3.5 h-3.5" />
-                      <span>
-                        หน้าหลักแดชบอร์ด ({effectiveUser.role_code === 'PARENT' ? 'Parent' : 'Student'} Dashboard)
-                      </span>
-                    </button>
-                  )}
-
-                  <button
-                    type="button"
-                    onClick={() => setActiveTab('smart_library')}
-                    className={`px-3.5 py-1.5 rounded-xl text-xs font-extrabold flex items-center gap-1.5 transition cursor-pointer ${
-                      effectiveTab === 'smart_library'
-                        ? 'bg-emerald-700 text-white'
-                        : 'bg-emerald-50 hover:bg-emerald-100 text-emerald-900 border border-emerald-200'
-                    }`}
-                  >
-                    <BookOpen className="w-3.5 h-3.5" />
-                    <span>ห้องสมุดอัจฉริยะ (OPAC / Kiosk / สมัครสมาชิก)</span>
-                  </button>
-                </div>
-              </div>
-            )}
-
-            <div className="flex-1">
-        {effectiveTab === 'my_workspace' && (
-          <MyWorkspaceView
-            currentUser={effectiveUser}
-            departments={departments}
-            modules={modules}
-            allowedTabs={allowedTabs}
-            onNavigateTab={setActiveTab}
-            onSelectModule={handleSelectModule}
-            onShowToast={showToast}
-          />
-        )}
-
-        {effectiveTab === 'smart_notifications' && (
-          <SmartNotificationCenterView
-            currentUser={effectiveUser}
-            onNavigateToTab={(tabId) => {
-              if (allowedTabs.includes(tabId)) {
-                setActiveTab(tabId);
-              } else {
-                showToast('สิทธิ์ผู้ใช้งานปัจจุบันไม่สามารถเปิดเมนูปลายทางดังกล่าวได้', 'error');
-              }
-            }}
-            onShowToast={showToast}
-          />
-        )}
-
-        {effectiveTab === 'trct_edusmart' && (
-          <TrctEduSmartView
-            currentUser={effectiveUser}
-            onNavigateTab={setActiveTab}
-            onShowToast={showToast}
-          />
-        )}
-
-        {effectiveTab === 'executive_dashboard' && (
-          <ExecutiveDashboardView
-            currentUser={effectiveUser}
-            onNavigateToWorkflow={() => setActiveTab('workflow')}
-          />
-        )}
-
-        {effectiveTab === 'operations' && (
-          <OperationsConsole
-            currentUser={effectiveUser}
-            departments={departments}
-            modules={modules}
-            initialSubTab={operationsSubTab}
-            onRefreshParent={() => fetchProtectedData(currentUser)}
-            onShowToast={showToast}
-            onNavigateTab={setActiveTab}
-            onNavigateToCanvas={
-              allowedTabs.includes('system_settings') ? () => setActiveTab('system_settings') : undefined
-            }
-          />
-        )}
-
-        {effectiveTab === 'org_chart' && (
-          <OfficialOrgChartView
-            currentUser={effectiveUser}
-            departments={departments}
-            users={users}
-            onShowToast={showToast}
-          />
-        )}
-
-        {effectiveTab === 'personnel_directory' && (
-          <ExecutivePersonnelDirectoryView
-            currentUser={effectiveUser}
-            onShowToast={showToast}
-          />
-        )}
-
-        {effectiveTab === 'smart_library' && (
-          <TrctSmartLibraryView
-            currentUser={effectiveUser}
-            onShowToast={showToast}
-          />
-        )}
-
-        {effectiveTab === 'gps_tracking' && (
-          <GpsTrackingEmergencyView
-            currentUser={effectiveUser}
-            onShowToast={showToast}
-          />
-        )}
-
-        {effectiveTab === 'student_registry' && (
-          <StudentRegistryView onShowToast={showToast} />
-        )}
-
-        {effectiveTab === 'std02_sync' && (
-          <Std02WebhookSyncView
-            currentUser={effectiveUser}
-            onShowToast={showToast}
-            onSharedDataChanged={() => fetchProtectedData(currentUser)}
-            onSwitchAcademicModule={(targetSubTab) => {
-              if (targetSubTab === 'student_registry_mod' && allowedTabs.includes('student_registry')) {
-                setActiveTab('student_registry');
-              } else if (targetSubTab === 'edusmart_mod' && allowedTabs.includes('trct_edusmart')) {
-                setActiveTab('trct_edusmart');
-              } else {
-                setOperationsSubTab(targetSubTab);
-                setActiveTab('operations');
-              }
-            }}
-          />
-        )}
-
-        {effectiveTab === 'workflow' && (
-          <ApprovalWorkflowView
-            currentUser={effectiveUser}
-            modules={modules}
-            departments={departments}
-            preselectedModuleId={workflowPreselectedModuleId}
-            onRefreshData={() => fetchProtectedData(currentUser)}
-          />
-        )}
-
-        {effectiveTab === 'departments' && (
-          <DepartmentModulesView
+            isSidebarCollapsed={isSidebarCollapsed}
+            onToggleSidebarCollapse={() => setIsSidebarCollapsed((prev) => !prev)}
+            isMobileSidebarOpen={isMobileSidebarOpen}
+            onCloseMobileSidebar={() => setIsMobileSidebarOpen(false)}
             departments={departments}
             modules={modules}
             assignments={assignments}
-            onOpenTransferModal={handleOpenTransferModal}
-            onSelectModule={handleSelectModule}
-          />
-        )}
-
-        {effectiveTab === 'role_task_delegation' && (
-          <RoleTaskDelegationView
-            currentUser={effectiveUser}
-            users={users}
-            departments={departments}
-            modules={modules}
-            delegationsMap={delegationsMap}
-            onDelegationsUpdated={setDelegationsMap}
-            onShowToast={showToast}
-          />
-        )}
-
-        {effectiveTab === 'users' && (
-          <UserManagementView
-            users={users}
-            roles={roles}
-            departments={departments}
-            currentUser={effectiveUser}
-            onOpenCreateUserModal={() => setIsCreateUserModalOpen(true)}
-            onRefreshData={() => fetchProtectedData(currentUser)}
-            onShowToast={(msg) => showToast(msg)}
-          />
-        )}
-
-        {effectiveTab === 'student_portal' && (
-          <StudentParentPortalView
-            currentUser={effectiveUser}
-            forcedPortalRole={
-              effectiveUser.role_code === 'PARENT'
-                ? 'PARENT'
-                : effectiveUser.role_code === 'STUDENT'
-                ? 'STUDENT'
-                : null
-            }
-            onNavigateToLibraryOpac={() => setActiveTab('smart_library')}
-            onShowToast={showToast}
-          />
-        )}
-
-        {effectiveTab === 'profile' && (
-          <UserProfileView
-            currentUser={effectiveUser}
-            onProfileUpdated={(updated) => {
-              setCurrentUser(updated);
-              setUsers((prev) =>
-                prev.map((u) => (u.id === updated.id ? { ...u, ...updated } : u))
-              );
-              showToast('บันทึกข้อมูลโปรไฟล์ส่วนตัวเรียบร้อยแล้ว');
-            }}
-          />
-        )}
-
-        {effectiveTab === 'user_analytics' && effectiveUser.role_code === 'SUPER_ADMIN' && (
-          <UserAnalyticsView
-            currentUser={effectiveUser}
-            onShowToast={showToast}
-          />
-        )}
-
-        {effectiveTab === 'system_settings' && currentUser.role_code === 'SUPER_ADMIN' && (
-          <SystemSettingsView
-            currentUser={currentUser}
-            departments={departments}
-            modules={modules}
             records={records}
             users={users}
             roles={roles}
             permissions={permissions}
             auditLogs={auditLogs}
             systemConfig={systemConfig}
+            delegationsMap={delegationsMap}
+            onDelegationsUpdated={setDelegationsMap}
+            operationsSubTab={operationsSubTab}
+            setOperationsSubTab={setOperationsSubTab}
+            workflowPreselectedModuleId={workflowPreselectedModuleId}
+            setWorkflowPreselectedModuleId={setWorkflowPreselectedModuleId}
             onRefreshData={() => fetchProtectedData(currentUser)}
-            onShowToast={showToast}
-            onOpenNewModuleModal={() => setIsNewModuleModalOpen(true)}
-            onOpenNewRecordModal={() => setIsNewRecordModalOpen(true)}
+            onSelectModule={handleSelectModule}
             onOpenTransferModal={handleOpenTransferModal}
             onOpenCreateUserModal={() => setIsCreateUserModalOpen(true)}
+            onOpenNewModuleModal={() => setIsNewModuleModalOpen(true)}
+            onOpenNewRecordModal={() => setIsNewRecordModalOpen(true)}
             onUserDeleted={handleUserDeleted}
             onToggleModuleStatus={handleToggleModuleStatus}
             onToggleGlobalMaintenance={handleToggleGlobalMaintenance}
-            onNavigateToWorkflow={(modId) => {
-              setWorkflowPreselectedModuleId(modId || null);
-              setActiveTab('workflow');
-            }}
+            onProfileUpdated={handleProfileUpdated}
+            showToast={showToast}
           />
         )}
-            </div>
-
-            {/* Footer inside scrollable main pane */}
-            <footer className="mt-10 border-t border-slate-200 bg-white/80 rounded-2xl py-5 px-4 text-center text-xs text-slate-600 print:hidden">
-              <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-3">
-                <div className="flex items-center gap-2.5 flex-wrap justify-center sm:justify-start">
-                  <img
-                    src={COLLEGE_LOGO_SRC}
-                    data-supabase-src={SUPABASE_COLLEGE_LOGO_URL}
-                    onError={handleCollegeLogoError}
-                    alt="วิทยาลัยเทคโนโลยีและอาชีวศึกษาตากสินระยอง"
-                    className="w-[36px] h-[36px] rounded-full overflow-hidden object-cover bg-white border border-sky-200 shrink-0"
-                  />
-                  <img
-                    src={PAO_RAYONG_LOGO_SRC}
-                    data-supabase-src={SUPABASE_PAO_LOGO_URL}
-                    onError={handlePaoLogoError}
-                    alt="อบจ.ระยอง"
-                    className="w-[34px] h-[34px] rounded-full overflow-hidden object-cover bg-white border border-amber-200 shrink-0"
-                  />
-                  <span className="text-sm">
-                    <span className="font-bold text-slate-900 whitespace-nowrap">วิทยาลัยเทคโนโลยีและอาชีวศึกษาตากสินระยอง</span>{' '}
-                    <span>• สังกัดองค์การบริหารส่วนจังหวัดระยอง</span>
-                  </span>
-                </div>
-                <div className="flex items-center gap-3 text-xs text-slate-500 flex-wrap justify-center">
-                  <span>PostgreSQL Real Persistence</span>
-                  <span>•</span>
-                  <span>Multi-Tier RBAC Engine</span>
-                  <span>•</span>
-                  <span>PDPA Compliance</span>
-                  <span>•</span>
-                  <span className="text-sky-700 font-semibold font-mono">Std.02 API Ready</span>
-                </div>
-              </div>
-            </footer>
-          </div>
-          )}
-        </main>
       </div>
 
       {/* Modals */}
