@@ -1913,7 +1913,7 @@ export const Std02WebhookSyncView: React.FC<Std02WebhookSyncViewProps> = ({
             </div>
 
             {/* Side-by-Side Diff Table */}
-            <div className="flex-1 overflow-auto">
+            <div className="flex-1 w-full max-w-full overflow-x-auto overflow-y-auto">
               <table className="w-full min-w-[1040px] text-left border-collapse text-xs">
                 <thead className="sticky top-0 z-10 shadow-2xs">
                   <tr>

@@ -1115,8 +1115,8 @@ export const ESarabanAuditTrailView: React.FC<ESarabanAuditTrailViewProps> = ({
                   </div>
 
                   {/* Staff Read Receipt Table */}
-                  <div className="overflow-x-auto border border-slate-200 rounded-2xl">
-                    <table className="w-full text-left border-collapse">
+                  <div className="w-full max-w-full overflow-x-auto border border-slate-200 rounded-2xl">
+                    <table className="w-full min-w-[760px] text-left border-collapse">
                       <thead>
                         <tr className="bg-slate-100 text-slate-700 text-xs font-extrabold border-b border-slate-200">
                           <th className="py-3 px-4">รหัสบุคลากร</th>

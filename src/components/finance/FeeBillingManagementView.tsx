@@ -487,8 +487,8 @@ export const FeeBillingManagementView: React.FC<FeeBillingManagementViewProps> =
 
           {/* Student Billing Table */}
           <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden shadow-2xs">
-            <div className="overflow-x-auto">
-              <table className="w-full text-left border-collapse">
+            <div className="w-full max-w-full overflow-x-auto">
+              <table className="w-full min-w-[860px] text-left border-collapse">
                 <thead>
                   <tr className="bg-slate-100 text-slate-700 text-xs font-extrabold border-b border-slate-200">
                     <th className="py-3.5 px-4">เลขใบแจ้งหนี้ / ภาคเรียน</th>
@@ -1091,40 +1091,42 @@ export const FeeBillingManagementView: React.FC<FeeBillingManagementViewProps> =
               </div>
             </div>
 
-            <table className="w-full text-xs sm:text-sm border border-slate-300">
-              <thead>
-                <tr className="bg-slate-100 border-b border-slate-300 font-extrabold text-slate-800">
-                  <th className="py-2.5 px-3 text-left">รายการค่าลงทะเบียน / ค่าบำรุงการศึกษา</th>
-                  <th className="py-2.5 px-3 text-right">จำนวนเงิน (บาท)</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-200">
-                <tr>
-                  <td className="py-2.5 px-3 font-bold text-slate-900">
-                    {printingBill.fee_title}
-                  </td>
-                  <td className="py-2.5 px-3 text-right font-mono font-bold">
-                    {printingBill.total_due.toLocaleString()}.00
-                  </td>
-                </tr>
-                <tr>
-                  <td className="py-2 px-3 text-emerald-800 font-bold">
-                    หัก ชำระแล้ว ({printingBill.receipt_no || 'ยังไม่มีใบเสร็จ'})
-                  </td>
-                  <td className="py-2 px-3 text-right font-mono font-bold text-emerald-700">
-                    -{printingBill.amount_paid.toLocaleString()}.00
-                  </td>
-                </tr>
-                <tr className="bg-amber-50 font-extrabold text-slate-950">
-                  <td className="py-3 px-3">
-                    ยอดคงเหลือที่ต้องชำระทั้งสิ้น (กำหนดชำระภายใน {printingBill.due_date})
-                  </td>
-                  <td className="py-3 px-3 text-right font-mono text-base text-rose-700">
-                    ฿{printingBill.balance_remaining.toLocaleString()}.00
-                  </td>
-                </tr>
-              </tbody>
-            </table>
+            <div className="w-full max-w-full overflow-x-auto rounded-xl border border-slate-300">
+              <table className="w-full min-w-[460px] text-xs sm:text-sm border-collapse">
+                <thead>
+                  <tr className="bg-slate-100 border-b border-slate-300 font-extrabold text-slate-800">
+                    <th className="py-2.5 px-3 text-left">รายการค่าลงทะเบียน / ค่าบำรุงการศึกษา</th>
+                    <th className="py-2.5 px-3 text-right">จำนวนเงิน (บาท)</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-200">
+                  <tr>
+                    <td className="py-2.5 px-3 font-bold text-slate-900">
+                      {printingBill.fee_title}
+                    </td>
+                    <td className="py-2.5 px-3 text-right font-mono font-bold">
+                      {printingBill.total_due.toLocaleString()}.00
+                    </td>
+                  </tr>
+                  <tr>
+                    <td className="py-2 px-3 text-emerald-800 font-bold">
+                      หัก ชำระแล้ว ({printingBill.receipt_no || 'ยังไม่มีใบเสร็จ'})
+                    </td>
+                    <td className="py-2 px-3 text-right font-mono font-bold text-emerald-700">
+                      -{printingBill.amount_paid.toLocaleString()}.00
+                    </td>
+                  </tr>
+                  <tr className="bg-amber-50 font-extrabold text-slate-950">
+                    <td className="py-3 px-3">
+                      ยอดคงเหลือที่ต้องชำระทั้งสิ้น (กำหนดชำระภายใน {printingBill.due_date})
+                    </td>
+                    <td className="py-3 px-3 text-right font-mono text-base text-rose-700">
+                      ฿{printingBill.balance_remaining.toLocaleString()}.00
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
 
             <div className="flex items-center justify-between pt-2 print:hidden">
               <span className="text-xs text-slate-500">

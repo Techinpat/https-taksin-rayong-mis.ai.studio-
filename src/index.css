@@ -153,3 +153,16 @@ svg text,
 .no-scrollbar::-webkit-scrollbar {
   display: none;
 }
+
+/* Ensure all table wrappers scroll horizontally inside their container without stretching mobile viewport */
+.overflow-x-auto {
+  max-width: 100%;
+  -webkit-overflow-scrolling: touch;
+}
+
+@media (max-width: 767px) {
+  .overflow-x-auto > table {
+    min-width: 640px;
+  }
+}
+

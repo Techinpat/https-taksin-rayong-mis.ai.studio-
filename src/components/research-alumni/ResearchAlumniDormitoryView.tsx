@@ -930,8 +930,8 @@ export const ResearchAlumniDormitoryView: React.FC<ResearchAlumniDormitoryViewPr
 
           {/* Alumni Table */}
           <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden shadow-2xs">
-            <div className="overflow-x-auto">
-              <table className="w-full text-left border-collapse">
+            <div className="w-full max-w-full overflow-x-auto">
+              <table className="w-full min-w-[780px] text-left border-collapse">
                 <thead>
                   <tr className="bg-slate-100 text-slate-700 text-xs font-extrabold border-b border-slate-200">
                     <th className="py-3.5 px-4">รหัสนักศึกษา / รุ่นปีที่จบ</th>
@@ -1026,8 +1026,8 @@ export const ResearchAlumniDormitoryView: React.FC<ResearchAlumniDormitoryViewPr
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
             {/* Residents Table */}
             <div className="lg:col-span-2 bg-white border border-slate-200 rounded-2xl overflow-hidden shadow-2xs">
-              <div className="overflow-x-auto">
-                <table className="w-full text-left border-collapse">
+              <div className="w-full max-w-full overflow-x-auto">
+                <table className="w-full min-w-[760px] text-left border-collapse">
                   <thead>
                     <tr className="bg-slate-100 text-slate-700 text-xs font-extrabold border-b border-slate-200">
                       <th className="py-3 px-4">ห้องพัก / เตียง</th>
