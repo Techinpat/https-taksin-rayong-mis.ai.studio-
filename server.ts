@@ -134,6 +134,7 @@ import {
   createPreStd02SyncSnapshotIfEnabled
 } from './src/routes/backupRecoveryCenterRoutes.ts';
 import { createSubjectClassroomRouter } from './src/routes/subjectClassroomRoutes.ts';
+import { createSarabanFinanceResearchRouter } from './src/routes/sarabanFinanceResearchRoutes.ts';
 import {
   firewallConfig as defaultFirewallConfig,
   securityRuntimeFlags,
@@ -1876,6 +1877,13 @@ app.use('/api', backupRecoveryCenterRouter);
 
 const subjectClassroomRouter = createSubjectClassroomRouter();
 app.use('/api', subjectClassroomRouter);
+
+const sarabanFinanceResearchRouter = createSarabanFinanceResearchRouter({
+  getAuthUser: (req) => (req as AuthedRequest).authUser || null,
+  addAuditLog: dbAddAuditLog,
+  addNotification: dbAddNotification
+});
+app.use('/api', sarabanFinanceResearchRouter);
 
 // -----------------------------------------------------------------------------
 // Core Decoupled Architecture & RBAC Endpoints (100% PostgreSQL)

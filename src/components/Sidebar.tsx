@@ -43,6 +43,9 @@ import {
   History,
   Camera,
   Database,
+  FileText,
+  CreditCard,
+  Lightbulb,
 } from 'lucide-react';
 import { TabType } from './Header';
 
@@ -78,6 +81,8 @@ const ALL_SIDEBAR_TABS: {
   { id: 'vehicle_booking', label: 'ระบบจองยานพาหนะส่วนกลาง (Vehicle Booking)', shortLabel: 'ระบบจองยานพาหนะส่วนกลาง (Vehicle Booking)', group: 'กลุ่มงานบริหารทรัพยากร', icon: Car },
   { id: 'equipment_borrowing', label: 'ระบบยืม-คืนพัสดุและครุภัณฑ์ (Equipment Borrowing)', shortLabel: 'ระบบยืม-คืนพัสดุและครุภัณฑ์ (Equipment Borrowing)', group: 'กลุ่มงานบริหารทรัพยากร', icon: Boxes },
   { id: 'smart_maintenance', label: 'ระบบแจ้งซ่อมออนไลน์ (Smart Maintenance)', shortLabel: 'ระบบแจ้งซ่อมออนไลน์ (Smart Maintenance)', group: 'กลุ่มงานบริหารทรัพยากร', icon: Wrench },
+  { id: 'e_saraban_audit', label: 'ระบบสารบรรณอิเล็กทรอนิกส์ (E-Saraban & Audit Trail)', shortLabel: 'ระบบสารบรรณอิเล็กทรอนิกส์ (E-Saraban)', group: 'กลุ่มงานบริหารทรัพยากร', icon: FileText },
+  { id: 'fee_billing_management', label: 'ระบบการเงินและติดตามค่าลงทะเบียน (Fee & Billing Management)', shortLabel: 'ระบบการเงินและติดตามค่าลงทะเบียน', group: 'กลุ่มงานบริหารทรัพยากร', icon: CreditCard },
   { id: 'e_recruitment', label: 'ระบบรับสมัครบุคลากรออนไลน์ (E-Recruitment)', shortLabel: 'ระบบรับสมัครบุคลากรออนไลน์ (E-Recruitment)', group: 'กลุ่มงานบริหารทรัพยากร / งานบุคคล', icon: UserPlus },
   { id: 'hr_self_service', label: 'ระบบอัปเดตข้อมูลทะเบียนประวัติและบัญชีเงินเดือน (HR Self-Service)', shortLabel: 'ระบบอัปเดตข้อมูลทะเบียนประวัติและบัญชีเงินเดือน (HR Self-Service)', group: 'กลุ่มงานบริหารทรัพยากร / งานบุคคล', icon: UserCog },
   { id: 'strategic_budget_plan', label: 'ระบบบริหารแผนยุทธศาสตร์และงบประมาณ', shortLabel: 'ระบบบริหารแผนยุทธศาสตร์และงบประมาณ', group: 'กลุ่มงานแผนงานและงบประมาณ', icon: Landmark },
@@ -92,6 +97,7 @@ const ALL_SIDEBAR_TABS: {
   { id: 'rotc_registration', label: 'ระบบรับสมัครนักศึกษาวิชาทหาร (รด.)', shortLabel: 'ระบบรับสมัครนักศึกษาวิชาทหาร (รด.)', group: 'กลุ่มงานพัฒนานักเรียน นักศึกษา', icon: Shield },
   { id: 'student_conduct_discipline', label: 'ระบบงานปกครองและคะแนนความประพฤติ (Student Conduct & Discipline)', shortLabel: 'ระบบงานปกครองและคะแนนความประพฤติ', group: 'กลุ่มงานพัฒนานักเรียน นักศึกษา', icon: ShieldCheck },
   { id: 'smart_gate_reconciliation', label: 'ระบบกระทบยอดเวลาสแกนประตูและเข้าห้องเรียน (Smart-Gate Reconciliation)', shortLabel: 'กระทบยอดสแกนประตู & ห้องเรียน (Smart-Gate)', group: 'กลุ่มงานพัฒนานักเรียน นักศึกษา', icon: Radar },
+  { id: 'research_alumni_dormitory', label: 'คลังงานวิจัย สิ่งประดิษฐ์ และระบบศิษย์เก่า/หอพัก (Research, Alumni & Dormitory)', shortLabel: 'คลังงานวิจัย สิ่งประดิษฐ์ & ศิษย์เก่า/หอพัก', group: 'กลุ่มงานพัฒนานักเรียน นักศึกษา', icon: Lightbulb },
   { id: 'gps_tracking', label: 'ติดตามพิกัด GPS & SOS', shortLabel: 'ติดตามพิกัด GPS & SOS', group: 'ดูแลผู้เรียนและความปลอดภัย', icon: Radar },
   { id: 'student_registry', label: 'ทะเบียนนักเรียน ศธ.02', shortLabel: 'ทะเบียนนักเรียน ศธ.02', group: 'ดูแลผู้เรียนและความปลอดภัย', icon: GraduationCap },
   { id: 'std02_sync', label: 'เชื่อมต่อระบบ ศธ.02 (STD02 Sync)', shortLabel: 'เชื่อมต่อระบบ ศธ.02 (STD02 Sync)', group: 'ดูแลผู้เรียนและความปลอดภัย', icon: RefreshCw },

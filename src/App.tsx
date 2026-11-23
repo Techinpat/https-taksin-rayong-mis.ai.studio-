@@ -76,6 +76,9 @@ import { BackupRecoveryCenterView } from './components/backup/BackupRecoveryCent
 import { SubjectClassroomModule } from './components/SubjectClassroomModule.tsx';
 import { StudentConductDisciplineView } from './components/student-affairs/StudentConductDisciplineView.tsx';
 import { SmartGateReconciliationView } from './components/student-affairs/SmartGateReconciliationView.tsx';
+import { ESarabanAuditTrailView } from './components/saraban/ESarabanAuditTrailView.tsx';
+import { FeeBillingManagementView } from './components/finance/FeeBillingManagementView.tsx';
+import { ResearchAlumniDormitoryView } from './components/research-alumni/ResearchAlumniDormitoryView.tsx';
 export type { EnrichedAuthUser };
 import {
   RoleTaskDelegationView,
@@ -157,6 +160,8 @@ export function getAllowedTabsForUser(
       'vehicle_booking',
       'equipment_borrowing',
       'smart_maintenance',
+      'e_saraban_audit',
+      'fee_billing_management',
       'e_recruitment',
       'hr_self_service',
       'strategic_budget_plan',
@@ -181,6 +186,7 @@ export function getAllowedTabsForUser(
       'rotc_registration',
       'student_conduct_discipline',
       'smart_gate_reconciliation',
+      'research_alumni_dormitory',
       'multi_email_hub',
       'line_archive_complaints',
       'trct_heritage_timeline',
@@ -209,6 +215,8 @@ export function getAllowedTabsForUser(
       'vehicle_booking',
       'equipment_borrowing',
       'smart_maintenance',
+      'e_saraban_audit',
+      'fee_billing_management',
       'e_recruitment',
       'hr_self_service',
       'strategic_budget_plan',
@@ -223,6 +231,7 @@ export function getAllowedTabsForUser(
       'rotc_registration',
       'student_conduct_discipline',
       'smart_gate_reconciliation',
+      'research_alumni_dormitory',
       'multi_email_hub',
       'line_archive_complaints',
       'trct_heritage_timeline',
@@ -271,6 +280,8 @@ export function getAllowedTabsForUser(
         'vehicle_booking',
         'equipment_borrowing',
         'smart_maintenance',
+        'e_saraban_audit',
+        'fee_billing_management',
         'e_recruitment',
         'hr_self_service',
         'strategic_budget_plan',
@@ -290,6 +301,7 @@ export function getAllowedTabsForUser(
         'rotc_registration',
         'student_conduct_discipline',
         'smart_gate_reconciliation',
+        'research_alumni_dormitory',
         'trct_heritage_timeline',
         'annual_statistics_archive',
         'workflow',
@@ -316,6 +328,8 @@ export function getAllowedTabsForUser(
       'vehicle_booking',
       'equipment_borrowing',
       'smart_maintenance',
+      'e_saraban_audit',
+      'fee_billing_management',
       'e_recruitment',
       'hr_self_service',
       'strategic_budget_plan',
@@ -330,6 +344,7 @@ export function getAllowedTabsForUser(
       'rotc_registration',
       'student_conduct_discipline',
       'smart_gate_reconciliation',
+      'research_alumni_dormitory',
       'trct_heritage_timeline',
       'annual_statistics_archive',
       'it_mis_center',
@@ -1107,6 +1122,18 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
             {effectiveTab === 'smart_gate_reconciliation' && (
               <SmartGateReconciliationView currentUser={effectiveUser} onShowToast={showToast} />
+            )}
+
+            {effectiveTab === 'e_saraban_audit' && (
+              <ESarabanAuditTrailView currentUser={effectiveUser} onShowToast={showToast} />
+            )}
+
+            {effectiveTab === 'fee_billing_management' && (
+              <FeeBillingManagementView currentUser={effectiveUser} onShowToast={showToast} />
+            )}
+
+            {effectiveTab === 'research_alumni_dormitory' && (
+              <ResearchAlumniDormitoryView currentUser={effectiveUser} onShowToast={showToast} />
             )}
 
             {effectiveTab === 'e_recruitment' && (
