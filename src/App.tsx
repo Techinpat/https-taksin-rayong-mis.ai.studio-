@@ -80,6 +80,14 @@ import { ESarabanAuditTrailView } from './components/saraban/ESarabanAuditTrailV
 import { FeeBillingManagementView } from './components/finance/FeeBillingManagementView.tsx';
 import { ResearchAlumniDormitoryView } from './components/research-alumni/ResearchAlumniDormitoryView.tsx';
 import { AcademicTimetableSubstituteView } from './components/academic/AcademicTimetableSubstituteView.tsx';
+import {
+  ExternalAppIframeView,
+  ExternalModulesManagerView,
+  type ExternalAppModuleItem,
+  DEFAULT_EXTERNAL_MODULES_LIST,
+  loadExternalModulesFromLocal,
+  saveExternalModulesToLocal,
+} from './components/external/ExternalModulesManagerView.tsx';
 export type { EnrichedAuthUser };
 import {
   RoleTaskDelegationView,
@@ -116,16 +124,38 @@ export type AdminPreviewRoleMode = 'ADMIN' | 'STUDENT' | 'PARENT' | 'EXTERNAL';
 
 export function getAllowedTabsForUser(
   user: EnrichedAuthUser | null,
-  delegationsMap: Record<string, UserDelegationProfile> = {}
+  delegationsMap: Record<string, UserDelegationProfile> = {},
+  externalModules: ExternalAppModuleItem[] = DEFAULT_EXTERNAL_MODULES_LIST
 ): string[] {
   if (!user) return [];
   const role = user.role_code;
   const userDelegation = resolveDelegationForUser(user, delegationsMap);
   const delegatedTabs = Array.isArray(userDelegation?.assigned_sidebar_tabs)
     ? userDelegation.assigned_sidebar_tabs.filter(
-        (tabId) => role === 'SUPER_ADMIN' || (tabId !== 'user_analytics' && tabId !== 'backup_recovery')
+        (tabId) =>
+          role === 'SUPER_ADMIN' ||
+          (tabId !== 'user_analytics' &&
+            tabId !== 'backup_recovery' &&
+            (tabId !== 'external_modules_manager' || role === 'DEPUTY_ADMIN'))
       )
     : [];
+
+  const dynamicExternalIdsForRole = externalModules
+    .filter((ext) => {
+      if (role === 'SUPER_ADMIN') return true;
+      if (!Array.isArray(ext.allowed_roles) || ext.allowed_roles.length === 0) {
+        return true;
+      }
+      if (ext.allowed_roles.includes(role)) return true;
+      if (
+        (role === 'MODULE_LEAD' || role === 'STAFF' || role === 'TEACHER') &&
+        (ext.allowed_roles.includes('STAFF') || ext.allowed_roles.includes('TEACHER'))
+      ) {
+        return true;
+      }
+      return false;
+    })
+    .map((ext) => ext.id);
 
   if (user.login_mode === 'EXTERNAL_GUEST') {
     return ['smart_library', 'help_center', 'profile'];
@@ -144,117 +174,128 @@ export function getAllowedTabsForUser(
         'smart_library',
         'help_center',
         'profile',
+        ...dynamicExternalIdsForRole,
         ...delegatedTabs
       ])
     );
   }
   if (role === 'SUPER_ADMIN') {
-    return [
-      'my_workspace',
-      'smart_notifications',
-      'direct_chat',
-      'trct_edusmart',
-      'executive_dashboard',
-      'operations',
-      'org_chart',
-      'personnel_directory',
-      'inventory_online_report',
-      'meeting_room_booking',
-      'vehicle_booking',
-      'equipment_borrowing',
-      'smart_maintenance',
-      'e_saraban_audit',
-      'fee_billing_management',
-      'e_recruitment',
-      'hr_self_service',
-      'strategic_budget_plan',
-      'project_management_plan',
-      'qa_data_center',
-      'smart_library',
-      'subject_classroom',
-      'academic_timetable_sub',
-      'teacher_evaluation_16',
-      'gps_tracking',
-      'student_registry',
-      'std02_sync',
-      'workflow',
-      'departments',
-      'it_mis_center',
-      'line_oa_channels',
-      'document_form_center',
-      'pr_oit_center',
-      'help_center',
-      'duty_roster_system',
-      'smart_dress_code_cctv',
-      'scholarship_portal',
-      'rotc_registration',
-      'student_conduct_discipline',
-      'smart_gate_reconciliation',
-      'research_alumni_dormitory',
-      'multi_email_hub',
-      'line_archive_complaints',
-      'trct_heritage_timeline',
-      'annual_statistics_archive',
-      'user_analytics',
-      'backup_recovery',
-      'role_task_delegation',
-      'users',
-      'student_portal',
-      'profile',
-      'system_settings'
-    ];
+    return Array.from(
+      new Set([
+        'my_workspace',
+        'smart_notifications',
+        'direct_chat',
+        'trct_edusmart',
+        'executive_dashboard',
+        'operations',
+        'org_chart',
+        'personnel_directory',
+        'inventory_online_report',
+        'central_vehicle_management',
+        'meeting_room_booking',
+        'vehicle_booking',
+        'equipment_borrowing',
+        'smart_maintenance',
+        'e_saraban_audit',
+        'fee_billing_management',
+        'e_recruitment',
+        'hr_self_service',
+        'strategic_budget_plan',
+        'project_management_plan',
+        'qa_data_center',
+        'smart_library',
+        'subject_classroom',
+        'academic_timetable_sub',
+        'teacher_evaluation_16',
+        'gps_tracking',
+        'student_registry',
+        'std02_sync',
+        'workflow',
+        'departments',
+        'it_mis_center',
+        'line_oa_channels',
+        'document_form_center',
+        'pr_oit_center',
+        'help_center',
+        'duty_roster_system',
+        'smart_dress_code_cctv',
+        'scholarship_portal',
+        'rotc_registration',
+        'student_conduct_discipline',
+        'smart_gate_reconciliation',
+        'research_alumni_dormitory',
+        'multi_email_hub',
+        'line_archive_complaints',
+        'trct_heritage_timeline',
+        'annual_statistics_archive',
+        'external_modules_manager',
+        'user_analytics',
+        'backup_recovery',
+        'role_task_delegation',
+        'users',
+        'student_portal',
+        'profile',
+        'system_settings',
+        ...dynamicExternalIdsForRole
+      ])
+    );
   }
   if (role === 'DEPUTY_ADMIN') {
-    return [
-      'my_workspace',
-      'smart_notifications',
-      'direct_chat',
-      'trct_edusmart',
-      'executive_dashboard',
-      'operations',
-      'org_chart',
-      'personnel_directory',
-      'inventory_online_report',
-      'meeting_room_booking',
-      'vehicle_booking',
-      'equipment_borrowing',
-      'smart_maintenance',
-      'e_saraban_audit',
-      'fee_billing_management',
-      'e_recruitment',
-      'hr_self_service',
-      'strategic_budget_plan',
-      'project_management_plan',
-      'qa_data_center',
-      'smart_library',
-      'subject_classroom',
-      'academic_timetable_sub',
-      'teacher_evaluation_16',
-      'duty_roster_system',
-      'smart_dress_code_cctv',
-      'scholarship_portal',
-      'rotc_registration',
-      'student_conduct_discipline',
-      'smart_gate_reconciliation',
-      'research_alumni_dormitory',
-      'multi_email_hub',
-      'line_archive_complaints',
-      'trct_heritage_timeline',
-      'annual_statistics_archive',
-      'gps_tracking',
-      'student_registry',
-      'std02_sync',
-      'workflow',
-      'departments',
-      'it_mis_center',
-      'line_oa_channels',
-      'document_form_center',
-      'pr_oit_center',
-      'help_center',
-      'role_task_delegation',
-      'users',
-      'profile'
-    ];
+    return Array.from(
+      new Set([
+        'my_workspace',
+        'smart_notifications',
+        'direct_chat',
+        'trct_edusmart',
+        'executive_dashboard',
+        'operations',
+        'org_chart',
+        'personnel_directory',
+        'inventory_online_report',
+        'central_vehicle_management',
+        'meeting_room_booking',
+        'vehicle_booking',
+        'equipment_borrowing',
+        'smart_maintenance',
+        'e_saraban_audit',
+        'fee_billing_management',
+        'e_recruitment',
+        'hr_self_service',
+        'strategic_budget_plan',
+        'project_management_plan',
+        'qa_data_center',
+        'smart_library',
+        'subject_classroom',
+        'academic_timetable_sub',
+        'teacher_evaluation_16',
+        'duty_roster_system',
+        'smart_dress_code_cctv',
+        'scholarship_portal',
+        'rotc_registration',
+        'student_conduct_discipline',
+        'smart_gate_reconciliation',
+        'research_alumni_dormitory',
+        'multi_email_hub',
+        'line_archive_complaints',
+        'trct_heritage_timeline',
+        'annual_statistics_archive',
+        'external_modules_manager',
+        'gps_tracking',
+        'student_registry',
+        'std02_sync',
+        'workflow',
+        'departments',
+        'it_mis_center',
+        'line_oa_channels',
+        'document_form_center',
+        'pr_oit_center',
+        'help_center',
+        'role_task_delegation',
+        'users',
+        'profile',
+        ...dynamicExternalIdsForRole
+      ])
+    );
   }
 
   const isHrStaff =
@@ -281,6 +322,7 @@ export function getAllowedTabsForUser(
         'org_chart',
         'personnel_directory',
         ...(isResourceDeptMember ? ['inventory_online_report'] : []),
+        'central_vehicle_management',
         'meeting_room_booking',
         'vehicle_booking',
         'equipment_borrowing',
@@ -314,6 +356,7 @@ export function getAllowedTabsForUser(
         'role_task_delegation',
         'users',
         'profile',
+        ...dynamicExternalIdsForRole,
         ...delegatedTabs
       ])
     );
@@ -330,6 +373,7 @@ export function getAllowedTabsForUser(
       'org_chart',
       'personnel_directory',
       ...(isResourceDeptMember ? ['inventory_online_report'] : []),
+      'central_vehicle_management',
       'meeting_room_booking',
       'vehicle_booking',
       'equipment_borrowing',
@@ -362,6 +406,7 @@ export function getAllowedTabsForUser(
       ...(canAccessDelegationMenu ? ['role_task_delegation'] : []),
       ...(isHrStaff ? ['users'] : []),
       'profile',
+      ...dynamicExternalIdsForRole,
       ...delegatedTabs
     ])
   );
@@ -970,6 +1015,8 @@ interface AdminDashboardProps {
   onToggleModuleStatus: (moduleId: string) => void;
   onToggleGlobalMaintenance: (enabled: boolean) => void;
   onProfileUpdated: (updated: EnrichedAuthUser) => void;
+  externalModules: ExternalAppModuleItem[];
+  onExternalModulesUpdated: (modules: ExternalAppModuleItem[]) => void;
   showToast: (message: string, type?: 'success' | 'error') => void;
 }
 
@@ -1008,8 +1055,17 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({
   onToggleModuleStatus,
   onToggleGlobalMaintenance,
   onProfileUpdated,
+  externalModules,
+  onExternalModulesUpdated,
   showToast
-}) => (
+}) => {
+  const activeExternalModule =
+    externalModules.find((m) => m.id === effectiveTab) ||
+    (effectiveTab === 'central_vehicle_management'
+      ? DEFAULT_EXTERNAL_MODULES_LIST[0]
+      : undefined);
+
+  return (
   <>
     <Sidebar
       activeTab={effectiveTab}
@@ -1019,11 +1075,14 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({
       onToggleCollapse={onToggleSidebarCollapse}
       isMobileOpen={isMobileSidebarOpen}
       onCloseMobile={onCloseMobileSidebar}
+      dynamicExternalModules={externalModules}
     />
 
     <main
       className={`flex-1 min-w-0 max-w-full h-full ${
-        effectiveTab === 'inventory_online_report' || effectiveTab === 'direct_chat'
+        effectiveTab === 'inventory_online_report' ||
+        effectiveTab === 'direct_chat' ||
+        Boolean(activeExternalModule)
           ? 'overflow-hidden flex flex-col'
           : 'overflow-y-auto overflow-x-hidden print:h-auto print:overflow-visible'
       }`}
@@ -1032,6 +1091,17 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({
         <OnlineInventoryControlView onShowToast={showToast} />
       ) : effectiveTab === 'direct_chat' ? (
         <DirectChatView currentUser={effectiveUser} onShowToast={showToast} />
+      ) : activeExternalModule ? (
+        <ExternalAppIframeView
+          moduleItem={activeExternalModule}
+          currentUser={effectiveUser}
+          onManageExternalModules={
+            allowedTabs.includes('external_modules_manager')
+              ? () => setActiveTab('external_modules_manager')
+              : undefined
+          }
+          onShowToast={showToast}
+        />
       ) : (
         <div className="max-w-[1600px] w-full mx-auto px-3 sm:px-6 lg:px-8 py-4 sm:py-6 pb-20 sm:pb-16 min-h-full flex flex-col min-w-0">
           <div className="flex-1 min-w-0">
@@ -1327,6 +1397,18 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({
               <UserProfileView currentUser={effectiveUser} onProfileUpdated={onProfileUpdated} />
             )}
 
+            {effectiveTab === 'external_modules_manager' &&
+              (effectiveUser.role_code === 'SUPER_ADMIN' ||
+                effectiveUser.role_code === 'DEPUTY_ADMIN') && (
+                <ExternalModulesManagerView
+                  currentUser={effectiveUser}
+                  externalModules={externalModules}
+                  onExternalModulesUpdated={onExternalModulesUpdated}
+                  onOpenExternalModule={(modId) => setActiveTab(modId)}
+                  onShowToast={showToast}
+                />
+              )}
+
             {effectiveTab === 'user_analytics' && effectiveUser.role_code === 'SUPER_ADMIN' && (
               <UserAnalyticsView currentUser={effectiveUser} onShowToast={showToast} />
             )}
@@ -1372,7 +1454,8 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({
       )}
     </main>
   </>
-);
+  );
+};
 
 export default function App() {
   const [activeTab, setActiveTab] = useState<string>('my_workspace');
@@ -1388,6 +1471,9 @@ export default function App() {
   const [stats, setStats] = useState<DatabaseStats | null>(null);
   const [systemConfig, setSystemConfig] = useState<SystemConfig | null>(null);
   const [delegationsMap, setDelegationsMap] = useState<Record<string, UserDelegationProfile>>({});
+  const [externalModules, setExternalModules] = useState<ExternalAppModuleItem[]>(() =>
+    loadExternalModulesFromLocal()
+  );
 
   const [currentUser, setCurrentUser] = useState<EnrichedAuthUser | null>(null);
 
@@ -1469,15 +1555,21 @@ export default function App() {
         return;
       }
 
-      const [meRes, deptsRes, modsRes, asgnsRes, recsRes, configRes, delegRes] = await Promise.all([
+      const [meRes, deptsRes, modsRes, asgnsRes, recsRes, configRes, delegRes, extModsRes] = await Promise.all([
         safeJsonFetch('/api/auth/current-user'),
         safeJsonFetch('/api/departments'),
         safeJsonFetch('/api/modules'),
         safeJsonFetch('/api/module-assignments'),
         safeJsonFetch('/api/data-records'),
         safeJsonFetch('/api/system/config'),
-        safeJsonFetch('/api/role-delegations/state')
+        safeJsonFetch('/api/role-delegations/state'),
+        safeJsonFetch('/api/external-modules')
       ]);
+
+      if (extModsRes && Array.isArray(extModsRes.modules) && extModsRes.modules.length > 0) {
+        setExternalModules(extModsRes.modules);
+        saveExternalModulesToLocal(extModsRes.modules);
+      }
 
       if (meRes?.authenticated && meRes?.data) {
         setCurrentUser((prev) => (prev ? { ...prev, ...meRes.data } : meRes.data));
@@ -1784,8 +1876,8 @@ export default function App() {
   }, [currentUser, isRealAdminUser, adminPreviewMode]);
 
   const allowedTabs = useMemo(
-    () => getAllowedTabsForUser(effectiveUser, delegationsMap),
-    [effectiveUser, delegationsMap]
+    () => getAllowedTabsForUser(effectiveUser, delegationsMap, externalModules),
+    [effectiveUser, delegationsMap, externalModules]
   );
 
   const effectiveTab = useMemo(
@@ -2064,6 +2156,8 @@ export default function App() {
             onToggleModuleStatus={handleToggleModuleStatus}
             onToggleGlobalMaintenance={handleToggleGlobalMaintenance}
             onProfileUpdated={handleProfileUpdated}
+            externalModules={externalModules}
+            onExternalModulesUpdated={setExternalModules}
             showToast={showToast}
           />
         )}

@@ -46,8 +46,10 @@ import {
   FileText,
   CreditCard,
   Lightbulb,
+  Globe,
 } from 'lucide-react';
 import { TabType } from './Header';
+import type { ExternalAppModuleItem } from './external/ExternalModulesManagerView';
 
 interface SidebarProps {
   activeTab: TabType;
@@ -57,6 +59,7 @@ interface SidebarProps {
   onToggleCollapse: () => void;
   isMobileOpen: boolean;
   onCloseMobile: () => void;
+  dynamicExternalModules?: ExternalAppModuleItem[];
 }
 
 const ALL_SIDEBAR_TABS: {
@@ -77,6 +80,7 @@ const ALL_SIDEBAR_TABS: {
   { id: 'departments', label: 'โครงสร้าง 5 กลุ่มงาน', shortLabel: 'โครงสร้าง 5 กลุ่มงาน', group: 'โครงสร้างและบุคลากร', icon: Building2 },
   { id: 'workflow', label: 'สายอนุมัติเอกสาร', shortLabel: 'สายอนุมัติเอกสาร', group: 'โครงสร้างและบุคลากร', icon: GitPullRequest },
   { id: 'inventory_online_report', label: 'ระบบควบคุมและรายงานพัสดุออนไลน์', shortLabel: 'ระบบควบคุมและรายงานพัสดุออนไลน์', group: 'กลุ่มงานบริหารทรัพยากร', icon: PackageCheck },
+  { id: 'central_vehicle_management', label: 'ระบบบริหารจัดการรถยนต์ส่วนกลาง (กลุ่มงานบริหารทรัพยากร)', shortLabel: 'ระบบบริหารจัดการรถยนต์ส่วนกลาง', group: 'กลุ่มงานบริหารทรัพยากร', icon: Car },
   { id: 'meeting_room_booking', label: 'ระบบจองห้องประชุม (Meeting Room Booking)', shortLabel: 'ระบบจองห้องประชุม (Meeting Room Booking)', group: 'กลุ่มงานบริหารทรัพยากร', icon: CalendarDays },
   { id: 'vehicle_booking', label: 'ระบบจองยานพาหนะส่วนกลาง (Vehicle Booking)', shortLabel: 'ระบบจองยานพาหนะส่วนกลาง (Vehicle Booking)', group: 'กลุ่มงานบริหารทรัพยากร', icon: Car },
   { id: 'equipment_borrowing', label: 'ระบบยืม-คืนพัสดุและครุภัณฑ์ (Equipment Borrowing)', shortLabel: 'ระบบยืม-คืนพัสดุและครุภัณฑ์ (Equipment Borrowing)', group: 'กลุ่มงานบริหารทรัพยากร', icon: Boxes },
@@ -112,6 +116,7 @@ const ALL_SIDEBAR_TABS: {
   { id: 'help_center', label: 'คู่มือการใช้งานระบบ (Help Center)', shortLabel: 'คู่มือการใช้งานระบบ (Help Center)', group: 'บริการกลางและสื่อสารองค์กร', icon: CircleHelp },
   { id: 'trct_heritage_timeline', label: 'ประวัติและไทม์ไลน์การก่อตั้งวิทยาลัยฯ (TRCT Heritage & Timeline)', shortLabel: 'ประวัติและไทม์ไลน์การก่อตั้งวิทยาลัยฯ (TRCT Heritage & Timeline)', group: 'ข้อมูลองค์กรและสถิติประจำปี', icon: History },
   { id: 'annual_statistics_archive', label: 'คลังสถิติสรุปประจำปี (Annual Statistics Archive)', shortLabel: 'คลังสถิติสรุปประจำปี (Annual Statistics Archive)', group: 'ข้อมูลองค์กรและสถิติประจำปี', icon: BarChart3 },
+  { id: 'external_modules_manager', label: 'เพิ่ม/จัดการระบบงานภายนอก (External Modules)', shortLabel: 'เพิ่ม/จัดการระบบงานภายนอก (External Modules)', group: 'ระบบและบัญชีผู้ใช้', icon: Globe },
   { id: 'user_analytics', label: 'สถิติและประวัติการเข้าใช้งานระบบ (User Analytics)', shortLabel: 'สถิติและประวัติการเข้าใช้งานระบบ (User Analytics)', group: 'ระบบและบัญชีผู้ใช้', icon: Activity },
   { id: 'backup_recovery', label: 'ระบบสำรองและกู้คืนข้อมูล (Backup & Recovery)', shortLabel: 'ระบบสำรองและกู้คืนข้อมูล (Backup & Recovery)', group: 'ระบบและบัญชีผู้ใช้', icon: Database },
   { id: 'role_task_delegation', label: 'มอบหมายงานและจัดการสิทธิ์ผู้ใช้', shortLabel: 'มอบหมายงานและจัดการสิทธิ์ผู้ใช้', group: 'ระบบและบัญชีผู้ใช้', icon: ShieldCheck },
@@ -128,8 +133,33 @@ export const Sidebar: React.FC<SidebarProps> = ({
   onToggleCollapse,
   isMobileOpen,
   onCloseMobile,
+  dynamicExternalModules = [],
 }) => {
-  const visibleTabs = ALL_SIDEBAR_TABS.filter((tab) => allowedTabs.includes(tab.id));
+  const combinedTabs = React.useMemo(() => {
+    const base = [...ALL_SIDEBAR_TABS];
+    for (const ext of dynamicExternalModules) {
+      const existingIdx = base.findIndex((t) => t.id === ext.id);
+      if (existingIdx !== -1) {
+        base[existingIdx] = {
+          ...base[existingIdx],
+          label: ext.title || base[existingIdx].label,
+          shortLabel: ext.short_label || ext.title || base[existingIdx].shortLabel,
+          group: ext.group_name || base[existingIdx].group,
+        };
+      } else {
+        base.push({
+          id: ext.id,
+          label: ext.title,
+          shortLabel: ext.short_label || ext.title,
+          group: ext.group_name || 'กลุ่มงานบริหารทรัพยากร',
+          icon: Globe,
+        });
+      }
+    }
+    return base;
+  }, [dynamicExternalModules]);
+
+  const visibleTabs = combinedTabs.filter((tab) => allowedTabs.includes(tab.id));
   const groups = Array.from(new Set(visibleTabs.map((t) => t.group)));
 
   const handleSelectTab = (tabId: TabType) => {

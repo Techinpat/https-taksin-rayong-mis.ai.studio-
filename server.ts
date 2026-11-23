@@ -136,6 +136,7 @@ import {
 import { createSubjectClassroomRouter } from './src/routes/subjectClassroomRoutes.ts';
 import { createSarabanFinanceResearchRouter } from './src/routes/sarabanFinanceResearchRoutes.ts';
 import { createAcademicTimetableSubRouter } from './src/routes/academicTimetableSubRoutes.ts';
+import { createExternalModulesRouter } from './src/routes/externalModulesRoutes.ts';
 import {
   firewallConfig as defaultFirewallConfig,
   securityRuntimeFlags,
@@ -502,7 +503,7 @@ app.use((_req: Request, res: Response, next: NextFunction) => {
     if (defaultFirewallConfig.security_headers_enabled) {
       res.setHeader(
         'Content-Security-Policy',
-        "default-src 'self' 'unsafe-inline' 'unsafe-eval' blob: data: https://*.googleapis.com https://*.gstatic.com https://*.google.com https://fonts.googleapis.com https://fonts.gstatic.com; script-src 'self' 'unsafe-inline' 'unsafe-eval' blob: https://*.googleapis.com https://*.gstatic.com https://*.google.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://*.googleapis.com; connect-src 'self' https: wss: ws: data: blob:; img-src 'self' data: blob: https:; font-src 'self' data: https://fonts.gstatic.com; worker-src 'self' blob:;"
+        "default-src 'self' 'unsafe-inline' 'unsafe-eval' blob: data: https://*.googleapis.com https://*.gstatic.com https://*.google.com https://fonts.googleapis.com https://fonts.gstatic.com; script-src 'self' 'unsafe-inline' 'unsafe-eval' blob: https://*.googleapis.com https://*.gstatic.com https://*.google.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://*.googleapis.com; connect-src 'self' https: wss: ws: data: blob:; img-src 'self' data: blob: https:; font-src 'self' data: https://fonts.gstatic.com; frame-src 'self' https: http: data: blob:; child-src 'self' https: http: data: blob:; worker-src 'self' blob:;"
       );
       res.setHeader('X-Content-Type-Options', 'nosniff');
       res.setHeader('X-Frame-Options', 'SAMEORIGIN');
@@ -1892,6 +1893,12 @@ const academicTimetableSubRouter = createAcademicTimetableSubRouter({
   addNotification: dbAddNotification
 });
 app.use('/api', academicTimetableSubRouter);
+
+const externalModulesRouter = createExternalModulesRouter({
+  getAuthUser: (req) => (req as AuthedRequest).authUser || null,
+  addAuditLog: dbAddAuditLog
+});
+app.use('/api', externalModulesRouter);
 
 // -----------------------------------------------------------------------------
 // Core Decoupled Architecture & RBAC Endpoints (100% PostgreSQL)
