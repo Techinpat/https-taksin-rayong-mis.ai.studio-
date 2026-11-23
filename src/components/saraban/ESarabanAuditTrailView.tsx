@@ -1088,6 +1088,100 @@ export const ESarabanAuditTrailView: React.FC<ESarabanAuditTrailViewProps> = ({
                     </div>
                   </div>
 
+                  {/* ตารางสรุปเปอร์เซ็นต์การเปิดอ่านจริงรายกลุ่มงาน (Department Read Percentage Summary Table) */}
+                  {(() => {
+                    const deptMap = new Map<
+                      string,
+                      { dept: string; total: number; read: number; unread: number }
+                    >();
+                    for (const r of activeAuditDoc.read_receipts) {
+                      const key = r.department_name || 'กลุ่มงานส่วนกลาง';
+                      const cur = deptMap.get(key) || {
+                        dept: key,
+                        total: 0,
+                        read: 0,
+                        unread: 0
+                      };
+                      cur.total += 1;
+                      if (r.has_read) cur.read += 1;
+                      else cur.unread += 1;
+                      deptMap.set(key, cur);
+                    }
+                    const deptRows = Array.from(deptMap.values());
+
+                    return (
+                      <div className="bg-white border border-slate-200 rounded-2xl p-4 space-y-3">
+                        <div className="flex items-center justify-between">
+                          <h3 className="text-xs sm:text-sm font-extrabold text-slate-900 flex items-center gap-2">
+                            <Building2 className="w-4 h-4 text-[#0F2C59]" />
+                            <span>
+                              ตารางสรุปเปอร์เซ็นต์การเปิดอ่านจริงรายกลุ่มงาน (Department Read-Rate Breakdown)
+                            </span>
+                          </h3>
+                          <span className="text-xs font-bold text-slate-500">
+                            รวม {deptRows.length} กลุ่มงาน
+                          </span>
+                        </div>
+                        <div className="w-full max-w-full overflow-x-auto border border-slate-200 rounded-xl">
+                          <table className="w-full min-w-[680px] text-left border-collapse text-xs sm:text-sm">
+                            <thead>
+                              <tr className="bg-slate-100 text-slate-700 text-xs font-extrabold border-b border-slate-200">
+                                <th className="py-2.5 px-4">กลุ่มงาน / ฝ่าย / แผนกวิชา</th>
+                                <th className="py-2.5 px-4 text-center">บุคลากรทั้งหมด</th>
+                                <th className="py-2.5 px-4 text-center">เปิดอ่านแล้ว</th>
+                                <th className="py-2.5 px-4 text-center">ยังไม่อ่าน</th>
+                                <th className="py-2.5 px-4">เปอร์เซ็นต์การเปิดอ่านจริงรายกลุ่มงาน</th>
+                              </tr>
+                            </thead>
+                            <tbody className="divide-y divide-slate-200">
+                              {deptRows.map((row) => {
+                                const pct =
+                                  row.total > 0
+                                    ? Math.round((row.read / row.total) * 100)
+                                    : 0;
+                                return (
+                                  <tr key={row.dept} className="hover:bg-slate-50/80">
+                                    <td className="py-2.5 px-4 font-extrabold text-slate-900">
+                                      {row.dept}
+                                    </td>
+                                    <td className="py-2.5 px-4 text-center font-mono font-bold text-slate-700">
+                                      {row.total} ท่าน
+                                    </td>
+                                    <td className="py-2.5 px-4 text-center font-mono font-extrabold text-emerald-700">
+                                      {row.read} ท่าน
+                                    </td>
+                                    <td className="py-2.5 px-4 text-center font-mono font-extrabold text-rose-700">
+                                      {row.unread} ท่าน
+                                    </td>
+                                    <td className="py-2.5 px-4">
+                                      <div className="flex items-center gap-2.5">
+                                        <div className="flex-1 h-2 bg-slate-200 rounded-full overflow-hidden min-w-[90px]">
+                                          <div
+                                            className={`h-full rounded-full ${
+                                              pct === 100
+                                                ? 'bg-emerald-600'
+                                                : pct >= 50
+                                                  ? 'bg-sky-600'
+                                                  : 'bg-amber-500'
+                                            }`}
+                                            style={{ width: `${pct}%` }}
+                                          />
+                                        </div>
+                                        <span className="font-mono font-extrabold text-slate-900 w-12 text-right">
+                                          {pct}%
+                                        </span>
+                                      </div>
+                                    </td>
+                                  </tr>
+                                );
+                              })}
+                            </tbody>
+                          </table>
+                        </div>
+                      </div>
+                    );
+                  })()}
+
                   {/* Filter Pills */}
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-2">
