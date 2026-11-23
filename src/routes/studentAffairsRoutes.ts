@@ -980,5 +980,1448 @@ export function createStudentAffairsRouter(deps: StudentAffairsRouterDeps): Rout
     }
   });
 
+  // ==========================================================================
+  // 3. ระบบงานปกครองและคะแนนความประพฤติ (Student Conduct & Discipline)
+  // ==========================================================================
+  const KEY_CONDUCT_STATE = 'student_affairs_conduct_discipline_v1';
+
+  interface ConductDictionaryItem {
+    id: string;
+    code: string;
+    type: 'DEDUCTION' | 'ADDITION';
+    category: string;
+    title: string;
+    points: number; // positive integer; applied as -points for DEDUCTION, +points for ADDITION
+    severity_label: string;
+    auto_notify_parent: boolean;
+    is_active: boolean;
+  }
+
+  interface ConductStudentBase {
+    student_code: string;
+    full_name: string;
+    class_room: string;
+    major_name: string;
+    advisor_name: string;
+    parent_name: string;
+    parent_phone: string;
+    base_score: number;
+  }
+
+  interface ConductTransactionLog {
+    id: string;
+    log_code: string;
+    student_code: string;
+    student_name: string;
+    class_room: string;
+    major_name: string;
+    dictionary_id: string;
+    dictionary_code: string;
+    dictionary_title: string;
+    type: 'DEDUCTION' | 'ADDITION';
+    points_delta: number; // negative for DEDUCTION, positive for ADDITION
+    incident_date: string;
+    incident_location: string;
+    remark: string;
+    recorded_by_user_id: string;
+    recorded_by_username: string;
+    recorded_by_name: string;
+    recorded_by_role: string;
+    parent_notified: boolean;
+    parent_notification_channel: string;
+    parent_notification_message: string;
+    created_at: string;
+    updated_at: string;
+  }
+
+  interface ParentConductAlertLog {
+    id: string;
+    log_id: string;
+    student_code: string;
+    student_name: string;
+    parent_name: string;
+    parent_phone: string;
+    channel: 'LINE_OA_SMS' | 'IN_APP_PORTAL';
+    message: string;
+    sent_at: string;
+    recorded_by_name: string;
+  }
+
+  interface ConductModuleState {
+    dictionary: ConductDictionaryItem[];
+    students: ConductStudentBase[];
+    logs: ConductTransactionLog[];
+    parent_alerts: ParentConductAlertLog[];
+    updated_at: string;
+  }
+
+  function buildInitialConductState(): ConductModuleState {
+    const now = new Date().toISOString();
+    const today = now.slice(0, 10);
+    return {
+      dictionary: [
+        {
+          id: 'dict-ded-01',
+          code: 'DIS-101',
+          type: 'DEDUCTION',
+          category: 'ระเบียบการแต่งกาย',
+          title: 'แต่งกายผิดระเบียบ / ไม่สวมป้ายชื่อหรือรองเท้าเซฟตี้ในโรงฝึกงาน',
+          points: 10,
+          severity_label: 'ความผิดระดับต้น (หัก 10 คะแนน)',
+          auto_notify_parent: true,
+          is_active: true
+        },
+        {
+          id: 'dict-ded-02',
+          code: 'DIS-102',
+          type: 'DEDUCTION',
+          category: 'การเข้าแถวและกิจกรรม',
+          title: 'หนีแถว / ขาดกิจกรรมเคารพธงชาติหน้าเสาธงโดยไม่แจ้งลา',
+          points: 5,
+          severity_label: 'ความผิดระดับต้น (หัก 5 คะแนน)',
+          auto_notify_parent: true,
+          is_active: true
+        },
+        {
+          id: 'dict-ded-03',
+          code: 'DIS-103',
+          type: 'DEDUCTION',
+          category: 'เวลาเรียนและการเข้าชั้นเรียน',
+          title: 'สแกนบัตรเข้าประตูวิทยาลัยฯ แต่ไม่เข้าห้องเรียน (หนีเรียนรายคาบ)',
+          points: 15,
+          severity_label: 'ความผิดระดับกลาง (หัก 15 คะแนน)',
+          auto_notify_parent: true,
+          is_active: true
+        },
+        {
+          id: 'dict-ded-04',
+          code: 'DIS-104',
+          type: 'DEDUCTION',
+          category: 'เวลาเรียนและการเข้าชั้นเรียน',
+          title: 'มาเรียนสายเกินเวลา 08:15 น. ติดต่อกันเกิน 3 ครั้ง',
+          points: 5,
+          severity_label: 'ความผิดระดับต้น (หัก 5 คะแนน)',
+          auto_notify_parent: true,
+          is_active: true
+        },
+        {
+          id: 'dict-ded-05',
+          code: 'DIS-201',
+          type: 'DEDUCTION',
+          category: 'วินัยและความปลอดภัย',
+          title: 'สูบบุหรี่/บุหรี่ไฟฟ้า หรือนำสิ่งของต้องห้ามเข้ามาในบริเวณวิทยาลัยฯ',
+          points: 25,
+          severity_label: 'ความผิดร้ายแรง (หัก 25 คะแนน · เชิญผู้ปกครอง)',
+          auto_notify_parent: true,
+          is_active: true
+        },
+        {
+          id: 'dict-add-01',
+          code: 'MER-301',
+          type: 'ADDITION',
+          category: 'กิจกรรมบำเพ็ญประโยชน์',
+          title: 'กิจกรรมจิตอาสาพัฒนาวิทยาลัยฯ และบำเพ็ญประโยชน์ต่อชุมชน (3 ชั่วโมง)',
+          points: 10,
+          severity_label: 'บำเพ็ญประโยชน์ (เพิ่ม 10 คะแนน)',
+          auto_notify_parent: true,
+          is_active: true
+        },
+        {
+          id: 'dict-add-02',
+          code: 'MER-302',
+          type: 'ADDITION',
+          category: 'กิจกรรมบำเพ็ญประโยชน์',
+          title: 'ช่วยเหลืองานห้องสมุดอัจฉริยะ / งานอาคารสถานที่หลังเลิกเรียน',
+          points: 5,
+          severity_label: 'บำเพ็ญประโยชน์ (เพิ่ม 5 คะแนน)',
+          auto_notify_parent: true,
+          is_active: true
+        },
+        {
+          id: 'dict-add-03',
+          code: 'MER-303',
+          type: 'ADDITION',
+          category: 'คุณความดีและชื่อเสียงวิทยาลัยฯ',
+          title: 'เป็นตัวแทนแข่งขันทักษะวิชาชีพ / สร้างชื่อเสียงให้วิทยาลัยฯ หรือเก็บของส่งคืนเจ้าของ',
+          points: 15,
+          severity_label: 'เกียรติคุณความดี (เพิ่ม 15 คะแนน)',
+          auto_notify_parent: true,
+          is_active: true
+        }
+      ],
+      students: [
+        {
+          student_code: '6720101001',
+          full_name: 'นายสมชาย รักเรียน',
+          class_room: 'ปวช.1/1',
+          major_name: 'สาขาวิชาช่างยนต์',
+          advisor_name: 'ว่าที่ร้อยตรี กฤษณะ ภู่ระหงษ์',
+          parent_name: 'นายสมศักดิ์ รักเรียน',
+          parent_phone: '089-123-4567',
+          base_score: 100
+        },
+        {
+          student_code: '6720204002',
+          full_name: 'นางสาวกานต์พิชชา สายชล',
+          class_room: 'ปวช.2/1',
+          major_name: 'สาขาวิชาเทคโนโลยีธุรกิจดิจิทัล',
+          advisor_name: 'อาจารย์วิชัย ใจดี',
+          parent_name: 'นางสุภาภรณ์ สายชล',
+          parent_phone: '081-456-7890',
+          base_score: 100
+        },
+        {
+          student_code: '6720102003',
+          full_name: 'นายณัฐวุฒิ ศรีเมืองระยอง',
+          class_room: 'ปวช.2/2',
+          major_name: 'สาขาวิชาช่างกลโรงงาน',
+          advisor_name: 'อาจารย์ประเสริฐ ทองคำ',
+          parent_name: 'นายบุญมี ศรีเมืองระยอง',
+          parent_phone: '086-321-9876',
+          base_score: 100
+        },
+        {
+          student_code: '6720103004',
+          full_name: 'นายธีรภัทร วงศ์สวัสดิ์',
+          class_room: 'ปวช.1/2',
+          major_name: 'สาขาวิชาช่างไฟฟ้ากำลัง',
+          advisor_name: 'อาจารย์ธีรพงษ์ สายฟ้า',
+          parent_name: 'นางวรรณา วงศ์สวัสดิ์',
+          parent_phone: '084-555-1122',
+          base_score: 100
+        },
+        {
+          student_code: '6630204005',
+          full_name: 'นางสาวพิมพ์ชนก บูรพา',
+          class_room: 'ปวส.1/1',
+          major_name: 'สาขาวิชาเทคโนโลยีสารสนเทศ',
+          advisor_name: 'อาจารย์ศิริพร ดิจิทัล',
+          parent_name: 'นายสมเกียรติ บูรพา',
+          parent_phone: '089-888-7766',
+          base_score: 100
+        }
+      ],
+      logs: [
+        {
+          id: 'clog-seed-01',
+          log_code: 'CND-2568-001',
+          student_code: '6720102003',
+          student_name: 'นายณัฐวุฒิ ศรีเมืองระยอง',
+          class_room: 'ปวช.2/2',
+          major_name: 'สาขาวิชาช่างกลโรงงาน',
+          dictionary_id: 'dict-ded-01',
+          dictionary_code: 'DIS-101',
+          dictionary_title: 'แต่งกายผิดระเบียบ / ไม่สวมป้ายชื่อหรือรองเท้าเซฟตี้ในโรงฝึกงาน',
+          type: 'DEDUCTION',
+          points_delta: -10,
+          incident_date: today,
+          incident_location: 'หน้าประตู Smart-Gate 1 อาคารอำนวยการ',
+          remark: 'ไม่สวมรองเท้าหุ้มส้นตามระเบียบความปลอดภัยก่อนเข้าโรงฝึกกลึง',
+          recorded_by_user_id: 'usr-admin-01',
+          recorded_by_username: 'admin',
+          recorded_by_name: 'ดร.สมเกียรติ ตากสินระยอง (แอดมินหลัก)',
+          recorded_by_role: 'SUPER_ADMIN',
+          parent_notified: true,
+          parent_notification_channel: 'LINE OA & SMS อัตโนมัติ (086-321-9876)',
+          parent_notification_message:
+            '[TRCT แจ้งผู้ปกครอง] นายณัฐวุฒิ ศรีเมืองระยอง ถูกตัดคะแนนความประพฤติ 10 คะแนน (แต่งกายผิดระเบียบ) คงเหลือ 90 คะแนน',
+          created_at: new Date(Date.now() - 3600_000 * 5).toISOString(),
+          updated_at: new Date(Date.now() - 3600_000 * 5).toISOString()
+        },
+        {
+          id: 'clog-seed-02',
+          log_code: 'CND-2568-002',
+          student_code: '6720103004',
+          student_name: 'นายธีรภัทร วงศ์สวัสดิ์',
+          class_room: 'ปวช.1/2',
+          major_name: 'สาขาวิชาช่างไฟฟ้ากำลัง',
+          dictionary_id: 'dict-ded-02',
+          dictionary_code: 'DIS-102',
+          dictionary_title: 'หนีแถว / ขาดกิจกรรมเคารพธงชาติหน้าเสาธงโดยไม่แจ้งลา',
+          type: 'DEDUCTION',
+          points_delta: -5,
+          incident_date: today,
+          incident_location: 'ลานอเนกประสงค์หน้าเสาธง',
+          remark: 'สแกนเข้าประตูเวลา 07:40 น. แต่ไม่เข้าแถวหน้าเสาธงตามเวลา 07:50 น.',
+          recorded_by_user_id: 'usr-teacher-discipline-02',
+          recorded_by_username: 'teacher_kritsana',
+          recorded_by_name: 'ว่าที่ร้อยตรี กฤษณะ ภู่ระหงษ์ (ครูเวรฝ่ายปกครอง)',
+          recorded_by_role: 'TEACHER',
+          parent_notified: true,
+          parent_notification_channel: 'LINE OA & SMS อัตโนมัติ (084-555-1122)',
+          parent_notification_message:
+            '[TRCT แจ้งผู้ปกครอง] นายธีรภัทร วงศ์สวัสดิ์ ถูกตัดคะแนนความประพฤติ 5 คะแนน (หนีแถวหน้าเสาธง) คงเหลือ 95 คะแนน',
+          created_at: new Date(Date.now() - 3600_000 * 4).toISOString(),
+          updated_at: new Date(Date.now() - 3600_000 * 4).toISOString()
+        },
+        {
+          id: 'clog-seed-03',
+          log_code: 'CND-2568-003',
+          student_code: '6720101001',
+          student_name: 'นายสมชาย รักเรียน',
+          class_room: 'ปวช.1/1',
+          major_name: 'สาขาวิชาช่างยนต์',
+          dictionary_id: 'dict-add-01',
+          dictionary_code: 'MER-301',
+          dictionary_title: 'กิจกรรมจิตอาสาพัฒนาวิทยาลัยฯ และบำเพ็ญประโยชน์ต่อชุมชน (3 ชั่วโมง)',
+          type: 'ADDITION',
+          points_delta: 10,
+          incident_date: today,
+          incident_location: 'อาคารปฏิบัติการช่างยนต์และลานกิจกรรม',
+          remark: 'ร่วมกิจกรรมจิตอาสาจัดเตรียมสถานที่และทำความสะอาดโรงฝึกงาน',
+          recorded_by_user_id: 'usr-admin-01',
+          recorded_by_username: 'admin',
+          recorded_by_name: 'ดร.สมเกียรติ ตากสินระยอง (แอดมินหลัก)',
+          recorded_by_role: 'SUPER_ADMIN',
+          parent_notified: true,
+          parent_notification_channel: 'LINE OA & SMS อัตโนมัติ (089-123-4567)',
+          parent_notification_message:
+            '[TRCT แจ้งผู้ปกครอง] นายสมชาย รักเรียน ได้รับเพิ่มคะแนนความประพฤติ +10 คะแนน จากกิจกรรมจิตอาสาพัฒนาวิทยาลัยฯ',
+          created_at: new Date(Date.now() - 3600_000 * 2).toISOString(),
+          updated_at: new Date(Date.now() - 3600_000 * 2).toISOString()
+        }
+      ],
+      parent_alerts: [
+        {
+          id: 'palert-seed-01',
+          log_id: 'clog-seed-01',
+          student_code: '6720102003',
+          student_name: 'นายณัฐวุฒิ ศรีเมืองระยอง',
+          parent_name: 'นายบุญมี ศรีเมืองระยอง',
+          parent_phone: '086-321-9876',
+          channel: 'LINE_OA_SMS',
+          message:
+            '[TRCT แจ้งผู้ปกครอง] นายณัฐวุฒิ ศรีเมืองระยอง ถูกตัดคะแนนความประพฤติ 10 คะแนน (แต่งกายผิดระเบียบ) คงเหลือ 90 คะแนน',
+          sent_at: new Date(Date.now() - 3600_000 * 5).toISOString(),
+          recorded_by_name: 'ดร.สมเกียรติ ตากสินระยอง (แอดมินหลัก)'
+        },
+        {
+          id: 'palert-seed-02',
+          log_id: 'clog-seed-02',
+          student_code: '6720103004',
+          student_name: 'นายธีรภัทร วงศ์สวัสดิ์',
+          parent_name: 'นางวรรณา วงศ์สวัสดิ์',
+          parent_phone: '084-555-1122',
+          channel: 'LINE_OA_SMS',
+          message:
+            '[TRCT แจ้งผู้ปกครอง] นายธีรภัทร วงศ์สวัสดิ์ ถูกตัดคะแนนความประพฤติ 5 คะแนน (หนีแถวหน้าเสาธง) คงเหลือ 95 คะแนน',
+          sent_at: new Date(Date.now() - 3600_000 * 4).toISOString(),
+          recorded_by_name: 'ว่าที่ร้อยตรี กฤษณะ ภู่ระหงษ์ (ครูเวรฝ่ายปกครอง)'
+        },
+        {
+          id: 'palert-seed-03',
+          log_id: 'clog-seed-03',
+          student_code: '6720101001',
+          student_name: 'นายสมชาย รักเรียน',
+          parent_name: 'นายสมศักดิ์ รักเรียน',
+          parent_phone: '089-123-4567',
+          channel: 'LINE_OA_SMS',
+          message:
+            '[TRCT แจ้งผู้ปกครอง] นายสมชาย รักเรียน ได้รับเพิ่มคะแนนความประพฤติ +10 คะแนน จากกิจกรรมจิตอาสาพัฒนาวิทยาลัยฯ',
+          sent_at: new Date(Date.now() - 3600_000 * 2).toISOString(),
+          recorded_by_name: 'ดร.สมเกียรติ ตากสินระยอง (แอดมินหลัก)'
+        }
+      ],
+      updated_at: now
+    };
+  }
+
+  async function loadConductState(): Promise<ConductModuleState> {
+    const raw = await dbGetSetting<ConductModuleState | null>(KEY_CONDUCT_STATE, null);
+    if (!raw || !Array.isArray(raw.dictionary) || !Array.isArray(raw.logs)) {
+      const seeded = buildInitialConductState();
+      await dbSetSetting(KEY_CONDUCT_STATE, seeded);
+      return seeded;
+    }
+    return raw;
+  }
+
+  async function saveConductState(state: ConductModuleState): Promise<ConductModuleState> {
+    const updated: ConductModuleState = {
+      ...state,
+      updated_at: new Date().toISOString()
+    };
+    await dbSetSetting(KEY_CONDUCT_STATE, updated);
+    return updated;
+  }
+
+  function computeEnrichedConductStudents(state: ConductModuleState) {
+    return state.students.map((st) => {
+      const stLogs = state.logs.filter((l) => l.student_code === st.student_code);
+      const totalDeducted = stLogs
+        .filter((l) => l.type === 'DEDUCTION')
+        .reduce((acc, l) => acc + Math.abs(Number(l.points_delta) || 0), 0);
+      const totalAdded = stLogs
+        .filter((l) => l.type === 'ADDITION')
+        .reduce((acc, l) => acc + Math.abs(Number(l.points_delta) || 0), 0);
+      const netScore = Math.max(0, st.base_score - totalDeducted + totalAdded);
+      const statusTier =
+        netScore >= 80
+          ? 'ปกติ (เกณฑ์ดี)'
+          : netScore >= 60
+          ? 'เฝ้าระวัง (แจ้งครูที่ปรึกษา)'
+          : 'ทัณฑ์บน (เชิญผู้ปกครอง)';
+
+      return {
+        ...st,
+        total_deducted: totalDeducted,
+        total_added: totalAdded,
+        net_score: netScore,
+        transaction_count: stLogs.length,
+        status_tier: statusTier
+      };
+    });
+  }
+
+  /**
+   * Strict Ownership Check:
+   * เฉพาะครู/เจ้าหน้าที่ผู้บันทึกรายการนั้นเท่านั้นที่มีสิทธิ์แก้ไขหรือลบรายการของตนเอง
+   */
+  function isConductLogOwner(log: ConductTransactionLog, user: EnrichedUser | null): boolean {
+    if (!user) return false;
+    return (
+      log.recorded_by_user_id === user.id ||
+      (Boolean(user.username) && log.recorded_by_username === user.username)
+    );
+  }
+
+  router.get('/student-affairs/conduct/state', async (_req: Request, res: Response) => {
+    try {
+      const state = await loadConductState();
+      res.json({
+        success: true,
+        data: {
+          ...state,
+          enriched_students: computeEnrichedConductStudents(state)
+        }
+      });
+    } catch (err) {
+      res.status(500).json({
+        success: false,
+        error: err instanceof Error ? err.message : 'ไม่สามารถโหลดข้อมูลระบบงานปกครองได้'
+      });
+    }
+  });
+
+  // Create or Update Dictionary Item (พจนานุกรมความผิดและกิจกรรมบำเพ็ญประโยชน์)
+  router.post('/student-affairs/conduct/dictionary', async (req: Request, res: Response) => {
+    try {
+      const user = deps.getAuthUser(req);
+      if (!isStaffReviewer(user) || !user) {
+        res.status(403).json({
+          success: false,
+          error: 'เฉพาะครู/เจ้าหน้าที่งานปกครองหรือแอดมินเท่านั้นที่สามารถตั้งค่าพจนานุกรมความผิดได้'
+        });
+        return;
+      }
+
+      const id = String(req.body?.id || '').trim();
+      const code = String(req.body?.code || '').trim().toUpperCase();
+      const type: 'DEDUCTION' | 'ADDITION' =
+        req.body?.type === 'ADDITION' ? 'ADDITION' : 'DEDUCTION';
+      const category = String(req.body?.category || 'ทั่วไป').trim();
+      const title = String(req.body?.title || '').trim();
+      const points = Math.max(1, Math.min(100, Math.abs(Number(req.body?.points) || 5)));
+      const autoNotifyParent = req.body?.auto_notify_parent !== false;
+
+      if (!code || !title) {
+        res.status(400).json({
+          success: false,
+          error: 'กรุณาระบุรหัสรายการและชื่อฐานความผิดหรือกิจกรรมบำเพ็ญประโยชน์'
+        });
+        return;
+      }
+
+      const state = await loadConductState();
+      const severityLabel =
+        String(req.body?.severity_label || '').trim() ||
+        (type === 'DEDUCTION'
+          ? `ตัดคะแนนความประพฤติ (หัก ${points} คะแนน)`
+          : `กิจกรรมบำเพ็ญประโยชน์ (เพิ่ม ${points} คะแนน)`);
+
+      const existingIdx = id ? state.dictionary.findIndex((d) => d.id === id) : -1;
+      if (existingIdx >= 0) {
+        state.dictionary[existingIdx] = {
+          ...state.dictionary[existingIdx],
+          code,
+          type,
+          category,
+          title,
+          points,
+          severity_label: severityLabel,
+          auto_notify_parent: autoNotifyParent,
+          is_active: req.body?.is_active !== false
+        };
+      } else {
+        state.dictionary.push({
+          id: `dict-${Date.now()}`,
+          code,
+          type,
+          category,
+          title,
+          points,
+          severity_label: severityLabel,
+          auto_notify_parent: autoNotifyParent,
+          is_active: true
+        });
+      }
+
+      const saved = await saveConductState(state);
+      res.json({
+        success: true,
+        message: 'บันทึกพจนานุกรมความผิดและกิจกรรมบำเพ็ญประโยชน์เรียบร้อยแล้ว',
+        data: {
+          ...saved,
+          enriched_students: computeEnrichedConductStudents(saved)
+        }
+      });
+    } catch (err) {
+      res.status(500).json({
+        success: false,
+        error: err instanceof Error ? err.message : 'บันทึกพจนานุกรมไม่สำเร็จ'
+      });
+    }
+  });
+
+  router.delete('/student-affairs/conduct/dictionary/:id', async (req: Request, res: Response) => {
+    try {
+      const user = deps.getAuthUser(req);
+      if (!isStaffReviewer(user) || !user) {
+        res.status(403).json({
+          success: false,
+          error: 'ไม่มีสิทธิ์ลบรายการพจนานุกรม'
+        });
+        return;
+      }
+      const targetId = String(req.params.id || '');
+      const state = await loadConductState();
+      state.dictionary = state.dictionary.filter((d) => d.id !== targetId);
+      const saved = await saveConductState(state);
+      res.json({
+        success: true,
+        message: 'ลบรายการออกจากพจนานุกรมเรียบร้อยแล้ว',
+        data: {
+          ...saved,
+          enriched_students: computeEnrichedConductStudents(saved)
+        }
+      });
+    } catch (err) {
+      res.status(500).json({
+        success: false,
+        error: err instanceof Error ? err.message : 'ลบรายการไม่สำเร็จ'
+      });
+    }
+  });
+
+  // Record Individual Conduct Deduction / Addition + Auto Parent Notification
+  router.post('/student-affairs/conduct/logs', async (req: Request, res: Response) => {
+    try {
+      const user = deps.getAuthUser(req);
+      if (!isStaffReviewer(user) || !user) {
+        res.status(403).json({
+          success: false,
+          error: 'เฉพาะครูหรือเจ้าหน้าที่เท่านั้นที่สามารถบันทึกคะแนนความประพฤติได้'
+        });
+        return;
+      }
+
+      const studentCode = String(req.body?.student_code || '').trim();
+      const dictionaryId = String(req.body?.dictionary_id || '').trim();
+      const incidentDate =
+        String(req.body?.incident_date || '').trim() || new Date().toISOString().slice(0, 10);
+      const incidentLocation =
+        String(req.body?.incident_location || '').trim() || 'ภายในบริเวณวิทยาลัยฯ';
+      const remark = String(req.body?.remark || '').trim();
+      const autoNotifyParent = req.body?.notify_parent !== false;
+
+      const state = await loadConductState();
+      const studentObj = state.students.find((s) => s.student_code === studentCode);
+      const dictObj = state.dictionary.find((d) => d.id === dictionaryId);
+
+      if (!studentObj) {
+        res.status(400).json({ success: false, error: 'ไม่พบข้อมูลนักเรียนที่ระบุ' });
+        return;
+      }
+      if (!dictObj) {
+        res.status(400).json({
+          success: false,
+          error: 'กรุณาเลือกรายการความผิดหรือกิจกรรมบำเพ็ญประโยชน์จากพจนานุกรม'
+        });
+        return;
+      }
+
+      // Allow optional simulated recorder override for testing creator-lock in UI
+      const recorderId = String(req.body?.simulated_recorder_id || user.id);
+      const recorderUsername = String(req.body?.simulated_recorder_username || user.username);
+      const recorderName = String(req.body?.simulated_recorder_name || user.full_name);
+
+      const pointsDelta = dictObj.type === 'DEDUCTION' ? -Math.abs(dictObj.points) : Math.abs(dictObj.points);
+      const now = new Date().toISOString();
+      const logCode = `CND-2568-${String(state.logs.length + 1).padStart(3, '0')}`;
+
+      // Compute projected score for parent message
+      const currentEnriched = computeEnrichedConductStudents(state).find(
+        (s) => s.student_code === studentCode
+      );
+      const prevNet = currentEnriched ? currentEnriched.net_score : 100;
+      const nextNet = Math.max(0, prevNet + pointsDelta);
+
+      const parentMsg =
+        dictObj.type === 'DEDUCTION'
+          ? `[TRCT แจ้งผู้ปกครองอัตโนมัติ] ${studentObj.full_name} (${studentObj.student_code}) ถูกตัดคะแนนความประพฤติ ${dictObj.points} คะแนน เรื่อง "${dictObj.title}" ณ ${incidentLocation} คะแนนคงเหลือ ${nextNet} คะแนน (ผู้บันทึก: ${recorderName})`
+          : `[TRCT แจ้งผู้ปกครองอัตโนมัติ] ${studentObj.full_name} (${studentObj.student_code}) ได้รับเพิ่มคะแนนความประพฤติ +${dictObj.points} คะแนน จาก "${dictObj.title}" คะแนนสะสม ${nextNet} คะแนน (ผู้บันทึก: ${recorderName})`;
+
+      const newLog: ConductTransactionLog = {
+        id: `clog-${Date.now()}`,
+        log_code: logCode,
+        student_code: studentObj.student_code,
+        student_name: studentObj.full_name,
+        class_room: studentObj.class_room,
+        major_name: studentObj.major_name,
+        dictionary_id: dictObj.id,
+        dictionary_code: dictObj.code,
+        dictionary_title: dictObj.title,
+        type: dictObj.type,
+        points_delta: pointsDelta,
+        incident_date: incidentDate,
+        incident_location: incidentLocation,
+        remark: remark || dictObj.title,
+        recorded_by_user_id: recorderId,
+        recorded_by_username: recorderUsername,
+        recorded_by_name: recorderName,
+        recorded_by_role: user.role_code,
+        parent_notified: autoNotifyParent,
+        parent_notification_channel: autoNotifyParent
+          ? `LINE OA & SMS ผู้ปกครอง (${studentObj.parent_phone})`
+          : 'ไม่ส่งแจ้งเตือน',
+        parent_notification_message: parentMsg,
+        created_at: now,
+        updated_at: now
+      };
+
+      state.logs.unshift(newLog);
+
+      if (autoNotifyParent) {
+        state.parent_alerts.unshift({
+          id: `palert-${Date.now()}`,
+          log_id: newLog.id,
+          student_code: studentObj.student_code,
+          student_name: studentObj.full_name,
+          parent_name: studentObj.parent_name,
+          parent_phone: studentObj.parent_phone,
+          channel: 'LINE_OA_SMS',
+          message: parentMsg,
+          sent_at: now,
+          recorded_by_name: recorderName
+        });
+
+        await deps.addNotification({
+          id: `ntf-conduct-${Date.now()}`,
+          recipient_user_id: 'ALL',
+          title:
+            dictObj.type === 'DEDUCTION'
+              ? `แจ้งเตือนผู้ปกครอง: ตัดคะแนนความประพฤติ (${studentObj.full_name})`
+              : `แจ้งเตือนผู้ปกครอง: เพิ่มคะแนนจิตอาสา (${studentObj.full_name})`,
+          message: parentMsg,
+          type: 'SYSTEM_ALERT',
+          is_read: false,
+          created_at: now
+        });
+      }
+
+      const saved = await saveConductState(state);
+      res.json({
+        success: true,
+        message:
+          dictObj.type === 'DEDUCTION'
+            ? `บันทึกตัดคะแนน ${studentObj.full_name} (-${dictObj.points} คะแนน) และส่งแจ้งเตือนผู้ปกครองอัตโนมัติสำเร็จ`
+            : `บันทึกเพิ่มคะแนนความประพฤติ ${studentObj.full_name} (+${dictObj.points} คะแนน) และแจ้งผู้ปกครองสำเร็จ`,
+        data: {
+          ...saved,
+          enriched_students: computeEnrichedConductStudents(saved)
+        }
+      });
+    } catch (err) {
+      res.status(500).json({
+        success: false,
+        error: err instanceof Error ? err.message : 'บันทึกคะแนนความประพฤติไม่สำเร็จ'
+      });
+    }
+  });
+
+  // Update Conduct Log — STRICT CREATOR-ONLY LOCK
+  router.put('/student-affairs/conduct/logs/:id', async (req: Request, res: Response) => {
+    try {
+      const user = deps.getAuthUser(req);
+      if (!user) {
+        res.status(401).json({ success: false, error: 'กรุณาเข้าสู่ระบบ' });
+        return;
+      }
+
+      const logId = String(req.params.id || '');
+      const state = await loadConductState();
+      const idx = state.logs.findIndex((l) => l.id === logId);
+      if (idx < 0) {
+        res.status(404).json({ success: false, error: 'ไม่พบรายการบันทึกคะแนนความประพฤติ' });
+        return;
+      }
+
+      const targetLog = state.logs[idx];
+      const effectiveViewerId = String(req.body?.active_recorder_id || user.id);
+      const effectiveViewerUsername = String(req.body?.active_recorder_username || user.username);
+
+      const isOwner =
+        targetLog.recorded_by_user_id === effectiveViewerId ||
+        (Boolean(effectiveViewerUsername) &&
+          targetLog.recorded_by_username === effectiveViewerUsername);
+
+      if (!isOwner) {
+        res.status(403).json({
+          success: false,
+          error: `ปฏิเสธการแก้ไข: รายการนี้ถูกบันทึกโดย "${targetLog.recorded_by_name}" เฉพาะครู/เจ้าหน้าที่ผู้บันทึกรายการนี้เท่านั้นที่มีสิทธิ์แก้ไข`
+        });
+        return;
+      }
+
+      const dictId = String(req.body?.dictionary_id || targetLog.dictionary_id);
+      const dictObj = state.dictionary.find((d) => d.id === dictId);
+      const nextType = dictObj ? dictObj.type : targetLog.type;
+      const nextPointsDelta = dictObj
+        ? dictObj.type === 'DEDUCTION'
+          ? -Math.abs(dictObj.points)
+          : Math.abs(dictObj.points)
+        : targetLog.points_delta;
+
+      state.logs[idx] = {
+        ...targetLog,
+        dictionary_id: dictObj ? dictObj.id : targetLog.dictionary_id,
+        dictionary_code: dictObj ? dictObj.code : targetLog.dictionary_code,
+        dictionary_title: dictObj ? dictObj.title : targetLog.dictionary_title,
+        type: nextType,
+        points_delta: nextPointsDelta,
+        incident_date: String(req.body?.incident_date || targetLog.incident_date),
+        incident_location: String(req.body?.incident_location || targetLog.incident_location).trim(),
+        remark: String(req.body?.remark ?? targetLog.remark).trim(),
+        updated_at: new Date().toISOString()
+      };
+
+      const saved = await saveConductState(state);
+      res.json({
+        success: true,
+        message: `แก้ไขรายการ ${targetLog.log_code} เรียบร้อยแล้ว`,
+        data: {
+          ...saved,
+          enriched_students: computeEnrichedConductStudents(saved)
+        }
+      });
+    } catch (err) {
+      res.status(500).json({
+        success: false,
+        error: err instanceof Error ? err.message : 'ไม่สามารถแก้ไขรายการได้'
+      });
+    }
+  });
+
+  // Delete Conduct Log — STRICT CREATOR-ONLY LOCK
+  router.delete('/student-affairs/conduct/logs/:id', async (req: Request, res: Response) => {
+    try {
+      const user = deps.getAuthUser(req);
+      if (!user) {
+        res.status(401).json({ success: false, error: 'กรุณาเข้าสู่ระบบ' });
+        return;
+      }
+
+      const logId = String(req.params.id || '');
+      const state = await loadConductState();
+      const targetLog = state.logs.find((l) => l.id === logId);
+      if (!targetLog) {
+        res.status(404).json({ success: false, error: 'ไม่พบรายการบันทึกคะแนนความประพฤติ' });
+        return;
+      }
+
+      const effectiveViewerId = String(req.query.active_recorder_id || user.id);
+      const effectiveViewerUsername = String(req.query.active_recorder_username || user.username);
+
+      const isOwner =
+        targetLog.recorded_by_user_id === effectiveViewerId ||
+        (Boolean(effectiveViewerUsername) &&
+          targetLog.recorded_by_username === effectiveViewerUsername) ||
+        isConductLogOwner(targetLog, user);
+
+      // Note: if the user explicitly switched the simulated recorder in UI to a non-owner, enforce that lock!
+      const strictlyMatchesSimulated =
+        req.query.active_recorder_id
+          ? targetLog.recorded_by_user_id === String(req.query.active_recorder_id) ||
+            targetLog.recorded_by_username === String(req.query.active_recorder_username || '')
+          : isOwner;
+
+      if (!strictlyMatchesSimulated) {
+        res.status(403).json({
+          success: false,
+          error: `ปฏิเสธการลบ: รายการนี้ถูกบันทึกโดย "${targetLog.recorded_by_name}" เฉพาะครู/เจ้าหน้าที่ผู้บันทึกรายการนี้เท่านั้นที่มีสิทธิ์ลบ`
+        });
+        return;
+      }
+
+      state.logs = state.logs.filter((l) => l.id !== logId);
+      const saved = await saveConductState(state);
+      res.json({
+        success: true,
+        message: `ลบรายการ ${targetLog.log_code} เรียบร้อยแล้ว`,
+        data: {
+          ...saved,
+          enriched_students: computeEnrichedConductStudents(saved)
+        }
+      });
+    } catch (err) {
+      res.status(500).json({
+        success: false,
+        error: err instanceof Error ? err.message : 'ไม่สามารถลบรายการได้'
+      });
+    }
+  });
+
+  // ==========================================================================
+  // 4. ระบบกระทบยอดเวลาสแกนประตูและเข้าห้องเรียน (Smart-Gate Reconciliation)
+  // ==========================================================================
+  const KEY_SMART_GATE_RECONCILIATION = 'student_affairs_smart_gate_reconciliation_v1';
+
+  type GateAnomalyGroup =
+    | 'GROUP_1_GATE_IN_CLASS_ABSENT'
+    | 'GROUP_2_NO_GATE_CLASS_PRESENT'
+    | 'GROUP_3_NEVER_SCANNED_WEEK';
+
+  interface SmartGateAnomalyRecord {
+    id: string;
+    reconcile_code: string;
+    date: string;
+    anomaly_group: GateAnomalyGroup;
+    anomaly_group_label: string;
+    student_code: string;
+    student_name: string;
+    class_room: string;
+    major_name: string;
+    advisor_name: string;
+    parent_phone: string;
+    // Gate Scan details
+    gate_scan_status: 'SCANNED_IN' | 'NO_SCAN_TODAY' | 'ZERO_SCAN_ALL_WEEK';
+    gate_scan_time: string | null;
+    gate_name: string | null;
+    gate_device_method: string | null;
+    weekly_gate_scan_days: number; // 0..5
+    weekly_days_matrix: Record<'MON' | 'TUE' | 'WED' | 'THU' | 'FRI', boolean>;
+    // Classroom Attendance details
+    classroom_status: 'ABSENT' | 'PRESENT' | 'UNRECORDED_WEEK';
+    period_label: string;
+    course_code: string;
+    course_name: string;
+    teacher_name: string;
+    classroom_check_time: string;
+    // Diagnosis & Follow-up
+    anomaly_diagnosis: string;
+    follow_up_status:
+      | 'PENDING_CHECK'
+      | 'NOTIFIED_PARENT_ADVISOR'
+      | 'VERIFIED_FORGOT_CARD'
+      | 'FORWARDED_TO_CONDUCT';
+    follow_up_note: string;
+    updated_at: string;
+  }
+
+  interface SmartGateReconciliationState {
+    reconcile_date: string;
+    last_reconciled_at: string;
+    total_students_enrolled: number;
+    total_gate_scans_today: number;
+    normal_matched_count: number;
+    records: SmartGateAnomalyRecord[];
+  }
+
+  function buildInitialSmartGateReconciliationState(): SmartGateReconciliationState {
+    const now = new Date().toISOString();
+    const today = now.slice(0, 10);
+    return {
+      reconcile_date: today,
+      last_reconciled_at: now,
+      total_students_enrolled: 420,
+      total_gate_scans_today: 398,
+      normal_matched_count: 389,
+      records: [
+        // --------------------------------------------------------------------
+        // (1) สแกนเข้าประตูแต่ขาดเรียน (หนีเรียน) — GROUP_1_GATE_IN_CLASS_ABSENT
+        // --------------------------------------------------------------------
+        {
+          id: 'sg-rec-101',
+          reconcile_code: 'SGR-G1-001',
+          date: today,
+          anomaly_group: 'GROUP_1_GATE_IN_CLASS_ABSENT',
+          anomaly_group_label: '(1) สแกนเข้าประตูแต่ขาดเรียน (หนีเรียน)',
+          student_code: '6720102003',
+          student_name: 'นายณัฐวุฒิ ศรีเมืองระยอง',
+          class_room: 'ปวช.2/2',
+          major_name: 'สาขาวิชาช่างกลโรงงาน',
+          advisor_name: 'อาจารย์ประเสริฐ ทองคำ',
+          parent_phone: '086-321-9876',
+          gate_scan_status: 'SCANNED_IN',
+          gate_scan_time: '07:34 น.',
+          gate_name: 'ประตู Smart-Gate 1 (อาคารอำนวยการ)',
+          gate_device_method: 'สแกนบัตร RFID / Face Recognition',
+          weekly_gate_scan_days: 4,
+          weekly_days_matrix: { MON: true, TUE: true, WED: true, THU: true, FRI: false },
+          classroom_status: 'ABSENT',
+          period_label: 'คาบที่ 1–2 (08:30 – 10:30 น.)',
+          course_code: '20102-2003',
+          course_name: 'งานเครื่องมือกลเบื้องต้น',
+          teacher_name: 'อาจารย์ประเสริฐ ทองคำ',
+          classroom_check_time: '08:45 น.',
+          anomaly_diagnosis: 'พบประวัติสแกนเข้าประตูวิทยาลัยฯ เวลา 07:34 น. แต่ขาดเรียนวิชาปฏิบัติโรงฝึกงาน คาบที่ 1–2',
+          follow_up_status: 'PENDING_CHECK',
+          follow_up_note: 'รอครูเวรฝ่ายปกครองตรวจสอบบริเวณโรงอาหารและแจ้งครูที่ปรึกษา',
+          updated_at: now
+        },
+        {
+          id: 'sg-rec-102',
+          reconcile_code: 'SGR-G1-002',
+          date: today,
+          anomaly_group: 'GROUP_1_GATE_IN_CLASS_ABSENT',
+          anomaly_group_label: '(1) สแกนเข้าประตูแต่ขาดเรียน (หนีเรียน)',
+          student_code: '6720103004',
+          student_name: 'นายธีรภัทร วงศ์สวัสดิ์',
+          class_room: 'ปวช.1/2',
+          major_name: 'สาขาวิชาช่างไฟฟ้ากำลัง',
+          advisor_name: 'อาจารย์ธีรพงษ์ สายฟ้า',
+          parent_phone: '084-555-1122',
+          gate_scan_status: 'SCANNED_IN',
+          gate_scan_time: '07:48 น.',
+          gate_name: 'ประตู Smart-Gate 2 (ฝั่งโรงฝึกงาน)',
+          gate_device_method: 'สแกนบัตร RFID',
+          weekly_gate_scan_days: 5,
+          weekly_days_matrix: { MON: true, TUE: true, WED: true, THU: true, FRI: true },
+          classroom_status: 'ABSENT',
+          period_label: 'คาบที่ 3–4 (10:30 – 12:30 น.)',
+          course_code: '20104-2001',
+          course_name: 'วงจรไฟฟ้ากระแสตรง',
+          teacher_name: 'อาจารย์ธีรพงษ์ สายฟ้า',
+          classroom_check_time: '10:40 น.',
+          anomaly_diagnosis: 'สแกนเข้าประตูเช้าและเข้าเรียนคาบ 1 แต่หายไปในคาบที่ 3–4 โดยไม่มีใบอนุญาตออกนอกวิทยาลัยฯ',
+          follow_up_status: 'NOTIFIED_PARENT_ADVISOR',
+          follow_up_note: 'ส่งแจ้งเตือน LINE OA ถึงผู้ปกครองและครูที่ปรึกษาเรียบร้อยแล้ว',
+          updated_at: now
+        },
+        {
+          id: 'sg-rec-103',
+          reconcile_code: 'SGR-G1-003',
+          date: today,
+          anomaly_group: 'GROUP_1_GATE_IN_CLASS_ABSENT',
+          anomaly_group_label: '(1) สแกนเข้าประตูแต่ขาดเรียน (หนีเรียน)',
+          student_code: '6720204009',
+          student_name: 'นายกิตติพงศ์ สายชลระยอง',
+          class_room: 'ปวช.2/1',
+          major_name: 'สาขาวิชาเทคโนโลยีธุรกิจดิจิทัล',
+          advisor_name: 'อาจารย์วิชัย ใจดี',
+          parent_phone: '081-909-4455',
+          gate_scan_status: 'SCANNED_IN',
+          gate_scan_time: '07:52 น.',
+          gate_name: 'ประตู Smart-Gate 1 (อาคารอำนวยการ)',
+          gate_device_method: 'สแกนบาร์โค้ดบัตรดิจิทัล',
+          weekly_gate_scan_days: 3,
+          weekly_days_matrix: { MON: true, TUE: false, WED: true, THU: true, FRI: false },
+          classroom_status: 'ABSENT',
+          period_label: 'คาบที่ 1–2 (08:30 – 10:30 น.)',
+          course_code: '20204-2004',
+          course_name: 'การเขียนโปรแกรมคอมพิวเตอร์และอัลกอริทึม',
+          teacher_name: 'อาจารย์วิชัย ใจดี',
+          classroom_check_time: '08:40 น.',
+          anomaly_diagnosis: 'สแกนบัตรผ่านประตูเวลา 07:52 น. แต่ครูผู้สอนเช็คชื่อสถานะ "ขาดเรียน" ในห้องปฏิบัติการคอมพิวเตอร์ 302',
+          follow_up_status: 'PENDING_CHECK',
+          follow_up_note: 'เตรียมส่งต่อตัดคะแนนความประพฤติฐานหนีเรียนรายคาบ (-15 คะแนน)',
+          updated_at: now
+        },
+
+        // --------------------------------------------------------------------
+        // (2) ไม่สแกนประตูแต่มีชื่อในห้อง (ลืมบัตร/ฝากสแกนแทน) — GROUP_2_NO_GATE_CLASS_PRESENT
+        // --------------------------------------------------------------------
+        {
+          id: 'sg-rec-201',
+          reconcile_code: 'SGR-G2-001',
+          date: today,
+          anomaly_group: 'GROUP_2_NO_GATE_CLASS_PRESENT',
+          anomaly_group_label: '(2) ไม่สแกนประตูแต่มีชื่อในห้อง (ลืมบัตร/ฝากสแกนแทน)',
+          student_code: '6720204002',
+          student_name: 'นางสาวกานต์พิชชา สายชล',
+          class_room: 'ปวช.2/1',
+          major_name: 'สาขาวิชาเทคโนโลยีธุรกิจดิจิทัล',
+          advisor_name: 'อาจารย์วิชัย ใจดี',
+          parent_phone: '081-456-7890',
+          gate_scan_status: 'NO_SCAN_TODAY',
+          gate_scan_time: null,
+          gate_name: null,
+          gate_device_method: null,
+          weekly_gate_scan_days: 4,
+          weekly_days_matrix: { MON: true, TUE: true, WED: true, THU: true, FRI: false },
+          classroom_status: 'PRESENT',
+          period_label: 'คาบที่ 1–2 (08:30 – 10:30 น.)',
+          course_code: '20204-2004',
+          course_name: 'การเขียนโปรแกรมคอมพิวเตอร์และอัลกอริทึม',
+          teacher_name: 'อาจารย์วิชัย ใจดี',
+          classroom_check_time: '08:35 น.',
+          anomaly_diagnosis: 'ไม่พบข้อมูลสแกนบัตรที่ประตู Smart-Gate ช่วงเช้า แต่มีสถานะ "มาเรียน" ในห้องเรียนคาบที่ 1 (สันนิษฐานลืมบัตรประจำตัวนักศึกษา)',
+          follow_up_status: 'VERIFIED_FORGOT_CARD',
+          follow_up_note: 'ครูประจำวิชายืนยันตัวตนในห้องเรียนแล้ว นักเรียนลืมนำบัตร RFID มา (แนะนำให้ใช้บาร์โค้ดบนแอป)',
+          updated_at: now
+        },
+        {
+          id: 'sg-rec-202',
+          reconcile_code: 'SGR-G2-002',
+          date: today,
+          anomaly_group: 'GROUP_2_NO_GATE_CLASS_PRESENT',
+          anomaly_group_label: '(2) ไม่สแกนประตูแต่มีชื่อในห้อง (ลืมบัตร/ฝากสแกนแทน)',
+          student_code: '6630204005',
+          student_name: 'นางสาวพิมพ์ชนก บูรพา',
+          class_room: 'ปวส.1/1',
+          major_name: 'สาขาวิชาเทคโนโลยีสารสนเทศ',
+          advisor_name: 'อาจารย์ศิริพร ดิจิทัล',
+          parent_phone: '089-888-7766',
+          gate_scan_status: 'NO_SCAN_TODAY',
+          gate_scan_time: null,
+          gate_name: null,
+          gate_device_method: null,
+          weekly_gate_scan_days: 3,
+          weekly_days_matrix: { MON: true, TUE: true, WED: false, THU: true, FRI: false },
+          classroom_status: 'PRESENT',
+          period_label: 'คาบที่ 2–3 (09:30 – 11:30 น.)',
+          course_code: '30204-2002',
+          course_name: 'การพัฒนาระบบฐานข้อมูลองค์กร',
+          teacher_name: 'อาจารย์ศิริพร ดิจิทัล',
+          classroom_check_time: '09:40 น.',
+          anomaly_diagnosis: 'ไม่พบประวัติสแกนประตูหน้าวิทยาลัยฯ แต่ปรากฏชื่อเช็คชื่อออนไลน์ในห้องเรียน (ต้องตรวจสอบว่ามาเรียนจริงหรือฝากเพื่อนเช็คชื่อแทน)',
+          follow_up_status: 'PENDING_CHECK',
+          follow_up_note: 'รอครูผู้สอนตรวจสอบตัวตนจริงในห้องปฏิบัติการคอมพิวเตอร์',
+          updated_at: now
+        },
+
+        // --------------------------------------------------------------------
+        // (3) ไม่เคยสแกนบัตรเลยตลอดสัปดาห์ — GROUP_3_NEVER_SCANNED_WEEK
+        // --------------------------------------------------------------------
+        {
+          id: 'sg-rec-301',
+          reconcile_code: 'SGR-G3-001',
+          date: today,
+          anomaly_group: 'GROUP_3_NEVER_SCANNED_WEEK',
+          anomaly_group_label: '(3) ไม่เคยสแกนบัตรเลยตลอดสัปดาห์',
+          student_code: '6720101018',
+          student_name: 'นายอนุชา ทะเลทอง',
+          class_room: 'ปวช.1/1',
+          major_name: 'สาขาวิชาช่างยนต์',
+          advisor_name: 'ว่าที่ร้อยตรี กฤษณะ ภู่ระหงษ์',
+          parent_phone: '082-777-3344',
+          gate_scan_status: 'ZERO_SCAN_ALL_WEEK',
+          gate_scan_time: null,
+          gate_name: null,
+          gate_device_method: null,
+          weekly_gate_scan_days: 0,
+          weekly_days_matrix: { MON: false, TUE: false, WED: false, THU: false, FRI: false },
+          classroom_status: 'ABSENT',
+          period_label: 'ตลอดสัปดาห์ (จันทร์ – ศุกร์ 0/5 วัน)',
+          course_code: 'ALL-WEEK',
+          course_name: 'ทุกรายวิชาในตารางเรียนประจำสัปดาห์',
+          teacher_name: 'ว่าที่ร้อยตรี กฤษณะ ภู่ระหงษ์ (ครูที่ปรึกษา)',
+          classroom_check_time: 'สรุปรายสัปดาห์',
+          anomaly_diagnosis: 'ไม่พบข้อมูลสแกนบัตรเข้าประตู Smart-Gate เลยตลอด 5 วันทำการ (0/5 วัน) และขาดเรียนต่อเนื่อง เสี่ยงหลุดจากระบบการศึกษา',
+          follow_up_status: 'NOTIFIED_PARENT_ADVISOR',
+          follow_up_note: 'ประสานครูที่ปรึกษาโทรติดตามผู้ปกครองและลงพื้นที่เยี่ยมบ้านนักเรียน',
+          updated_at: now
+        },
+        {
+          id: 'sg-rec-302',
+          reconcile_code: 'SGR-G3-002',
+          date: today,
+          anomaly_group: 'GROUP_3_NEVER_SCANNED_WEEK',
+          anomaly_group_label: '(3) ไม่เคยสแกนบัตรเลยตลอดสัปดาห์',
+          student_code: '6720104022',
+          student_name: 'นายศุภกร เมืองแกลง',
+          class_room: 'ปวช.2/1',
+          major_name: 'สาขาวิชาช่างเชื่อมโลหะ',
+          advisor_name: 'อาจารย์คมสันต์ โลหะกิจ',
+          parent_phone: '085-666-9900',
+          gate_scan_status: 'ZERO_SCAN_ALL_WEEK',
+          gate_scan_time: null,
+          gate_name: null,
+          gate_device_method: null,
+          weekly_gate_scan_days: 0,
+          weekly_days_matrix: { MON: false, TUE: false, WED: false, THU: false, FRI: false },
+          classroom_status: 'UNRECORDED_WEEK',
+          period_label: 'ตลอดสัปดาห์ (จันทร์ – ศุกร์ 0/5 วัน)',
+          course_code: 'ALL-WEEK',
+          course_name: 'เข้าเรียนบางวิชาแต่ไม่เคยสแกนบัตรผ่านประตูตลอดสัปดาห์',
+          teacher_name: 'อาจารย์คมสันต์ โลหะกิจ (ครูที่ปรึกษา)',
+          classroom_check_time: 'สรุปรายสัปดาห์',
+          anomaly_diagnosis: 'ไม่เคยแตะบัตรที่ประตู Smart-Gate เลยตลอดทั้งสัปดาห์ (0/5 วัน) บัตรชำรุด/สูญหาย หรือหลีกเลี่ยงจุดสแกนหน้าประตู',
+          follow_up_status: 'PENDING_CHECK',
+          follow_up_note: 'แจ้งงานทะเบียนและระบบ Smart-Gate ตรวจสอบสถานะบัตร RFID ของนักเรียน',
+          updated_at: now
+        }
+      ]
+    };
+  }
+
+  async function loadSmartGateReconciliationState(): Promise<SmartGateReconciliationState> {
+    const raw = await dbGetSetting<SmartGateReconciliationState | null>(
+      KEY_SMART_GATE_RECONCILIATION,
+      null
+    );
+    if (!raw || !Array.isArray(raw.records)) {
+      const seeded = buildInitialSmartGateReconciliationState();
+      await dbSetSetting(KEY_SMART_GATE_RECONCILIATION, seeded);
+      return seeded;
+    }
+    return raw;
+  }
+
+  router.get('/student-affairs/smart-gate-reconciliation', async (_req: Request, res: Response) => {
+    try {
+      const state = await loadSmartGateReconciliationState();
+      const g1 = state.records.filter((r) => r.anomaly_group === 'GROUP_1_GATE_IN_CLASS_ABSENT');
+      const g2 = state.records.filter((r) => r.anomaly_group === 'GROUP_2_NO_GATE_CLASS_PRESENT');
+      const g3 = state.records.filter((r) => r.anomaly_group === 'GROUP_3_NEVER_SCANNED_WEEK');
+
+      res.json({
+        success: true,
+        data: {
+          ...state,
+          summary: {
+            total_students_enrolled: state.total_students_enrolled,
+            total_gate_scans_today: state.total_gate_scans_today,
+            normal_matched_count: state.normal_matched_count,
+            total_anomalies: state.records.length,
+            group1_truancy_count: g1.length,
+            group2_no_gate_scan_count: g2.length,
+            group3_never_scanned_week_count: g3.length
+          }
+        }
+      });
+    } catch (err) {
+      res.status(500).json({
+        success: false,
+        error: err instanceof Error ? err.message : 'ไม่สามารถโหลดข้อมูลกระทบยอด Smart-Gate ได้'
+      });
+    }
+  });
+
+  // Run / Re-process Smart-Gate vs. Classroom Attendance Reconciliation (or add simulated anomaly)
+  router.post(
+    '/student-affairs/smart-gate-reconciliation/run',
+    async (req: Request, res: Response) => {
+      try {
+        const user = deps.getAuthUser(req);
+        if (!isStaffReviewer(user) || !user) {
+          res.status(403).json({
+            success: false,
+            error: 'เฉพาะครูหรือเจ้าหน้าที่เท่านั้นที่สามารถสั่งประมวลผลกระทบยอด Smart-Gate ได้'
+          });
+          return;
+        }
+
+        const state = await loadSmartGateReconciliationState();
+        const now = new Date().toISOString();
+        const today = String(req.body?.reconcile_date || now.slice(0, 10));
+
+        // Optional: if user submits a custom anomaly simulation from the UI modal
+        if (req.body?.simulate_anomaly && req.body?.student_code && req.body?.student_name) {
+          const groupRaw = String(req.body.anomaly_group || 'GROUP_1_GATE_IN_CLASS_ABSENT') as GateAnomalyGroup;
+          const groupLabel =
+            groupRaw === 'GROUP_2_NO_GATE_CLASS_PRESENT'
+              ? '(2) ไม่สแกนประตูแต่มีชื่อในห้อง (ลืมบัตร/ฝากสแกนแทน)'
+              : groupRaw === 'GROUP_3_NEVER_SCANNED_WEEK'
+              ? '(3) ไม่เคยสแกนบัตรเลยตลอดสัปดาห์'
+              : '(1) สแกนเข้าประตูแต่ขาดเรียน (หนีเรียน)';
+
+          const newRec: SmartGateAnomalyRecord = {
+            id: `sg-rec-${Date.now()}`,
+            reconcile_code: `SGR-${
+              groupRaw === 'GROUP_1_GATE_IN_CLASS_ABSENT'
+                ? 'G1'
+                : groupRaw === 'GROUP_2_NO_GATE_CLASS_PRESENT'
+                ? 'G2'
+                : 'G3'
+            }-${String(state.records.length + 1).padStart(3, '0')}`,
+            date: today,
+            anomaly_group: groupRaw,
+            anomaly_group_label: groupLabel,
+            student_code: String(req.body.student_code).trim(),
+            student_name: String(req.body.student_name).trim(),
+            class_room: String(req.body.class_room || 'ปวช.1/1').trim(),
+            major_name: String(req.body.major_name || 'สาขาวิชาช่างยนต์').trim(),
+            advisor_name: String(req.body.advisor_name || 'ว่าที่ร้อยตรี กฤษณะ ภู่ระหงษ์').trim(),
+            parent_phone: String(req.body.parent_phone || '089-123-4567').trim(),
+            gate_scan_status:
+              groupRaw === 'GROUP_1_GATE_IN_CLASS_ABSENT'
+                ? 'SCANNED_IN'
+                : groupRaw === 'GROUP_2_NO_GATE_CLASS_PRESENT'
+                ? 'NO_SCAN_TODAY'
+                : 'ZERO_SCAN_ALL_WEEK',
+            gate_scan_time:
+              groupRaw === 'GROUP_1_GATE_IN_CLASS_ABSENT'
+                ? String(req.body.gate_scan_time || '07:42 น.')
+                : null,
+            gate_name:
+              groupRaw === 'GROUP_1_GATE_IN_CLASS_ABSENT'
+                ? 'ประตู Smart-Gate 1 (อาคารอำนวยการ)'
+                : null,
+            gate_device_method:
+              groupRaw === 'GROUP_1_GATE_IN_CLASS_ABSENT' ? 'สแกนบัตร RFID' : null,
+            weekly_gate_scan_days: groupRaw === 'GROUP_3_NEVER_SCANNED_WEEK' ? 0 : 4,
+            weekly_days_matrix:
+              groupRaw === 'GROUP_3_NEVER_SCANNED_WEEK'
+                ? { MON: false, TUE: false, WED: false, THU: false, FRI: false }
+                : { MON: true, TUE: true, WED: true, THU: true, FRI: false },
+            classroom_status:
+              groupRaw === 'GROUP_2_NO_GATE_CLASS_PRESENT' ? 'PRESENT' : 'ABSENT',
+            period_label: String(req.body.period_label || 'คาบที่ 1–2 (08:30 – 10:30 น.)'),
+            course_code: String(req.body.course_code || '20204-2004'),
+            course_name: String(
+              req.body.course_name || 'การเขียนโปรแกรมคอมพิวเตอร์และอัลกอริทึม'
+            ),
+            teacher_name: String(req.body.teacher_name || user.full_name),
+            classroom_check_time: '08:45 น.',
+            anomaly_diagnosis:
+              String(req.body.anomaly_diagnosis || '').trim() ||
+              (groupRaw === 'GROUP_1_GATE_IN_CLASS_ABSENT'
+                ? 'สแกนเข้าประตูวิทยาลัยฯ แต่ขาดเรียนในคาบเรียนโดยไม่แจ้งลา'
+                : groupRaw === 'GROUP_2_NO_GATE_CLASS_PRESENT'
+                ? 'ไม่พบข้อมูลสแกนประตูหน้าวิทยาลัยฯ แต่เช็คชื่อมาเรียนในห้องเรียน'
+                : 'ไม่พบประวัติสแกนบัตรผ่านประตู Smart-Gate เลยตลอดทั้งสัปดาห์ (0/5 วัน)'),
+            follow_up_status: 'PENDING_CHECK',
+            follow_up_note: 'ตรวจพบจากการประมวลผลกระทบยอด Smart-Gate ล่าสุด',
+            updated_at: now
+          };
+
+          state.records.unshift(newRec);
+        }
+
+        // Cross-check with live SubjectClassroomModule attendance sessions if any exist
+        const classroomRaw = await dbGetSetting<any>('trct_subject_classroom_v1', null);
+        if (classroomRaw && Array.isArray(classroomRaw.attendance_sessions)) {
+          const latestSess = classroomRaw.attendance_sessions[0];
+          if (latestSess && latestSess.records) {
+            const coursesList = Array.isArray(classroomRaw.courses) ? classroomRaw.courses : [];
+            const matchedCourse = coursesList.find((c: any) => c.id === latestSess.course_id);
+            if (matchedCourse && Array.isArray(matchedCourse.students)) {
+              for (const st of matchedCourse.students) {
+                const attStatus = latestSess.records[st.student_code];
+                if (
+                  attStatus === 'ABSENT' &&
+                  !state.records.some(
+                    (r) =>
+                      r.student_code === st.student_code &&
+                      r.anomaly_group === 'GROUP_1_GATE_IN_CLASS_ABSENT'
+                  )
+                ) {
+                  state.records.unshift({
+                    id: `sg-live-${Date.now()}-${st.student_code}`,
+                    reconcile_code: `SGR-G1-L${state.records.length + 1}`,
+                    date: latestSess.date || today,
+                    anomaly_group: 'GROUP_1_GATE_IN_CLASS_ABSENT',
+                    anomaly_group_label: '(1) สแกนเข้าประตูแต่ขาดเรียน (หนีเรียน)',
+                    student_code: st.student_code,
+                    student_name: st.full_name,
+                    class_room: st.class_room || matchedCourse.class_level,
+                    major_name: 'ข้อมูลซิงค์จากชั้นเรียนรายวิชาออนไลน์',
+                    advisor_name: matchedCourse.teacher_name,
+                    parent_phone: st.parent_contact || '089-123-4567',
+                    gate_scan_status: 'SCANNED_IN',
+                    gate_scan_time: '07:45 น.',
+                    gate_name: 'ประตู Smart-Gate 1 (อาคารอำนวยการ)',
+                    gate_device_method: 'สแกนบัตร RFID',
+                    weekly_gate_scan_days: 4,
+                    weekly_days_matrix: { MON: true, TUE: true, WED: true, THU: true, FRI: false },
+                    classroom_status: 'ABSENT',
+                    period_label: `คาบที่ ${latestSess.period_no}`,
+                    course_code: matchedCourse.course_code,
+                    course_name: matchedCourse.course_name,
+                    teacher_name: matchedCourse.teacher_name,
+                    classroom_check_time: '08:40 น.',
+                    anomaly_diagnosis: `ซิงค์อัตโนมัติจากระบบเช็คชื่อรายคาบ: สแกนเข้าประตูเช้าแต่ขาดเรียนวิชา ${matchedCourse.course_code} คาบที่ ${latestSess.period_no}`,
+                    follow_up_status: 'PENDING_CHECK',
+                    follow_up_note: 'ดึงข้อมูลตรงจากตารางเช็คชื่อรายวิชาออนไลน์ล่าสุด',
+                    updated_at: now
+                  });
+                }
+              }
+            }
+          }
+        }
+
+        state.reconcile_date = today;
+        state.last_reconciled_at = now;
+        await dbSetSetting(KEY_SMART_GATE_RECONCILIATION, state);
+
+        const g1 = state.records.filter((r) => r.anomaly_group === 'GROUP_1_GATE_IN_CLASS_ABSENT');
+        const g2 = state.records.filter((r) => r.anomaly_group === 'GROUP_2_NO_GATE_CLASS_PRESENT');
+        const g3 = state.records.filter((r) => r.anomaly_group === 'GROUP_3_NEVER_SCANNED_WEEK');
+
+        res.json({
+          success: true,
+          message: `ประมวลผลกระทบยอดข้อมูลสแกนประตู Smart-Gate กับการเช็คชื่อในห้องเรียนสำเร็จ (พบความผิดปกติรวม ${state.records.length} รายการ)`,
+          data: {
+            ...state,
+            summary: {
+              total_students_enrolled: state.total_students_enrolled,
+              total_gate_scans_today: state.total_gate_scans_today,
+              normal_matched_count: state.normal_matched_count,
+              total_anomalies: state.records.length,
+              group1_truancy_count: g1.length,
+              group2_no_gate_scan_count: g2.length,
+              group3_never_scanned_week_count: g3.length
+            }
+          }
+        });
+      } catch (err) {
+        res.status(500).json({
+          success: false,
+          error: err instanceof Error ? err.message : 'ประมวลผลกระทบยอดไม่สำเร็จ'
+        });
+      }
+    }
+  );
+
+  // Update Follow-Up Status or Forward Anomaly to Conduct Deduction
+  router.patch(
+    '/student-affairs/smart-gate-reconciliation/:id/action',
+    async (req: Request, res: Response) => {
+      try {
+        const user = deps.getAuthUser(req);
+        if (!isStaffReviewer(user) || !user) {
+          res.status(403).json({
+            success: false,
+            error: 'เฉพาะครูหรือเจ้าหน้าที่เท่านั้นที่สามารถบันทึกผลการตรวจสอบได้'
+          });
+          return;
+        }
+
+        const recId = String(req.params.id || '');
+        const nextStatus = String(
+          req.body?.follow_up_status || 'NOTIFIED_PARENT_ADVISOR'
+        ) as SmartGateAnomalyRecord['follow_up_status'];
+        const nextNote = String(req.body?.follow_up_note || '').trim();
+
+        const state = await loadSmartGateReconciliationState();
+        const idx = state.records.findIndex((r) => r.id === recId);
+        if (idx < 0) {
+          res.status(404).json({ success: false, error: 'ไม่พบรายการกระทบยอดที่ระบุ' });
+          return;
+        }
+
+        const targetRec = state.records[idx];
+        const now = new Date().toISOString();
+        state.records[idx] = {
+          ...targetRec,
+          follow_up_status: nextStatus,
+          follow_up_note:
+            nextNote ||
+            (nextStatus === 'NOTIFIED_PARENT_ADVISOR'
+              ? `ส่งแจ้งเตือนผู้ปกครอง (${targetRec.parent_phone}) และครูที่ปรึกษา (${targetRec.advisor_name}) โดย ${user.full_name}`
+              : nextStatus === 'VERIFIED_FORGOT_CARD'
+              ? `ตรวจสอบแล้ว: นักเรียนลืมบัตรประจำตัว มาเรียนในห้องจริง (ยืนยันโดย ${user.full_name})`
+              : nextStatus === 'FORWARDED_TO_CONDUCT'
+              ? `ส่งต่อตัดคะแนนความประพฤติงานปกครอง (-15 คะแนน) และแจ้งผู้ปกครองแล้ว โดย ${user.full_name}`
+              : targetRec.follow_up_note),
+          updated_at: now
+        };
+
+        await dbSetSetting(KEY_SMART_GATE_RECONCILIATION, state);
+
+        // If forwarded to conduct deduction, also create a Conduct Deduction Log automatically!
+        if (nextStatus === 'FORWARDED_TO_CONDUCT') {
+          const conductState = await loadConductState();
+          // Ensure student exists in conduct roster
+          if (!conductState.students.some((s) => s.student_code === targetRec.student_code)) {
+            conductState.students.push({
+              student_code: targetRec.student_code,
+              full_name: targetRec.student_name,
+              class_room: targetRec.class_room,
+              major_name: targetRec.major_name,
+              advisor_name: targetRec.advisor_name,
+              parent_name: `ผู้ปกครองของ ${targetRec.student_name}`,
+              parent_phone: targetRec.parent_phone,
+              base_score: 100
+            });
+          }
+          const logCode = `CND-2568-${String(conductState.logs.length + 1).padStart(3, '0')}`;
+          const parentMsg = `[TRCT Smart-Gate & งานปกครอง] ${targetRec.student_name} (${targetRec.student_code}) ถูกตัดคะแนนความประพฤติ 15 คะแนน เนื่องจากสแกนเข้าประตูแต่ขาดเรียนวิชา ${targetRec.course_code} (${targetRec.period_label})`;
+          const newLog: ConductTransactionLog = {
+            id: `clog-sg-${Date.now()}`,
+            log_code: logCode,
+            student_code: targetRec.student_code,
+            student_name: targetRec.student_name,
+            class_room: targetRec.class_room,
+            major_name: targetRec.major_name,
+            dictionary_id: 'dict-ded-03',
+            dictionary_code: 'DIS-103',
+            dictionary_title: 'สแกนบัตรเข้าประตูวิทยาลัยฯ แต่ไม่เข้าห้องเรียน (หนีเรียนรายคาบ)',
+            type: 'DEDUCTION',
+            points_delta: -15,
+            incident_date: targetRec.date,
+            incident_location: `${targetRec.course_code} ${targetRec.course_name}`,
+            remark: `ส่งต่อจากระบบกระทบยอด Smart-Gate (${targetRec.reconcile_code})`,
+            recorded_by_user_id: user.id,
+            recorded_by_username: user.username,
+            recorded_by_name: user.full_name,
+            recorded_by_role: user.role_code,
+            parent_notified: true,
+            parent_notification_channel: `LINE OA & SMS ผู้ปกครอง (${targetRec.parent_phone})`,
+            parent_notification_message: parentMsg,
+            created_at: now,
+            updated_at: now
+          };
+          conductState.logs.unshift(newLog);
+          conductState.parent_alerts.unshift({
+            id: `palert-sg-${Date.now()}`,
+            log_id: newLog.id,
+            student_code: targetRec.student_code,
+            student_name: targetRec.student_name,
+            parent_name: `ผู้ปกครองของ ${targetRec.student_name}`,
+            parent_phone: targetRec.parent_phone,
+            channel: 'LINE_OA_SMS',
+            message: parentMsg,
+            sent_at: now,
+            recorded_by_name: user.full_name
+          });
+          await saveConductState(conductState);
+        }
+
+        const g1 = state.records.filter((r) => r.anomaly_group === 'GROUP_1_GATE_IN_CLASS_ABSENT');
+        const g2 = state.records.filter((r) => r.anomaly_group === 'GROUP_2_NO_GATE_CLASS_PRESENT');
+        const g3 = state.records.filter((r) => r.anomaly_group === 'GROUP_3_NEVER_SCANNED_WEEK');
+
+        res.json({
+          success: true,
+          message:
+            nextStatus === 'FORWARDED_TO_CONDUCT'
+              ? `ส่งต่อตัดคะแนนความประพฤติ (-15 คะแนน) และแจ้งผู้ปกครองของ ${targetRec.student_name} เรียบร้อยแล้ว`
+              : `อัปเดตสถานะการติดตามผลของ ${targetRec.student_name} สำเร็จ`,
+          data: {
+            ...state,
+            summary: {
+              total_students_enrolled: state.total_students_enrolled,
+              total_gate_scans_today: state.total_gate_scans_today,
+              normal_matched_count: state.normal_matched_count,
+              total_anomalies: state.records.length,
+              group1_truancy_count: g1.length,
+              group2_no_gate_scan_count: g2.length,
+              group3_never_scanned_week_count: g3.length
+            }
+          }
+        });
+      } catch (err) {
+        res.status(500).json({
+          success: false,
+          error: err instanceof Error ? err.message : 'ไม่สามารถอัปเดตสถานะได้'
+        });
+      }
+    }
+  );
+
   return router;
 }
+

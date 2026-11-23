@@ -74,6 +74,8 @@ import { LineArchiveComplaintsView } from './components/line-archive/LineArchive
 import { SmartDressCodeCctvView } from './components/dress-code/SmartDressCodeCctvView.tsx';
 import { BackupRecoveryCenterView } from './components/backup/BackupRecoveryCenterView.tsx';
 import { SubjectClassroomModule } from './components/SubjectClassroomModule.tsx';
+import { StudentConductDisciplineView } from './components/student-affairs/StudentConductDisciplineView.tsx';
+import { SmartGateReconciliationView } from './components/student-affairs/SmartGateReconciliationView.tsx';
 export type { EnrichedAuthUser };
 import {
   RoleTaskDelegationView,
@@ -177,6 +179,8 @@ export function getAllowedTabsForUser(
       'smart_dress_code_cctv',
       'scholarship_portal',
       'rotc_registration',
+      'student_conduct_discipline',
+      'smart_gate_reconciliation',
       'multi_email_hub',
       'line_archive_complaints',
       'trct_heritage_timeline',
@@ -217,6 +221,8 @@ export function getAllowedTabsForUser(
       'smart_dress_code_cctv',
       'scholarship_portal',
       'rotc_registration',
+      'student_conduct_discipline',
+      'smart_gate_reconciliation',
       'multi_email_hub',
       'line_archive_complaints',
       'trct_heritage_timeline',
@@ -282,6 +288,8 @@ export function getAllowedTabsForUser(
         'smart_dress_code_cctv',
         'scholarship_portal',
         'rotc_registration',
+        'student_conduct_discipline',
+        'smart_gate_reconciliation',
         'trct_heritage_timeline',
         'annual_statistics_archive',
         'workflow',
@@ -320,6 +328,8 @@ export function getAllowedTabsForUser(
       'smart_dress_code_cctv',
       'scholarship_portal',
       'rotc_registration',
+      'student_conduct_discipline',
+      'smart_gate_reconciliation',
       'trct_heritage_timeline',
       'annual_statistics_archive',
       'it_mis_center',
@@ -1089,6 +1099,14 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
             {effectiveTab === 'rotc_registration' && (
               <RotcRegistrationView currentUser={effectiveUser} onShowToast={showToast} />
+            )}
+
+            {effectiveTab === 'student_conduct_discipline' && (
+              <StudentConductDisciplineView currentUser={effectiveUser} onShowToast={showToast} />
+            )}
+
+            {effectiveTab === 'smart_gate_reconciliation' && (
+              <SmartGateReconciliationView currentUser={effectiveUser} onShowToast={showToast} />
             )}
 
             {effectiveTab === 'e_recruitment' && (

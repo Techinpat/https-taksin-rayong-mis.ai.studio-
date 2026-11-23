@@ -90,6 +90,8 @@ const ALL_SIDEBAR_TABS: {
   { id: 'smart_dress_code_cctv', label: 'ระบบ AI ตรวจจับการแต่งกายและระเบียบวินัย (Smart Dress-Code & CCTV Analytics)', shortLabel: 'ระบบ AI ตรวจจับการแต่งกายและระเบียบวินัย (Smart Dress-Code & CCTV Analytics)', group: 'กลุ่มงานกิจการนักเรียน / งานบุคคล', icon: Camera },
   { id: 'scholarship_portal', label: 'ระบบยื่นขอทุนการศึกษา (Scholarship Portal)', shortLabel: 'ระบบยื่นขอทุนการศึกษา (Scholarship Portal)', group: 'กลุ่มงานพัฒนานักเรียน นักศึกษา', icon: Award },
   { id: 'rotc_registration', label: 'ระบบรับสมัครนักศึกษาวิชาทหาร (รด.)', shortLabel: 'ระบบรับสมัครนักศึกษาวิชาทหาร (รด.)', group: 'กลุ่มงานพัฒนานักเรียน นักศึกษา', icon: Shield },
+  { id: 'student_conduct_discipline', label: 'ระบบงานปกครองและคะแนนความประพฤติ (Student Conduct & Discipline)', shortLabel: 'ระบบงานปกครองและคะแนนความประพฤติ', group: 'กลุ่มงานพัฒนานักเรียน นักศึกษา', icon: ShieldCheck },
+  { id: 'smart_gate_reconciliation', label: 'ระบบกระทบยอดเวลาสแกนประตูและเข้าห้องเรียน (Smart-Gate Reconciliation)', shortLabel: 'กระทบยอดสแกนประตู & ห้องเรียน (Smart-Gate)', group: 'กลุ่มงานพัฒนานักเรียน นักศึกษา', icon: Radar },
   { id: 'gps_tracking', label: 'ติดตามพิกัด GPS & SOS', shortLabel: 'ติดตามพิกัด GPS & SOS', group: 'ดูแลผู้เรียนและความปลอดภัย', icon: Radar },
   { id: 'student_registry', label: 'ทะเบียนนักเรียน ศธ.02', shortLabel: 'ทะเบียนนักเรียน ศธ.02', group: 'ดูแลผู้เรียนและความปลอดภัย', icon: GraduationCap },
   { id: 'std02_sync', label: 'เชื่อมต่อระบบ ศธ.02 (STD02 Sync)', shortLabel: 'เชื่อมต่อระบบ ศธ.02 (STD02 Sync)', group: 'ดูแลผู้เรียนและความปลอดภัย', icon: RefreshCw },
