@@ -26,6 +26,22 @@ export const initialRoles: Role[] = [
     description: 'ดูแลภาพรวม อนุมัติการปรับปรุงโครงสร้าง และกำกับติดตามตามที่ได้รับมอบหมาย'
   },
   {
+    id: 'role-pao-education',
+    code: 'PAO_EDUCATION',
+    name_th: 'กองการศึกษา ศาสนา และวัฒนธรรม (ต้นสังกัด อบจ.ระยอง • Read-Only)',
+    name_en: 'PAO Division of Education, Religion and Culture (Read-Only Oversight)',
+    tier_level: 2,
+    description: 'หน่วยงานต้นสังกัด อบจ.ระยอง (Read-Only) ดูรายงานสถิติผู้เรียน 10 สาขาวิชา อัตราเข้าเรียน/การสอน ผลสัมฤทธิ์ และความพร้อมประกันคุณภาพ IQA/EQA'
+  },
+  {
+    id: 'role-pao-strategy',
+    code: 'PAO_STRATEGY',
+    name_th: 'สำนักยุทธศาสตร์และงบประมาณ (ต้นสังกัด อบจ.ระยอง • Read-Only)',
+    name_en: 'PAO Bureau of Strategy and Budget (Read-Only Oversight)',
+    tier_level: 2,
+    description: 'หน่วยงานต้นสังกัด อบจ.ระยอง (Read-Only) ดูรายงานแผนพัฒนา 5 ปี แผนปฏิบัติการประจำปี สถานะโครงการรายไตรมาส และการเบิกจ่ายงบประมาณ'
+  },
+  {
     id: 'role-dept-admin',
     code: 'DEPARTMENT_ADMIN',
     name_th: 'ผู้ดูแลประจำกลุ่มงาน (Department Admin)',

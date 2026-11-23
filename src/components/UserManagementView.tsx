@@ -133,8 +133,10 @@ function classifyUserCategory(u: User): Exclude<UserCategoryType, 'ALL'> {
   if (
     role === 'SUPER_ADMIN' ||
     role === 'DEPUTY_ADMIN' ||
+    role === 'PAO_EDUCATION' ||
+    role === 'PAO_STRATEGY' ||
     role === 'DEPARTMENT_ADMIN' ||
-    /ผู้อำนวยการ|นายก|หัวหน้ากลุ่มงาน|ผู้บริหาร|แอดมินหลัก|แอดมินรอง/i.test(pos)
+    /ผู้อำนวยการ|นายก|หัวหน้ากลุ่มงาน|ผู้บริหาร|แอดมินหลัก|แอดมินรอง|กองการศึกษา|สำนักยุทธศาสตร์/i.test(pos)
   ) {
     return 'EXECUTIVE';
   }
@@ -297,6 +299,60 @@ export const UserManagementView: React.FC<UserManagementViewProps> = ({
         };
         byId.set(id, item);
         seenFullNames.add(cleanName);
+      }
+    }
+
+    // 2.1 Ensure Provincial Oversight Agency Roles (กองการศึกษาฯ & สำนักยุทธศาสตร์ฯ) accounts exist
+    const provincialOversightAccounts: Array<{
+      id: string;
+      username: string;
+      full_name: string;
+      position_title: string;
+      email: string;
+      role_id: string;
+      role_code: 'PAO_EDUCATION' | 'PAO_STRATEGY';
+    }> = [
+      {
+        id: 'usr-pao-education-oversight',
+        username: 'pao_education_rayong',
+        full_name: 'ผู้อำนวยการกองการศึกษา ศาสนา และวัฒนธรรม (อบจ.ระยอง)',
+        position_title: 'กองการศึกษา ศาสนา และวัฒนธรรม (หน่วยงานต้นสังกัด • Read-Only)',
+        email: 'education.oversight@rayongpao.go.th',
+        role_id: 'role-pao-education',
+        role_code: 'PAO_EDUCATION',
+      },
+      {
+        id: 'usr-pao-strategy-oversight',
+        username: 'pao_strategy_rayong',
+        full_name: 'ผู้อำนวยการสำนักยุทธศาสตร์และงบประมาณ (อบจ.ระยอง)',
+        position_title: 'สำนักยุทธศาสตร์และงบประมาณ (หน่วยงานต้นสังกัด • Read-Only)',
+        email: 'strategy.oversight@rayongpao.go.th',
+        role_id: 'role-pao-strategy',
+        role_code: 'PAO_STRATEGY',
+      },
+    ];
+    for (const paoAcc of provincialOversightAccounts) {
+      if (!seenFullNames.has(paoAcc.full_name)) {
+        const ov = userOverrides[paoAcc.id] || {};
+        const item: User = {
+          id: paoAcc.id,
+          username: paoAcc.username,
+          full_name: paoAcc.full_name,
+          position_title: paoAcc.position_title,
+          email: paoAcc.email,
+          phone: '038-617-430',
+          role_id: paoAcc.role_id,
+          role_code: paoAcc.role_code,
+          department_id: undefined,
+          is_active: true,
+          status: 'active',
+          deleted_at: null,
+          user_category: 'EXECUTIVE',
+          created_at: '2026-01-01T00:00:00.000Z',
+          ...ov,
+        };
+        byId.set(paoAcc.id, item);
+        seenFullNames.add(paoAcc.full_name);
       }
     }
 
@@ -2265,14 +2321,39 @@ export const UserManagementView: React.FC<UserManagementViewProps> = ({
                       onChange={(e) => setEditRoleId(e.target.value)}
                       className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs text-slate-900 focus:outline-none focus:border-[#0F2C59] focus:bg-white"
                     >
-                      {(isSuperAdmin
-                        ? roles
-                        : roles.filter((r) => r.code !== 'SUPER_ADMIN')
-                      ).map((r) => (
-                        <option key={r.id} value={r.id}>
-                          [ระดับ {r.tier_level}] {r.name_th}
-                        </option>
-                      ))}
+                      {(() => {
+                        const baseList = isSuperAdmin
+                          ? [...roles]
+                          : roles.filter((r) => r.code !== 'SUPER_ADMIN');
+                        const requiredOversightRoles: Role[] = [
+                          {
+                            id: 'role-pao-education',
+                            code: 'PAO_EDUCATION',
+                            name_th: 'กองการศึกษา ศาสนา และวัฒนธรรม (หน่วยงานต้นสังกัด • Read-Only)',
+                            name_en: 'PAO Bureau of Education, Religion and Culture (Read-Only)',
+                            tier_level: 2,
+                            description: 'สิทธิ์ผู้บริหารหน่วยงานต้นสังกัด (Read-Only)',
+                          },
+                          {
+                            id: 'role-pao-strategy',
+                            code: 'PAO_STRATEGY',
+                            name_th: 'สำนักยุทธศาสตร์และงบประมาณ (หน่วยงานต้นสังกัด • Read-Only)',
+                            name_en: 'PAO Bureau of Strategy and Budget (Read-Only)',
+                            tier_level: 2,
+                            description: 'สิทธิ์ผู้บริหารหน่วยงานต้นสังกัด (Read-Only)',
+                          },
+                        ];
+                        for (const reqRole of requiredOversightRoles) {
+                          if (!baseList.some((r) => r.code === reqRole.code || r.id === reqRole.id)) {
+                            baseList.push(reqRole);
+                          }
+                        }
+                        return baseList.map((r) => (
+                          <option key={r.id} value={r.id}>
+                            [ระดับ {r.tier_level}] {r.name_th}
+                          </option>
+                        ));
+                      })()}
                     </select>
                   </div>
 

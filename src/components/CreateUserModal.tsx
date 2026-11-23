@@ -72,10 +72,40 @@ export const CreateUserModal: React.FC<CreateUserModalProps> = ({
 
   const canManageUsers = canUserUploadAvatarForAnyone(currentUser);
 
+  const mergedRoles: Role[] = [
+    ...roles,
+    ...(!roles.some((r) => r.code === 'PAO_EDUCATION')
+      ? [
+          {
+            id: 'role-pao-education',
+            code: 'PAO_EDUCATION' as const,
+            name_th: 'กองการศึกษา ศาสนา และวัฒนธรรม (ต้นสังกัด อบจ.ระยอง • Read-Only)',
+            name_en: 'PAO Division of Education, Religion and Culture (Read-Only Oversight)',
+            tier_level: 2 as const,
+            description:
+              'หน่วยงานต้นสังกัด อบจ.ระยอง (สิทธิ์ Read-Only ดูรายงานสถิติผู้เรียน 10 สาขาวิชา อัตราเข้าเรียน/การสอน ผลสัมฤทธิ์ และงานประกันคุณภาพ IQA/EQA)',
+          },
+        ]
+      : []),
+    ...(!roles.some((r) => r.code === 'PAO_STRATEGY')
+      ? [
+          {
+            id: 'role-pao-strategy',
+            code: 'PAO_STRATEGY' as const,
+            name_th: 'สำนักยุทธศาสตร์และงบประมาณ (ต้นสังกัด อบจ.ระยอง • Read-Only)',
+            name_en: 'PAO Bureau of Strategy and Budget (Read-Only Oversight)',
+            tier_level: 2 as const,
+            description:
+              'หน่วยงานต้นสังกัด อบจ.ระยอง (สิทธิ์ Read-Only ดูรายงานแผนพัฒนา 5 ปี แผนปฏิบัติการประจำปี สถานะโครงการรายไตรมาส และการเบิกจ่ายงบประมาณ)',
+          },
+        ]
+      : []),
+  ];
+
   const availableRoles =
     currentUser?.role_code === 'SUPER_ADMIN'
-      ? roles
-      : roles.filter((r) => r.code !== 'SUPER_ADMIN');
+      ? mergedRoles
+      : mergedRoles.filter((r) => r.code !== 'SUPER_ADMIN');
 
   const handleAvatarFileSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];

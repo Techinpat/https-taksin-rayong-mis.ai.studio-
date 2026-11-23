@@ -11,6 +11,8 @@ export type AssignmentStatus = 'ACTIVE' | 'HISTORICAL';
 export type UserRoleCode =
   | 'SUPER_ADMIN'
   | 'DEPUTY_ADMIN'
+  | 'PAO_EDUCATION'
+  | 'PAO_STRATEGY'
   | 'DEPARTMENT_ADMIN'
   | 'MODULE_LEAD'
   | 'STAFF'

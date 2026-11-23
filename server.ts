@@ -137,6 +137,7 @@ import { createSubjectClassroomRouter } from './src/routes/subjectClassroomRoute
 import { createSarabanFinanceResearchRouter } from './src/routes/sarabanFinanceResearchRoutes.ts';
 import { createAcademicTimetableSubRouter } from './src/routes/academicTimetableSubRoutes.ts';
 import { createExternalModulesRouter } from './src/routes/externalModulesRoutes.ts';
+import { createProvincialAndCampusRouter } from './src/routes/provincialAndCampusRoutes.ts';
 import {
   firewallConfig as defaultFirewallConfig,
   securityRuntimeFlags,
@@ -1899,6 +1900,12 @@ const externalModulesRouter = createExternalModulesRouter({
   addAuditLog: dbAddAuditLog
 });
 app.use('/api', externalModulesRouter);
+
+const provincialAndCampusRouter = createProvincialAndCampusRouter({
+  getAuthUser: (req) => (req as AuthedRequest).authUser || null,
+  addAuditLog: dbAddAuditLog
+});
+app.use('/api', provincialAndCampusRouter);
 
 // -----------------------------------------------------------------------------
 // Core Decoupled Architecture & RBAC Endpoints (100% PostgreSQL)

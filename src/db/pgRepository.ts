@@ -47,8 +47,42 @@ export function requirePgPool(): pg.Pool {
 // ============================================================================
 // Roles & Departments
 // ============================================================================
+let provincialRolesEnsured = false;
 export async function dbListRoles(): Promise<Role[]> {
   const pool = requirePgPool();
+  if (!provincialRolesEnsured) {
+    try {
+      await pool.query(`
+        INSERT INTO roles (id, code, name_th, name_en, tier_level, description)
+        VALUES
+          (
+            'role-pao-education',
+            'PAO_EDUCATION',
+            'กองการศึกษา ศาสนา และวัฒนธรรม (ต้นสังกัด อบจ.ระยอง • Read-Only)',
+            'PAO Division of Education, Religion and Culture (Read-Only Oversight)',
+            2,
+            'หน่วยงานต้นสังกัด อบจ.ระยอง (Read-Only) ดูรายงานสถิติผู้เรียน 10 สาขาวิชา อัตราเข้าเรียน/การสอน ผลสัมฤทธิ์ และความพร้อมประกันคุณภาพ IQA/EQA'
+          ),
+          (
+            'role-pao-strategy',
+            'PAO_STRATEGY',
+            'สำนักยุทธศาสตร์และงบประมาณ (ต้นสังกัด อบจ.ระยอง • Read-Only)',
+            'PAO Bureau of Strategy and Budget (Read-Only Oversight)',
+            2,
+            'หน่วยงานต้นสังกัด อบจ.ระยอง (Read-Only) ดูรายงานแผนพัฒนา 5 ปี แผนปฏิบัติการประจำปี สถานะโครงการรายไตรมาส และการเบิกจ่ายงบประมาณ'
+          )
+        ON CONFLICT (id) DO UPDATE SET
+          code = EXCLUDED.code,
+          name_th = EXCLUDED.name_th,
+          name_en = EXCLUDED.name_en,
+          tier_level = EXCLUDED.tier_level,
+          description = EXCLUDED.description;
+      `);
+      provincialRolesEnsured = true;
+    } catch {
+      // Non-fatal if DB is read-only
+    }
+  }
   const res = await pool.query(`SELECT id, code, name_th, name_en, tier_level, description FROM roles ORDER BY tier_level ASC, id ASC`);
   return res.rows;
 }

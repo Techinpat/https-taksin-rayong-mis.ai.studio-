@@ -88,6 +88,14 @@ import {
   loadExternalModulesFromLocal,
   saveExternalModulesToLocal,
 } from './components/external/ExternalModulesManagerView.tsx';
+import {
+  MultiCampusTopSelectorBar,
+  ProvincialExecutiveDashboardView,
+  CampusManagementView,
+  type CampusNetworkNode,
+  loadCampusesFromLocal,
+  saveCampusesToLocal,
+} from './components/provincial/ProvincialAndCampusViews.tsx';
 export type { EnrichedAuthUser };
 import {
   RoleTaskDelegationView,
@@ -136,6 +144,7 @@ export function getAllowedTabsForUser(
           role === 'SUPER_ADMIN' ||
           (tabId !== 'user_analytics' &&
             tabId !== 'backup_recovery' &&
+            tabId !== 'campus_management' &&
             (tabId !== 'external_modules_manager' || role === 'DEPUTY_ADMIN'))
       )
     : [];
@@ -179,6 +188,24 @@ export function getAllowedTabsForUser(
       ])
     );
   }
+  // บทบาทผู้ใช้งานระดับต้นสังกัด (Provincial Oversight Roles: กองการศึกษาฯ / สำนักยุทธศาสตร์ฯ) -> สิทธิ์ Read-Only
+  if (role === 'PAO_EDUCATION' || role === 'PAO_STRATEGY') {
+    return Array.from(
+      new Set([
+        'provincial_executive_dashboard',
+        'executive_dashboard',
+        'strategic_budget_plan',
+        'project_management_plan',
+        'qa_data_center',
+        'annual_statistics_archive',
+        'trct_heritage_timeline',
+        'document_form_center',
+        'help_center',
+        'profile',
+        ...delegatedTabs
+      ])
+    );
+  }
   if (role === 'SUPER_ADMIN') {
     return Array.from(
       new Set([
@@ -187,6 +214,7 @@ export function getAllowedTabsForUser(
         'direct_chat',
         'trct_edusmart',
         'executive_dashboard',
+        'provincial_executive_dashboard',
         'operations',
         'org_chart',
         'personnel_directory',
@@ -228,6 +256,7 @@ export function getAllowedTabsForUser(
         'line_archive_complaints',
         'trct_heritage_timeline',
         'annual_statistics_archive',
+        'campus_management',
         'external_modules_manager',
         'user_analytics',
         'backup_recovery',
@@ -248,6 +277,7 @@ export function getAllowedTabsForUser(
         'direct_chat',
         'trct_edusmart',
         'executive_dashboard',
+        'provincial_executive_dashboard',
         'operations',
         'org_chart',
         'personnel_directory',
@@ -419,6 +449,9 @@ export function getDefaultTabForUser(user: EnrichedAuthUser | null): string {
   }
   if (user.role_code === 'STUDENT' || user.role_code === 'PARENT') {
     return 'student_portal';
+  }
+  if (user.role_code === 'PAO_EDUCATION' || user.role_code === 'PAO_STRATEGY') {
+    return 'provincial_executive_dashboard';
   }
   return 'my_workspace';
 }
@@ -1017,6 +1050,10 @@ interface AdminDashboardProps {
   onProfileUpdated: (updated: EnrichedAuthUser) => void;
   externalModules: ExternalAppModuleItem[];
   onExternalModulesUpdated: (modules: ExternalAppModuleItem[]) => void;
+  campuses: CampusNetworkNode[];
+  onCampusesUpdated: (campuses: CampusNetworkNode[]) => void;
+  selectedCampusId: string;
+  onSelectCampus: (campusId: string) => void;
   showToast: (message: string, type?: 'success' | 'error') => void;
 }
 
@@ -1057,6 +1094,10 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({
   onProfileUpdated,
   externalModules,
   onExternalModulesUpdated,
+  campuses,
+  onCampusesUpdated,
+  selectedCampusId,
+  onSelectCampus,
   showToast
 }) => {
   const activeExternalModule =
@@ -1104,6 +1145,25 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({
         />
       ) : (
         <div className="max-w-[1600px] w-full mx-auto px-3 sm:px-6 lg:px-8 py-4 sm:py-6 pb-20 sm:pb-16 min-h-full flex flex-col min-w-0">
+          {/* แถบเลือกสถานศึกษา / สหวิทยาเขต (Multi-Campus Selector Bar) ด้านบนหน้า Dashboard ผู้บริหารและแอดมิน */}
+          {(effectiveUser.role_code === 'SUPER_ADMIN' ||
+            effectiveUser.role_code === 'DEPUTY_ADMIN' ||
+            effectiveUser.role_code === 'DEPARTMENT_ADMIN' ||
+            effectiveUser.role_code === 'PAO_EDUCATION' ||
+            effectiveUser.role_code === 'PAO_STRATEGY' ||
+            effectiveTab === 'provincial_executive_dashboard' ||
+            effectiveTab === 'executive_dashboard' ||
+            effectiveTab === 'campus_management') && (
+            <MultiCampusTopSelectorBar
+              currentUser={effectiveUser}
+              campuses={campuses}
+              selectedCampusId={selectedCampusId}
+              onSelectCampus={onSelectCampus}
+              activeTab={effectiveTab}
+              onNavigateTab={setActiveTab}
+            />
+          )}
+
           <div className="flex-1 min-w-0">
             {effectiveTab === 'my_workspace' && (
               <MyWorkspaceView
@@ -1145,6 +1205,28 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 onNavigateToWorkflow={() => setActiveTab('workflow')}
               />
             )}
+
+            {effectiveTab === 'provincial_executive_dashboard' && (
+              <ProvincialExecutiveDashboardView
+                currentUser={effectiveUser}
+                campuses={campuses}
+                selectedCampusId={selectedCampusId}
+                onSelectCampus={onSelectCampus}
+                onShowToast={showToast}
+              />
+            )}
+
+            {effectiveTab === 'campus_management' &&
+              effectiveUser.role_code === 'SUPER_ADMIN' && (
+                <CampusManagementView
+                  currentUser={effectiveUser}
+                  campuses={campuses}
+                  onCampusesUpdated={onCampusesUpdated}
+                  selectedCampusId={selectedCampusId}
+                  onSelectCampus={onSelectCampus}
+                  onShowToast={showToast}
+                />
+              )}
 
             {effectiveTab === 'operations' && (
               <OperationsConsole
@@ -1474,6 +1556,10 @@ export default function App() {
   const [externalModules, setExternalModules] = useState<ExternalAppModuleItem[]>(() =>
     loadExternalModulesFromLocal()
   );
+  const [campuses, setCampuses] = useState<CampusNetworkNode[]>(() =>
+    loadCampusesFromLocal()
+  );
+  const [selectedCampusId, setSelectedCampusId] = useState<string>('campus-main-trct');
 
   const [currentUser, setCurrentUser] = useState<EnrichedAuthUser | null>(null);
 
@@ -1555,7 +1641,7 @@ export default function App() {
         return;
       }
 
-      const [meRes, deptsRes, modsRes, asgnsRes, recsRes, configRes, delegRes, extModsRes] = await Promise.all([
+      const [meRes, deptsRes, modsRes, asgnsRes, recsRes, configRes, delegRes, extModsRes, campusRes] = await Promise.all([
         safeJsonFetch('/api/auth/current-user'),
         safeJsonFetch('/api/departments'),
         safeJsonFetch('/api/modules'),
@@ -1563,12 +1649,17 @@ export default function App() {
         safeJsonFetch('/api/data-records'),
         safeJsonFetch('/api/system/config'),
         safeJsonFetch('/api/role-delegations/state'),
-        safeJsonFetch('/api/external-modules')
+        safeJsonFetch('/api/external-modules'),
+        safeJsonFetch('/api/multi-campus/state')
       ]);
 
       if (extModsRes && Array.isArray(extModsRes.modules) && extModsRes.modules.length > 0) {
         setExternalModules(extModsRes.modules);
         saveExternalModulesToLocal(extModsRes.modules);
+      }
+      if (campusRes && Array.isArray(campusRes.campuses) && campusRes.campuses.length > 0) {
+        setCampuses(campusRes.campuses);
+        saveCampusesToLocal(campusRes.campuses);
       }
 
       if (meRes?.authenticated && meRes?.data) {
@@ -2158,6 +2249,10 @@ export default function App() {
             onProfileUpdated={handleProfileUpdated}
             externalModules={externalModules}
             onExternalModulesUpdated={setExternalModules}
+            campuses={campuses}
+            onCampusesUpdated={setCampuses}
+            selectedCampusId={selectedCampusId}
+            onSelectCampus={setSelectedCampusId}
             showToast={showToast}
           />
         )}

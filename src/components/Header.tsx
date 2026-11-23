@@ -70,6 +70,9 @@ export const Header: React.FC<HeaderProps> = ({
         return 'bg-rose-50 text-rose-700 border-rose-200';
       case 'DEPUTY_ADMIN':
         return 'bg-purple-50 text-purple-700 border-purple-200';
+      case 'PAO_EDUCATION':
+      case 'PAO_STRATEGY':
+        return 'bg-amber-50 text-amber-800 border-amber-300';
       case 'DEPARTMENT_ADMIN':
         return 'bg-amber-50 text-amber-800 border-amber-200';
       case 'MODULE_LEAD':
