@@ -135,6 +135,7 @@ import {
 } from './src/routes/backupRecoveryCenterRoutes.ts';
 import { createSubjectClassroomRouter } from './src/routes/subjectClassroomRoutes.ts';
 import { createSarabanFinanceResearchRouter } from './src/routes/sarabanFinanceResearchRoutes.ts';
+import { createAcademicTimetableSubRouter } from './src/routes/academicTimetableSubRoutes.ts';
 import {
   firewallConfig as defaultFirewallConfig,
   securityRuntimeFlags,
@@ -1884,6 +1885,13 @@ const sarabanFinanceResearchRouter = createSarabanFinanceResearchRouter({
   addNotification: dbAddNotification
 });
 app.use('/api', sarabanFinanceResearchRouter);
+
+const academicTimetableSubRouter = createAcademicTimetableSubRouter({
+  getAuthUser: (req) => (req as AuthedRequest).authUser || null,
+  addAuditLog: dbAddAuditLog,
+  addNotification: dbAddNotification
+});
+app.use('/api', academicTimetableSubRouter);
 
 // -----------------------------------------------------------------------------
 // Core Decoupled Architecture & RBAC Endpoints (100% PostgreSQL)

@@ -79,6 +79,7 @@ import { SmartGateReconciliationView } from './components/student-affairs/SmartG
 import { ESarabanAuditTrailView } from './components/saraban/ESarabanAuditTrailView.tsx';
 import { FeeBillingManagementView } from './components/finance/FeeBillingManagementView.tsx';
 import { ResearchAlumniDormitoryView } from './components/research-alumni/ResearchAlumniDormitoryView.tsx';
+import { AcademicTimetableSubstituteView } from './components/academic/AcademicTimetableSubstituteView.tsx';
 export type { EnrichedAuthUser };
 import {
   RoleTaskDelegationView,
@@ -98,7 +99,8 @@ import {
   CircleHelp,
   Award,
   Shield,
-  ClipboardCheck
+  ClipboardCheck,
+  CalendarDays
 } from 'lucide-react';
 import {
   COLLEGE_LOGO_SRC,
@@ -138,6 +140,7 @@ export function getAllowedTabsForUser(
           ? ['scholarship_portal', 'rotc_registration', 'teacher_evaluation_16']
           : []),
         'subject_classroom',
+        'academic_timetable_sub',
         'smart_library',
         'help_center',
         'profile',
@@ -169,6 +172,7 @@ export function getAllowedTabsForUser(
       'qa_data_center',
       'smart_library',
       'subject_classroom',
+      'academic_timetable_sub',
       'teacher_evaluation_16',
       'gps_tracking',
       'student_registry',
@@ -224,6 +228,7 @@ export function getAllowedTabsForUser(
       'qa_data_center',
       'smart_library',
       'subject_classroom',
+      'academic_timetable_sub',
       'teacher_evaluation_16',
       'duty_roster_system',
       'smart_dress_code_cctv',
@@ -289,6 +294,7 @@ export function getAllowedTabsForUser(
         'qa_data_center',
         'smart_library',
         'subject_classroom',
+        'academic_timetable_sub',
         'teacher_evaluation_16',
         'it_mis_center',
         'line_oa_channels',
@@ -337,6 +343,7 @@ export function getAllowedTabsForUser(
       'qa_data_center',
       'smart_library',
       'subject_classroom',
+      'academic_timetable_sub',
       'teacher_evaluation_16',
       'duty_roster_system',
       'smart_dress_code_cctv',
@@ -472,6 +479,19 @@ const StudentDashboard: React.FC<RolePortalDashboardProps> = ({
 
           <button
             type="button"
+            onClick={() => setActiveTab('academic_timetable_sub')}
+            className={`px-3.5 py-1.5 rounded-xl text-xs font-extrabold flex items-center gap-1.5 transition cursor-pointer ${
+              effectiveTab === 'academic_timetable_sub'
+                ? 'bg-[#0F2C59] text-white'
+                : 'bg-sky-50 hover:bg-sky-100 text-[#0F2C59] border border-sky-200'
+            }`}
+          >
+            <CalendarDays className="w-3.5 h-3.5" />
+            <span>ตารางเรียน & เช็คอินเข้าเรียน (PIN 4 หลัก)</span>
+          </button>
+
+          <button
+            type="button"
             onClick={() => setActiveTab('teacher_evaluation_16')}
             className={`px-3.5 py-1.5 rounded-xl text-xs font-extrabold flex items-center gap-1.5 transition cursor-pointer ${
               effectiveTab === 'teacher_evaluation_16'
@@ -540,6 +560,12 @@ const StudentDashboard: React.FC<RolePortalDashboardProps> = ({
       <div className="flex-1">
         {effectiveTab === 'subject_classroom' ? (
           <SubjectClassroomModule
+            currentUser={effectiveUser}
+            forcedRoleMode="STUDENT"
+            onShowToast={showToast}
+          />
+        ) : effectiveTab === 'academic_timetable_sub' ? (
+          <AcademicTimetableSubstituteView
             currentUser={effectiveUser}
             forcedRoleMode="STUDENT"
             onShowToast={showToast}
@@ -657,6 +683,14 @@ const StudentDashboard: React.FC<RolePortalDashboardProps> = ({
               </button>
             </div>
 
+            {/* Embedded Live Student Dual Check-In (4-Digit PIN), Forgotten Check-In Warning & Timetable Search */}
+            <AcademicTimetableSubstituteView
+              currentUser={effectiveUser}
+              forcedRoleMode="STUDENT"
+              embeddedInStudentDashboard={true}
+              onShowToast={showToast}
+            />
+
             <StudentParentPortalView
               key="portal-student"
               currentUser={effectiveUser}
@@ -726,6 +760,19 @@ const ParentDashboard: React.FC<RolePortalDashboardProps> = ({
 
           <button
             type="button"
+            onClick={() => setActiveTab('academic_timetable_sub')}
+            className={`px-3.5 py-1.5 rounded-xl text-xs font-extrabold flex items-center gap-1.5 transition cursor-pointer ${
+              effectiveTab === 'academic_timetable_sub'
+                ? 'bg-[#0F2C59] text-white'
+                : 'bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-200'
+            }`}
+          >
+            <CalendarDays className="w-3.5 h-3.5" />
+            <span>ตารางเรียนบุตรหลาน & สถานะเช็คอินรายคาบ</span>
+          </button>
+
+          <button
+            type="button"
             onClick={() => setActiveTab('smart_library')}
             className={`px-3.5 py-1.5 rounded-xl text-xs font-extrabold flex items-center gap-1.5 transition cursor-pointer ${
               effectiveTab === 'smart_library'
@@ -755,6 +802,12 @@ const ParentDashboard: React.FC<RolePortalDashboardProps> = ({
       <div className="flex-1">
         {effectiveTab === 'subject_classroom' ? (
           <SubjectClassroomModule
+            currentUser={effectiveUser}
+            forcedRoleMode="PARENT"
+            onShowToast={showToast}
+          />
+        ) : effectiveTab === 'academic_timetable_sub' ? (
+          <AcademicTimetableSubstituteView
             currentUser={effectiveUser}
             forcedRoleMode="PARENT"
             onShowToast={showToast}
@@ -1170,6 +1223,10 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
             {effectiveTab === 'subject_classroom' && (
               <SubjectClassroomModule currentUser={effectiveUser} onShowToast={showToast} />
+            )}
+
+            {effectiveTab === 'academic_timetable_sub' && (
+              <AcademicTimetableSubstituteView currentUser={effectiveUser} onShowToast={showToast} />
             )}
 
             {effectiveTab === 'teacher_evaluation_16' && (

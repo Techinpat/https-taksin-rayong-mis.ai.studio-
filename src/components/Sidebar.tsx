@@ -90,6 +90,7 @@ const ALL_SIDEBAR_TABS: {
   { id: 'qa_data_center', label: 'ระบบฐานข้อมูลประกันคุณภาพการศึกษา (QA Data Center)', shortLabel: 'ระบบฐานข้อมูลประกันคุณภาพการศึกษา (QA Data Center)', group: 'กลุ่มงานแผนงานและงบประมาณ', icon: Award },
   { id: 'smart_library', label: 'ระบบบริหารจัดการห้องสมุด (TRCT Smart Library)', shortLabel: 'ระบบบริหารจัดการห้องสมุด (TRCT Smart Library)', group: 'กลุ่มงานวิชาการ', icon: BookOpen },
   { id: 'subject_classroom', label: 'ระบบจัดการชั้นเรียนรายวิชาออนไลน์ (Subject Classroom)', shortLabel: 'ระบบจัดการชั้นเรียนรายวิชาออนไลน์ (Subject Classroom)', group: 'กลุ่มงานวิชาการ', icon: GraduationCap },
+  { id: 'academic_timetable_sub', label: 'ตารางเรียน-ตารางสอน 4 บทบาท, เช็คอิน 2 ทาง (PIN) & มอบการสอนแทน', shortLabel: 'ตารางเรียน-สอน 4 บทบาท & เช็คอิน PIN / สอนแทน', group: 'กลุ่มงานวิชาการ', icon: CalendarDays },
   { id: 'teacher_evaluation_16', label: 'ประเมินการสอนครูผู้สอนและครูที่ปรึกษา (16 ตัวชี้วัด)', shortLabel: 'ประเมินการสอนครู 16 ตัวชี้วัด', group: 'กลุ่มงานวิชาการ', icon: ClipboardCheck },
   { id: 'duty_roster_system', label: 'ระบบบริหารจัดการเวรและออกคำสั่งอัตโนมัติ (Duty & Roster System)', shortLabel: 'ระบบบริหารจัดการเวรและออกคำสั่งอัตโนมัติ (Duty & Roster System)', group: 'กลุ่มงานกิจการนักเรียน / บริหารทั่วไป', icon: ClipboardList },
   { id: 'smart_dress_code_cctv', label: 'ระบบ AI ตรวจจับการแต่งกายและระเบียบวินัย (Smart Dress-Code & CCTV Analytics)', shortLabel: 'ระบบ AI ตรวจจับการแต่งกายและระเบียบวินัย (Smart Dress-Code & CCTV Analytics)', group: 'กลุ่มงานกิจการนักเรียน / งานบุคคล', icon: Camera },
