@@ -92,7 +92,8 @@ import {
   ArrowLeft,
   CircleHelp,
   Award,
-  Shield
+  Shield,
+  ClipboardCheck
 } from 'lucide-react';
 import {
   COLLEGE_LOGO_SRC,
@@ -128,7 +129,9 @@ export function getAllowedTabsForUser(
     return Array.from(
       new Set([
         'student_portal',
-        ...(role === 'STUDENT' ? ['scholarship_portal', 'rotc_registration'] : []),
+        ...(role === 'STUDENT'
+          ? ['scholarship_portal', 'rotc_registration', 'teacher_evaluation_16']
+          : []),
         'subject_classroom',
         'smart_library',
         'help_center',
@@ -159,6 +162,7 @@ export function getAllowedTabsForUser(
       'qa_data_center',
       'smart_library',
       'subject_classroom',
+      'teacher_evaluation_16',
       'gps_tracking',
       'student_registry',
       'std02_sync',
@@ -208,6 +212,7 @@ export function getAllowedTabsForUser(
       'qa_data_center',
       'smart_library',
       'subject_classroom',
+      'teacher_evaluation_16',
       'duty_roster_system',
       'smart_dress_code_cctv',
       'scholarship_portal',
@@ -267,6 +272,7 @@ export function getAllowedTabsForUser(
         'qa_data_center',
         'smart_library',
         'subject_classroom',
+        'teacher_evaluation_16',
         'it_mis_center',
         'line_oa_channels',
         'document_form_center',
@@ -309,6 +315,7 @@ export function getAllowedTabsForUser(
       'qa_data_center',
       'smart_library',
       'subject_classroom',
+      'teacher_evaluation_16',
       'duty_roster_system',
       'smart_dress_code_cctv',
       'scholarship_portal',
@@ -440,6 +447,19 @@ const StudentDashboard: React.FC<RolePortalDashboardProps> = ({
 
           <button
             type="button"
+            onClick={() => setActiveTab('teacher_evaluation_16')}
+            className={`px-3.5 py-1.5 rounded-xl text-xs font-extrabold flex items-center gap-1.5 transition cursor-pointer ${
+              effectiveTab === 'teacher_evaluation_16'
+                ? 'bg-emerald-700 text-white'
+                : 'bg-emerald-50 hover:bg-emerald-100 text-emerald-900 border border-emerald-200'
+            }`}
+          >
+            <ClipboardCheck className="w-3.5 h-3.5" />
+            <span>ประเมินการสอนครูผู้สอนและครูที่ปรึกษา</span>
+          </button>
+
+          <button
+            type="button"
             onClick={() => setActiveTab('scholarship_portal')}
             className={`px-3.5 py-1.5 rounded-xl text-xs font-extrabold flex items-center gap-1.5 transition cursor-pointer ${
               effectiveTab === 'scholarship_portal'
@@ -499,6 +519,13 @@ const StudentDashboard: React.FC<RolePortalDashboardProps> = ({
             forcedRoleMode="STUDENT"
             onShowToast={showToast}
           />
+        ) : effectiveTab === 'teacher_evaluation_16' ? (
+          <SubjectClassroomModule
+            currentUser={effectiveUser}
+            forcedRoleMode="STUDENT"
+            initialTab="evaluation"
+            onShowToast={showToast}
+          />
         ) : effectiveTab === 'scholarship_portal' ? (
           <ScholarshipPortalView currentUser={effectiveUser} onShowToast={showToast} />
         ) : effectiveTab === 'rotc_registration' ? (
@@ -511,7 +538,7 @@ const StudentDashboard: React.FC<RolePortalDashboardProps> = ({
           <UserProfileView currentUser={effectiveUser} onProfileUpdated={onProfileUpdated} />
         ) : (
           <div className="space-y-5">
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5 print:hidden">
+            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-3.5 print:hidden">
               <button
                 type="button"
                 onClick={() => setActiveTab('subject_classroom')}
@@ -526,12 +553,35 @@ const StudentDashboard: React.FC<RolePortalDashboardProps> = ({
                       ระบบจัดการชั้นเรียนรายวิชาออนไลน์ (Subject Classroom)
                     </div>
                     <div className="text-xs text-slate-600 mt-0.5 truncate">
-                      ดูคะแนนเก็บ เกรด เวลาเรียนรายคาบ ส่งใบงานออนไลน์ และตรวจผล Rubric
+                      คะแนนเก็บ 5 ส่วน เกรด เวลาเรียนรายคาบ ส่งใบงานออนไลน์ และตรวจผล Rubric
                     </div>
                   </div>
                 </div>
                 <span className="px-3 py-1.5 rounded-xl bg-emerald-700 text-white text-xs font-bold shrink-0">
                   เข้าใช้งาน
+                </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setActiveTab('teacher_evaluation_16')}
+                className="text-left bg-white hover:bg-emerald-50/50 border border-slate-200 hover:border-emerald-300 rounded-2xl p-4 transition flex items-center justify-between gap-4 cursor-pointer"
+              >
+                <div className="flex items-center gap-3.5 min-w-0">
+                  <div className="w-11 h-11 rounded-xl bg-emerald-100 text-emerald-800 flex items-center justify-center shrink-0">
+                    <ClipboardCheck className="w-5 h-5" />
+                  </div>
+                  <div className="min-w-0">
+                    <div className="text-sm font-extrabold text-slate-900">
+                      ประเมินการสอนครูผู้สอนและครูที่ปรึกษา
+                    </div>
+                    <div className="text-xs text-slate-600 mt-0.5 truncate">
+                      แบบประเมินมาตรฐาน 16 ตัวชี้วัด (1–5) · ประเมินครบทุกวิชาเพื่อปลดล็อกผลการเรียน/GPA
+                    </div>
+                  </div>
+                </div>
+                <span className="px-3 py-1.5 rounded-xl bg-emerald-700 text-white text-xs font-bold shrink-0">
+                  ประเมินครู
                 </span>
               </button>
 
@@ -587,6 +637,7 @@ const StudentDashboard: React.FC<RolePortalDashboardProps> = ({
               currentUser={effectiveUser}
               forcedPortalRole="STUDENT"
               onNavigateToLibraryOpac={() => setActiveTab('smart_library')}
+              onNavigateToTeacherEvaluation={() => setActiveTab('teacher_evaluation_16')}
               onShowToast={showToast}
             />
           </div>
@@ -1074,6 +1125,14 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
             {effectiveTab === 'subject_classroom' && (
               <SubjectClassroomModule currentUser={effectiveUser} onShowToast={showToast} />
+            )}
+
+            {effectiveTab === 'teacher_evaluation_16' && (
+              <SubjectClassroomModule
+                currentUser={effectiveUser}
+                initialTab="evaluation"
+                onShowToast={showToast}
+              />
             )}
 
             {effectiveTab === 'gps_tracking' && (

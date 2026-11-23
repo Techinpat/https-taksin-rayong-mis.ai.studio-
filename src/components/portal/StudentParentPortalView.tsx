@@ -75,6 +75,7 @@ export interface StudentParentPortalViewProps {
   currentUser?: EnrichedAuthUser | null;
   forcedPortalRole?: 'STUDENT' | 'PARENT' | null;
   onNavigateToLibraryOpac?: () => void;
+  onNavigateToTeacherEvaluation?: () => void;
   onShowToast?: (message: string, type?: 'success' | 'error') => void;
 }
 
@@ -259,6 +260,7 @@ export const StudentParentPortalView: React.FC<StudentParentPortalViewProps> = (
   currentUser,
   forcedPortalRole,
   onNavigateToLibraryOpac,
+  onNavigateToTeacherEvaluation,
   onShowToast
 }) => {
   const isParentSession =
@@ -280,6 +282,17 @@ export const StudentParentPortalView: React.FC<StudentParentPortalViewProps> = (
   const [activeStudentSubTab, setActiveStudentSubTab] = useState<
     'grades' | 'assembly' | 'gysf_loan' | 'tuition' | 'timetable' | 'internship' | 'petitions'
   >('grades');
+  const [evalLockoutStatus, setEvalLockoutStatus] = useState<{
+    all_completed: boolean;
+    completed_count: number;
+    total_targets: number;
+    pending_targets: Array<{
+      target_id: string;
+      course_code: string;
+      course_name: string;
+      teacher_name: string;
+    }>;
+  } | null>(null);
 
   // Student data states
   const [profile, setProfile] = useState<StudentProfile | null>(null);
@@ -495,9 +508,26 @@ export const StudentParentPortalView: React.FC<StudentParentPortalViewProps> = (
     }
   }, [forcedPortalRole, isParentSession, isStudentSession]);
 
+  const fetchTeacherEvaluationLockoutStatus = async (studentCodeOverride?: string) => {
+    try {
+      const codeQuery = studentCodeOverride || currentUser?.student_code || '6720101001';
+      const res = await fetch(
+        `/api/subject-classroom/evaluations?student_code=${encodeURIComponent(codeQuery)}`,
+        { credentials: 'include' }
+      );
+      const json = await res.json();
+      if (res.ok && json.success && json.student_status) {
+        setEvalLockoutStatus(json.student_status);
+      }
+    } catch {
+      // ignore
+    }
+  };
+
   useEffect(() => {
     fetchPortalData(currentUser?.student_code || '6720101001');
     fetchSmartLibraryState();
+    fetchTeacherEvaluationLockoutStatus(currentUser?.student_code || '6720101001');
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [currentUser?.id, currentUser?.student_code]);
 
@@ -1008,9 +1038,25 @@ export const StudentParentPortalView: React.FC<StudentParentPortalViewProps> = (
                   </div>
                   <div className="px-2.5 py-1 rounded-xl bg-white/10 border border-white/15 text-[11px]">
                     <span className="text-slate-300">GPAX: </span>
-                    <span className="font-mono font-extrabold text-emerald-300">
-                      {(p?.gpa ?? 3.58).toFixed(2)}
-                    </span>
+                    {evalLockoutStatus && !evalLockoutStatus.all_completed ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          notify(
+                            'ระงับการแสดงผลการเรียน / GPA ชั่วคราว: กรุณาทำแบบประเมินการสอนครูผู้สอนและครูที่ปรึกษา 16 ตัวชี้วัดให้ครบก่อน',
+                            'error'
+                          );
+                          if (onNavigateToTeacherEvaluation) onNavigateToTeacherEvaluation();
+                        }}
+                        className="font-bold text-amber-300 underline cursor-pointer"
+                      >
+                        รอประเมินครู ({evalLockoutStatus.completed_count}/{evalLockoutStatus.total_targets})
+                      </button>
+                    ) : (
+                      <span className="font-mono font-extrabold text-emerald-300">
+                        {(p?.gpa ?? 3.58).toFixed(2)}
+                      </span>
+                    )}
                   </div>
                 </div>
               </div>
@@ -1311,7 +1357,24 @@ export const StudentParentPortalView: React.FC<StudentParentPortalViewProps> = (
               return (
                 <button
                   key={tab.id}
-                  onClick={() => setActiveStudentSubTab(tab.id as typeof activeStudentSubTab)}
+                  onClick={() => {
+                    if (
+                      tab.id === 'grades' &&
+                      evalLockoutStatus &&
+                      !evalLockoutStatus.all_completed
+                    ) {
+                      setActiveStudentSubTab('grades');
+                      notify(
+                        `ระงับการแสดงผลการเรียนชั่วคราว: กรุณาประเมินการสอนครูผู้สอนและครูที่ปรึกษาให้ครบ (${evalLockoutStatus.completed_count}/${evalLockoutStatus.total_targets} ท่าน) ก่อนดูผลการเรียน`,
+                        'error'
+                      );
+                      if (onNavigateToTeacherEvaluation) {
+                        onNavigateToTeacherEvaluation();
+                      }
+                      return;
+                    }
+                    setActiveStudentSubTab(tab.id as typeof activeStudentSubTab);
+                  }}
                   className={`px-3.5 py-2 rounded-xl text-xs font-semibold flex items-center gap-2 transition cursor-pointer ${
                     isActive
                       ? 'bg-sky-600 text-white shadow-sm'
@@ -1320,9 +1383,30 @@ export const StudentParentPortalView: React.FC<StudentParentPortalViewProps> = (
                 >
                   <Icon className="w-4 h-4" />
                   {tab.label}
+                  {tab.id === 'grades' && evalLockoutStatus && !evalLockoutStatus.all_completed && (
+                    <span className="text-[10px] font-mono bg-amber-100 text-amber-900 px-1.5 py-0.5 rounded">
+                      ล็อก ({evalLockoutStatus.completed_count}/{evalLockoutStatus.total_targets})
+                    </span>
+                  )}
                 </button>
               );
             })}
+
+            {onNavigateToTeacherEvaluation && (
+              <button
+                type="button"
+                onClick={onNavigateToTeacherEvaluation}
+                className="px-3.5 py-2 rounded-xl text-xs font-semibold flex items-center gap-2 bg-emerald-700 hover:bg-emerald-800 text-white shadow-sm transition cursor-pointer"
+              >
+                <UserCheck className="w-4 h-4" />
+                <span>
+                  ประเมินการสอนครูผู้สอนและครูที่ปรึกษา (16 ตัวชี้วัด)
+                  {evalLockoutStatus
+                    ? ` · ${evalLockoutStatus.completed_count}/${evalLockoutStatus.total_targets}`
+                    : ''}
+                </span>
+              </button>
+            )}
           </div>
 
           {/* Sub Tab: กยศ. Student Loan Status */}
@@ -1479,56 +1563,111 @@ export const StudentParentPortalView: React.FC<StudentParentPortalViewProps> = (
             </div>
           )}
 
-          {/* Sub Tab 2: Grades & Transcript */}
+          {/* Sub Tab 2: Grades & Transcript (Enforces Mandatory Evaluation Lockout) */}
           {activeStudentSubTab === 'grades' && (
             <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-sm">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4">
-                <div>
-                  <h3 className="font-bold text-slate-900 text-sm flex items-center gap-2">
-                    <Award className="w-4 h-4 text-amber-600" />
-                    ผลการเรียนและใบรายงานผลสัมฤทธิ์รายภาค (Academic Transcript)
-                  </h3>
-                  <p className="text-xs text-slate-500 mt-0.5">
-                    คำนวณตามเกณฑ์ระดับคะแนนมาตรฐานกระทรวงศึกษาธิการ (ศธ.02)
-                  </p>
-                </div>
-                <div className="flex items-center gap-2">
-                  <span className="text-xs font-bold text-amber-800 bg-amber-50 px-3 py-1 rounded-full border border-amber-200">
-                    เกรดเฉลี่ยสะสม (GPAX): {(p?.gpa ?? 3.58).toFixed(2)}
-                  </span>
-                </div>
-              </div>
+              {evalLockoutStatus && !evalLockoutStatus.all_completed ? (
+                <div className="p-6 rounded-2xl bg-amber-50 border-2 border-amber-300 space-y-4">
+                  <div className="flex items-start gap-3">
+                    <AlertTriangle className="w-6 h-6 text-amber-700 shrink-0 mt-0.5" />
+                    <div className="space-y-1">
+                      <h3 className="text-base font-bold text-amber-950">
+                        ระงับการแสดงผลการเรียนและเกรดเฉลี่ย (GPA) ชั่วคราว — รอการประเมินการสอนครู 16 ตัวชี้วัด
+                      </h3>
+                      <p className="text-xs text-amber-900 leading-relaxed">
+                        ตามระเบียบงานวัดผลและประกันคุณภาพการสอน นักเรียน/นักศึกษาต้องประเมินการสอนครูผู้สอนทุกรายวิชาและครูที่ปรึกษาในภาคเรียนปัจจุบันให้ครบถ้วนก่อน จึงจะสามารถเข้าดูผลการเรียนและเกรดเฉลี่ยสะสม (GPAX) ได้ (ปัจจุบันประเมินแล้ว{' '}
+                        <strong>
+                          {evalLockoutStatus.completed_count} จาก {evalLockoutStatus.total_targets}
+                        </strong>{' '}
+                        รายการ)
+                      </p>
+                    </div>
+                  </div>
 
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-xs text-slate-700">
-                  <thead className="bg-slate-50 text-slate-600 border-b border-slate-200 uppercase tracking-wider text-[11px]">
-                    <tr>
-                      <th className="py-3 px-4 font-bold">รหัสวิชา</th>
-                      <th className="py-3 px-4 font-bold">ชื่อรายวิชา</th>
-                      <th className="py-3 px-4 font-bold text-center">หน่วยกิต</th>
-                      <th className="py-3 px-4 font-bold text-center">ระดับผลการเรียน</th>
-                      <th className="py-3 px-4 font-bold text-center">แต้มคะแนน</th>
-                      <th className="py-3 px-4 font-bold text-right">สถานะ</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100 font-sans">
-                    {grades.map((g, idx) => (
-                      <tr key={idx} className="hover:bg-sky-50/30 transition">
-                        <td className="py-3 px-4 font-mono font-bold text-sky-700">{g.subject_code}</td>
-                        <td className="py-3 px-4 font-semibold text-slate-900">{g.subject_name}</td>
-                        <td className="py-3 px-4 text-center">{g.credit}</td>
-                        <td className="py-3 px-4 text-center font-bold text-amber-700 text-sm font-mono">{g.grade}</td>
-                        <td className="py-3 px-4 text-center font-mono">{g.points.toFixed(1)}</td>
-                        <td className="py-3 px-4 text-right">
-                          <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                            ผ่าน (Passed)
-                          </span>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+                  {evalLockoutStatus.pending_targets.length > 0 && (
+                    <div className="p-3.5 rounded-xl bg-white border border-amber-200 space-y-1.5">
+                      <div className="text-xs font-bold text-slate-800">
+                        รายการที่ยังรอการประเมิน ({evalLockoutStatus.pending_targets.length} รายการ):
+                      </div>
+                      <ul className="text-xs text-slate-700 space-y-1">
+                        {evalLockoutStatus.pending_targets.map((pt) => (
+                          <li key={pt.target_id} className="flex items-center gap-2">
+                            <span className="font-mono font-bold text-amber-800">{pt.course_code}</span>
+                            <span>·</span>
+                            <span className="font-semibold text-slate-900">{pt.teacher_name}</span>
+                            <span className="text-slate-500">({pt.course_name})</span>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+
+                  <div className="flex flex-wrap items-center gap-3">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (onNavigateToTeacherEvaluation) {
+                          onNavigateToTeacherEvaluation();
+                        }
+                      }}
+                      className="px-4 py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold inline-flex items-center gap-2 cursor-pointer"
+                    >
+                      <UserCheck className="w-4 h-4" />
+                      <span>ไปที่หน้าประเมินการสอนครูผู้สอนและครูที่ปรึกษา (16 ตัวชี้วัด) ทันที</span>
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <>
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4">
+                    <div>
+                      <h3 className="font-bold text-slate-900 text-sm flex items-center gap-2">
+                        <Award className="w-4 h-4 text-amber-600" />
+                        ผลการเรียนและใบรายงานผลสัมฤทธิ์รายภาค (Academic Transcript)
+                      </h3>
+                      <p className="text-xs text-slate-500 mt-0.5">
+                        คำนวณตามเกณฑ์ระดับคะแนนมาตรฐานกระทรวงศึกษาธิการ (ศธ.02) · ประเมินการสอนครูครบทุกวิชาแล้ว
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <span className="text-xs font-bold text-amber-800 bg-amber-50 px-3 py-1 rounded-full border border-amber-200">
+                        เกรดเฉลี่ยสะสม (GPAX): {(p?.gpa ?? 3.58).toFixed(2)}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left text-xs text-slate-700">
+                      <thead className="bg-slate-50 text-slate-600 border-b border-slate-200 uppercase tracking-wider text-[11px]">
+                        <tr>
+                          <th className="py-3 px-4 font-bold">รหัสวิชา</th>
+                          <th className="py-3 px-4 font-bold">ชื่อรายวิชา</th>
+                          <th className="py-3 px-4 font-bold text-center">หน่วยกิต</th>
+                          <th className="py-3 px-4 font-bold text-center">ระดับผลการเรียน</th>
+                          <th className="py-3 px-4 font-bold text-center">แต้มคะแนน</th>
+                          <th className="py-3 px-4 font-bold text-right">สถานะ</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100 font-sans">
+                        {grades.map((g, idx) => (
+                          <tr key={idx} className="hover:bg-sky-50/30 transition">
+                            <td className="py-3 px-4 font-mono font-bold text-sky-700">{g.subject_code}</td>
+                            <td className="py-3 px-4 font-semibold text-slate-900">{g.subject_name}</td>
+                            <td className="py-3 px-4 text-center">{g.credit}</td>
+                            <td className="py-3 px-4 text-center font-bold text-amber-700 text-sm font-mono">{g.grade}</td>
+                            <td className="py-3 px-4 text-center font-mono">{g.points.toFixed(1)}</td>
+                            <td className="py-3 px-4 text-right">
+                              <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                                ผ่าน (Passed)
+                              </span>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </>
+              )}
             </div>
           )}
 
