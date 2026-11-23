@@ -73,6 +73,7 @@ import { AnnualStatisticsArchiveView } from './components/heritage/AnnualStatist
 import { LineArchiveComplaintsView } from './components/line-archive/LineArchiveComplaintsView.tsx';
 import { SmartDressCodeCctvView } from './components/dress-code/SmartDressCodeCctvView.tsx';
 import { BackupRecoveryCenterView } from './components/backup/BackupRecoveryCenterView.tsx';
+import { SubjectClassroomModule } from './components/SubjectClassroomModule.tsx';
 export type { EnrichedAuthUser };
 import {
   RoleTaskDelegationView,
@@ -128,6 +129,7 @@ export function getAllowedTabsForUser(
       new Set([
         'student_portal',
         ...(role === 'STUDENT' ? ['scholarship_portal', 'rotc_registration'] : []),
+        'subject_classroom',
         'smart_library',
         'help_center',
         'profile',
@@ -156,6 +158,7 @@ export function getAllowedTabsForUser(
       'project_management_plan',
       'qa_data_center',
       'smart_library',
+      'subject_classroom',
       'gps_tracking',
       'student_registry',
       'std02_sync',
@@ -204,6 +207,7 @@ export function getAllowedTabsForUser(
       'project_management_plan',
       'qa_data_center',
       'smart_library',
+      'subject_classroom',
       'duty_roster_system',
       'smart_dress_code_cctv',
       'scholarship_portal',
@@ -262,6 +266,7 @@ export function getAllowedTabsForUser(
         'project_management_plan',
         'qa_data_center',
         'smart_library',
+        'subject_classroom',
         'it_mis_center',
         'line_oa_channels',
         'document_form_center',
@@ -303,6 +308,7 @@ export function getAllowedTabsForUser(
       'project_management_plan',
       'qa_data_center',
       'smart_library',
+      'subject_classroom',
       'duty_roster_system',
       'smart_dress_code_cctv',
       'scholarship_portal',
@@ -421,6 +427,19 @@ const StudentDashboard: React.FC<RolePortalDashboardProps> = ({
 
           <button
             type="button"
+            onClick={() => setActiveTab('subject_classroom')}
+            className={`px-3.5 py-1.5 rounded-xl text-xs font-extrabold flex items-center gap-1.5 transition cursor-pointer ${
+              effectiveTab === 'subject_classroom'
+                ? 'bg-emerald-700 text-white'
+                : 'bg-emerald-50 hover:bg-emerald-100 text-emerald-900 border border-emerald-200'
+            }`}
+          >
+            <GraduationCap className="w-3.5 h-3.5" />
+            <span>ชั้นเรียนรายวิชาออนไลน์ (Subject Classroom)</span>
+          </button>
+
+          <button
+            type="button"
             onClick={() => setActiveTab('scholarship_portal')}
             className={`px-3.5 py-1.5 rounded-xl text-xs font-extrabold flex items-center gap-1.5 transition cursor-pointer ${
               effectiveTab === 'scholarship_portal'
@@ -474,7 +493,13 @@ const StudentDashboard: React.FC<RolePortalDashboardProps> = ({
       </div>
 
       <div className="flex-1">
-        {effectiveTab === 'scholarship_portal' ? (
+        {effectiveTab === 'subject_classroom' ? (
+          <SubjectClassroomModule
+            currentUser={effectiveUser}
+            forcedRoleMode="STUDENT"
+            onShowToast={showToast}
+          />
+        ) : effectiveTab === 'scholarship_portal' ? (
           <ScholarshipPortalView currentUser={effectiveUser} onShowToast={showToast} />
         ) : effectiveTab === 'rotc_registration' ? (
           <RotcRegistrationView currentUser={effectiveUser} onShowToast={showToast} />
@@ -486,7 +511,30 @@ const StudentDashboard: React.FC<RolePortalDashboardProps> = ({
           <UserProfileView currentUser={effectiveUser} onProfileUpdated={onProfileUpdated} />
         ) : (
           <div className="space-y-5">
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5 print:hidden">
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5 print:hidden">
+              <button
+                type="button"
+                onClick={() => setActiveTab('subject_classroom')}
+                className="text-left bg-white hover:bg-emerald-50/50 border border-slate-200 hover:border-emerald-300 rounded-2xl p-4 transition flex items-center justify-between gap-4 cursor-pointer"
+              >
+                <div className="flex items-center gap-3.5 min-w-0">
+                  <div className="w-11 h-11 rounded-xl bg-emerald-100 text-emerald-800 flex items-center justify-center shrink-0">
+                    <GraduationCap className="w-5 h-5" />
+                  </div>
+                  <div className="min-w-0">
+                    <div className="text-sm font-extrabold text-slate-900">
+                      ระบบจัดการชั้นเรียนรายวิชาออนไลน์ (Subject Classroom)
+                    </div>
+                    <div className="text-xs text-slate-600 mt-0.5 truncate">
+                      ดูคะแนนเก็บ เกรด เวลาเรียนรายคาบ ส่งใบงานออนไลน์ และตรวจผล Rubric
+                    </div>
+                  </div>
+                </div>
+                <span className="px-3 py-1.5 rounded-xl bg-emerald-700 text-white text-xs font-bold shrink-0">
+                  เข้าใช้งาน
+                </span>
+              </button>
+
               <button
                 type="button"
                 onClick={() => setActiveTab('scholarship_portal')}
@@ -589,6 +637,19 @@ const ParentDashboard: React.FC<RolePortalDashboardProps> = ({
 
           <button
             type="button"
+            onClick={() => setActiveTab('subject_classroom')}
+            className={`px-3.5 py-1.5 rounded-xl text-xs font-extrabold flex items-center gap-1.5 transition cursor-pointer ${
+              effectiveTab === 'subject_classroom'
+                ? 'bg-emerald-700 text-white'
+                : 'bg-emerald-50 hover:bg-emerald-100 text-emerald-900 border border-emerald-200'
+            }`}
+          >
+            <GraduationCap className="w-3.5 h-3.5" />
+            <span>ชั้นเรียนรายวิชาออนไลน์ (Subject Classroom)</span>
+          </button>
+
+          <button
+            type="button"
             onClick={() => setActiveTab('smart_library')}
             className={`px-3.5 py-1.5 rounded-xl text-xs font-extrabold flex items-center gap-1.5 transition cursor-pointer ${
               effectiveTab === 'smart_library'
@@ -616,20 +677,53 @@ const ParentDashboard: React.FC<RolePortalDashboardProps> = ({
       </div>
 
       <div className="flex-1">
-        {effectiveTab === 'smart_library' ? (
+        {effectiveTab === 'subject_classroom' ? (
+          <SubjectClassroomModule
+            currentUser={effectiveUser}
+            forcedRoleMode="PARENT"
+            onShowToast={showToast}
+          />
+        ) : effectiveTab === 'smart_library' ? (
           <TrctSmartLibraryView currentUser={effectiveUser} onShowToast={showToast} />
         ) : effectiveTab === 'help_center' ? (
           <HelpCenterView currentUser={effectiveUser} onShowToast={showToast} />
         ) : effectiveTab === 'profile' ? (
           <UserProfileView currentUser={effectiveUser} onProfileUpdated={onProfileUpdated} />
         ) : (
-          <StudentParentPortalView
-            key="portal-parent"
-            currentUser={effectiveUser}
-            forcedPortalRole="PARENT"
-            onNavigateToLibraryOpac={() => setActiveTab('smart_library')}
-            onShowToast={showToast}
-          />
+          <div className="space-y-5">
+            <div className="print:hidden">
+              <button
+                type="button"
+                onClick={() => setActiveTab('subject_classroom')}
+                className="w-full text-left bg-white hover:bg-emerald-50/50 border border-slate-200 hover:border-emerald-300 rounded-2xl p-4 transition flex items-center justify-between gap-4 cursor-pointer"
+              >
+                <div className="flex items-center gap-3.5 min-w-0">
+                  <div className="w-11 h-11 rounded-xl bg-emerald-100 text-emerald-800 flex items-center justify-center shrink-0">
+                    <GraduationCap className="w-5 h-5" />
+                  </div>
+                  <div className="min-w-0">
+                    <div className="text-sm font-extrabold text-slate-900">
+                      ระบบจัดการชั้นเรียนรายวิชาออนไลน์ (Subject Classroom)
+                    </div>
+                    <div className="text-xs text-slate-600 mt-0.5 truncate">
+                      ติดตามการเข้าเรียนรายคาบ สถานะการส่งใบงาน คะแนนตามเกณฑ์ Rubric และข้อเสนอแนะจากครูผู้สอน
+                    </div>
+                  </div>
+                </div>
+                <span className="px-3 py-1.5 rounded-xl bg-emerald-700 text-white text-xs font-bold shrink-0">
+                  ติดตามผลการเรียน
+                </span>
+              </button>
+            </div>
+
+            <StudentParentPortalView
+              key="portal-parent"
+              currentUser={effectiveUser}
+              forcedPortalRole="PARENT"
+              onNavigateToLibraryOpac={() => setActiveTab('smart_library')}
+              onShowToast={showToast}
+            />
+          </div>
         )}
       </div>
 
@@ -976,6 +1070,10 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
             {effectiveTab === 'smart_library' && (
               <TrctSmartLibraryView currentUser={effectiveUser} onShowToast={showToast} />
+            )}
+
+            {effectiveTab === 'subject_classroom' && (
+              <SubjectClassroomModule currentUser={effectiveUser} onShowToast={showToast} />
             )}
 
             {effectiveTab === 'gps_tracking' && (

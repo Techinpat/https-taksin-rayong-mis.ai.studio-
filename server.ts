@@ -133,6 +133,7 @@ import {
   createBackupRecoveryCenterRouter,
   createPreStd02SyncSnapshotIfEnabled
 } from './src/routes/backupRecoveryCenterRoutes.ts';
+import { createSubjectClassroomRouter } from './src/routes/subjectClassroomRoutes.ts';
 import {
   firewallConfig as defaultFirewallConfig,
   securityRuntimeFlags,
@@ -1872,6 +1873,9 @@ app.use('/api', heritageStatsCctvRouter);
 
 const backupRecoveryCenterRouter = createBackupRecoveryCenterRouter();
 app.use('/api', backupRecoveryCenterRouter);
+
+const subjectClassroomRouter = createSubjectClassroomRouter();
+app.use('/api', subjectClassroomRouter);
 
 // -----------------------------------------------------------------------------
 // Core Decoupled Architecture & RBAC Endpoints (100% PostgreSQL)
