@@ -30,7 +30,11 @@ import {
   RefreshCw,
   Power,
   Sparkles,
-  Clock
+  Clock,
+  BrainCircuit,
+  ShieldCheck,
+  Trash2,
+  Database
 } from 'lucide-react';
 import type { EnrichedAuthUser } from './AuthLoginView.tsx';
 import { AUTH_TOKEN_STORAGE_KEY } from '../main.tsx';
@@ -119,6 +123,44 @@ interface BotCommandLogEntry {
   reply_preview: string;
   processed_at: string;
 }
+
+interface AiChatLogEntry {
+  id: string;
+  question: string;
+  answer: string;
+  chat_id: string;
+  chat_type: string;
+  from_name: string;
+  source: 'WEBHOOK' | 'POLLING' | 'SANDBOX_TEST';
+  status: 'REPLIED' | 'TEST_OK' | 'SKIPPED_DISABLED' | 'FAILED';
+  model: string;
+  latency_ms: number;
+  grounded_summary: string;
+  processed_at: string;
+}
+
+const AI_SANDBOX_SAMPLE_PROMPTS: { label: string; prompt: string }[] = [
+  {
+    label: 'งานค้าง & งานเสร็จ',
+    prompt: 'ตอนนี้มีงานค้างกี่รายการ และมีงานไหนเกินกำหนดบ้าง?'
+  },
+  {
+    label: 'ผู้เรียน & บุคลากร',
+    prompt: 'วิทยาลัยฯ มีนักเรียนและบุคลากรทั้งหมดกี่คน แยก ปวช. กับ ปวส. ให้หน่อย'
+  },
+  {
+    label: 'โครงการ & งบประมาณ',
+    prompt: 'สรุปยอดงบประมาณที่ได้รับจัดสรรและการเบิกจ่ายล่าสุดของวิทยาลัยฯ'
+  },
+  {
+    label: 'ตารางสอน & กีฬาสี',
+    prompt: 'ผลเหรียญรางวัลกีฬาสีล่าสุดสีไหนนำอยู่ และมีตารางสอนกี่คาบในระบบ?'
+  },
+  {
+    label: 'ทดสอบคำถามนอกระบบ',
+    prompt: 'วันนี้ราคาทองคำแท่งในตลาดโลกอยู่ที่เท่าไร และช่วยแนะนำสูตรทำต้มยำกุ้ง'
+  }
+];
 
 const BOT_COMMANDS_REFERENCE: {
   command: '/start' | '/help' | '/status' | '/summary';
@@ -211,6 +253,22 @@ export const TelegramBotHubModal: React.FC<TelegramBotHubModalProps> = ({
   } | null>(null);
   const [webhookPath, setWebhookPath] = useState<string>('/api/smart-notifications/telegram-webhook');
 
+  const [aiResponderEnabled, setAiResponderEnabled] = useState<boolean>(true);
+  const [isTogglingAiResponder, setIsTogglingAiResponder] = useState<boolean>(false);
+  const [aiPromptInput, setAiPromptInput] = useState<string>('');
+  const [isTestingAi, setIsTestingAi] = useState<boolean>(false);
+  const [isClearingAiLogs, setIsClearingAiLogs] = useState<boolean>(false);
+  const [aiChatLogs, setAiChatLogs] = useState<AiChatLogEntry[]>([]);
+  const [aiTestResult, setAiTestResult] = useState<{
+    question: string;
+    answer: string;
+    model: string;
+    latency_ms: number;
+    grounded_summary: string;
+    sent_to_telegram: boolean;
+  } | null>(null);
+  const [aiTestError, setAiTestError] = useState<string | null>(null);
+
   const isStaffUser =
     Boolean(currentUser) &&
     currentUser?.role_code !== 'STUDENT' &&
@@ -232,8 +290,12 @@ export const TelegramBotHubModal: React.FC<TelegramBotHubModalProps> = ({
         setBotUsername(String(json.data.bot_username || ''));
         setCanExportExternal(Boolean(json.data.can_export_external));
         setAutoReplyEnabled(json.data.auto_reply_enabled !== false);
+        setAiResponderEnabled(json.data.ai_responder_enabled !== false);
         if (Array.isArray(json.data.command_logs)) {
           setCommandLogs(json.data.command_logs);
+        }
+        if (Array.isArray(json.data.ai_chat_logs)) {
+          setAiChatLogs(json.data.ai_chat_logs);
         }
         if (typeof json.data.webhook_path === 'string' && json.data.webhook_path) {
           setWebhookPath(json.data.webhook_path);
@@ -258,6 +320,8 @@ export const TelegramBotHubModal: React.FC<TelegramBotHubModalProps> = ({
     setTestFeedback(null);
     setReportDispatchResult(null);
     setCommandPreview(null);
+    setAiTestResult(null);
+    setAiTestError(null);
     loadTelegramConfig();
   }, [isOpen, initialDepartmentId, loadTelegramConfig]);
 
@@ -282,7 +346,8 @@ export const TelegramBotHubModal: React.FC<TelegramBotHubModalProps> = ({
           bot_token: botTokenInput.trim(),
           department_chat_ids: chatIds,
           enabled: true,
-          auto_reply_enabled: autoReplyEnabled
+          auto_reply_enabled: autoReplyEnabled,
+          ai_responder_enabled: aiResponderEnabled
         })
       });
       const json = await res.json();
@@ -291,8 +356,12 @@ export const TelegramBotHubModal: React.FC<TelegramBotHubModalProps> = ({
         setTokenMaskedPreview(String(json.data.bot_token_masked || ''));
         setBotUsername(String(json.data.bot_username || ''));
         setAutoReplyEnabled(json.data.auto_reply_enabled !== false);
+        setAiResponderEnabled(json.data.ai_responder_enabled !== false);
         if (Array.isArray(json.data.command_logs)) {
           setCommandLogs(json.data.command_logs);
+        }
+        if (Array.isArray(json.data.ai_chat_logs)) {
+          setAiChatLogs(json.data.ai_chat_logs);
         }
         setBotTokenInput('');
         setTestFeedback({
@@ -405,15 +474,129 @@ export const TelegramBotHubModal: React.FC<TelegramBotHubModalProps> = ({
       if (json.data?.command_logs) {
         setCommandLogs(json.data.command_logs);
       }
+      if (json.data?.ai_chat_logs) {
+        setAiChatLogs(json.data.ai_chat_logs);
+      }
       if (json.success) {
-        onShowToast?.(json.message || 'ตรวจสอบคำสั่งล่าสุดจาก Telegram เรียบร้อยแล้ว', 'success');
+        onShowToast?.(json.message || 'ตรวจสอบคำสั่งและคำถาม AI ล่าสุดจาก Telegram เรียบร้อยแล้ว', 'success');
       } else {
-        onShowToast?.(json.message || json.error || 'ไม่สามารถดึงคำสั่งล่าสุดจาก Telegram ได้', 'error');
+        onShowToast?.(json.message || json.error || 'ไม่สามารถดึงข้อความล่าสุดจาก Telegram ได้', 'error');
       }
     } catch {
       onShowToast?.('เกิดข้อผิดพลาดในการเชื่อมต่อ Telegram API', 'error');
     } finally {
       setIsSyncingCommands(false);
+    }
+  };
+
+  const handleToggleAiResponder = async () => {
+    const nextValue = !aiResponderEnabled;
+    setIsTogglingAiResponder(true);
+    setAiResponderEnabled(nextValue);
+    try {
+      const res = await fetch('/api/smart-notifications/telegram-config', {
+        method: 'PUT',
+        headers: getAuthHeaders(),
+        credentials: 'include',
+        body: JSON.stringify({
+          ai_responder_enabled: nextValue
+        })
+      });
+      const json = await res.json();
+      if (json.success && json.data) {
+        setAiResponderEnabled(json.data.ai_responder_enabled !== false);
+        onShowToast?.(
+          nextValue
+            ? 'เปิดใช้งาน AI ตอบคำถามอัตโนมัติใน Telegram (Active Polling / Webhook) แล้ว'
+            : 'ปิดโหมด AI ตอบคำถามอัตโนมัติใน Telegram แล้ว',
+          'success'
+        );
+        onConfigSaved?.();
+      } else {
+        setAiResponderEnabled(!nextValue);
+        onShowToast?.(json.error || 'ไม่สามารถเปลี่ยนสถานะ AI Responder ได้', 'error');
+      }
+    } catch {
+      setAiResponderEnabled(!nextValue);
+      onShowToast?.('เกิดข้อผิดพลาดในการบันทึกสถานะ AI Responder', 'error');
+    } finally {
+      setIsTogglingAiResponder(false);
+    }
+  };
+
+  const handleRunAiSandboxTest = async (sendToTelegram: boolean, promptOverride?: string) => {
+    const promptText = String(promptOverride !== undefined ? promptOverride : aiPromptInput).trim();
+    if (!promptText) {
+      setAiTestError('กรุณาพิมพ์คำถามที่ต้องการทดสอบบอท AI ก่อน');
+      return;
+    }
+    if (promptOverride !== undefined) {
+      setAiPromptInput(promptOverride);
+    }
+    setIsTestingAi(true);
+    setAiTestError(null);
+    try {
+      const targetChatId =
+        String(chatIds[selectedDeptId] || '').trim() || String(chatIds.ALL || '').trim();
+      const res = await fetch('/api/smart-notifications/telegram-ai-test', {
+        method: 'POST',
+        headers: getAuthHeaders(),
+        credentials: 'include',
+        body: JSON.stringify({
+          prompt: promptText,
+          send_to_telegram: sendToTelegram,
+          department_id: selectedDeptId,
+          bot_token: botTokenInput.trim() || undefined,
+          chat_id: targetChatId || undefined
+        })
+      });
+      const json = await res.json();
+      if (Array.isArray(json.data?.ai_chat_logs)) {
+        setAiChatLogs(json.data.ai_chat_logs);
+      }
+      if (json.success && json.data) {
+        setAiTestResult({
+          question: json.data.question,
+          answer: json.data.answer,
+          model: json.data.model,
+          latency_ms: Number(json.data.latency_ms || 0),
+          grounded_summary: String(json.data.grounded_summary || ''),
+          sent_to_telegram: Boolean(json.data.sent_to_telegram)
+        });
+        onShowToast?.(json.message || 'ประมวลผลคำตอบ AI สำเร็จแล้ว', 'success');
+      } else {
+        const errMsg = json.error || 'ไม่สามารถประมวลผลคำตอบด้วย AI ได้';
+        setAiTestError(errMsg);
+        onShowToast?.(errMsg, 'error');
+      }
+    } catch {
+      const errMsg = 'เกิดข้อผิดพลาดในการเชื่อมต่อระบบ AI Sandbox';
+      setAiTestError(errMsg);
+      onShowToast?.(errMsg, 'error');
+    } finally {
+      setIsTestingAi(false);
+    }
+  };
+
+  const handleClearAiLogs = async () => {
+    setIsClearingAiLogs(true);
+    try {
+      const res = await fetch('/api/smart-notifications/telegram-ai-logs', {
+        method: 'DELETE',
+        headers: getAuthHeaders(),
+        credentials: 'include'
+      });
+      const json = await res.json();
+      if (json.success) {
+        setAiChatLogs([]);
+        onShowToast?.(json.message || 'ล้างประวัติการถาม-ตอบ AI เรียบร้อยแล้ว', 'success');
+      } else {
+        onShowToast?.(json.error || 'ไม่สามารถล้างประวัติ Chat Logs ได้', 'error');
+      }
+    } catch {
+      onShowToast?.('เกิดข้อผิดพลาดในการล้างประวัติ Chat Logs', 'error');
+    } finally {
+      setIsClearingAiLogs(false);
     }
   };
 
@@ -1030,6 +1213,326 @@ export const TelegramBotHubModal: React.FC<TelegramBotHubModalProps> = ({
                     </div>
                   </div>
                 )}
+              </div>
+
+              {/* Step 5: Closed-Domain AI Assistant & RAG Sandbox */}
+              <div className="bg-white border border-slate-200 rounded-2xl p-4 space-y-4 shadow-2xs">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <BrainCircuit className="w-4 h-4 text-violet-700 shrink-0" />
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-sm font-extrabold text-slate-900">
+                          5. ผู้ช่วย AI อัจฉริยะเฉพาะข้อมูลภายในวิทยาลัยฯ (Closed-Domain AI Assistant)
+                        </span>
+                        <span className="px-2 py-0.5 rounded-md bg-violet-50 border border-violet-200 text-[10px] font-extrabold text-violet-800">
+                          @{botUsername || 'TRCTRAYONG_bot'}
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-slate-500">
+                        ประมวลผลด้วย Gemini API โดยอ้างอิงเฉพาะฐานข้อมูลภายในวิทยาลัยฯ เท่านั้น (Strict RAG Grounding)
+                      </p>
+                    </div>
+                  </div>
+
+                  {/* AI Responder Active Polling / Webhook Toggle */}
+                  <button
+                    id="btn-toggle-telegram-ai-responder"
+                    type="button"
+                    role="switch"
+                    aria-checked={aiResponderEnabled}
+                    onClick={handleToggleAiResponder}
+                    disabled={isTogglingAiResponder}
+                    className={`inline-flex items-center gap-2.5 px-3.5 py-2 rounded-xl border text-xs font-extrabold transition cursor-pointer shrink-0 disabled:opacity-60 ${
+                      aiResponderEnabled
+                        ? 'bg-violet-50 border-violet-300 text-violet-950 hover:bg-violet-100'
+                        : 'bg-slate-100 border-slate-300 text-slate-700 hover:bg-slate-200'
+                    }`}
+                  >
+                    {isTogglingAiResponder ? (
+                      <Loader2 className="w-4 h-4 animate-spin shrink-0" />
+                    ) : (
+                      <BrainCircuit
+                        className={`w-4 h-4 shrink-0 ${
+                          aiResponderEnabled ? 'text-violet-700' : 'text-slate-500'
+                        }`}
+                      />
+                    )}
+                    <span className="text-left">
+                      {aiResponderEnabled
+                        ? 'เปิดใช้งาน AI ตอบคำถามอัตโนมัติใน Telegram (Active Polling / Webhook)'
+                        : 'ปิดโหมด AI ตอบคำถามอัตโนมัติใน Telegram (OFF)'}
+                    </span>
+                    <span
+                      className={`w-8 h-4.5 rounded-full p-0.5 flex items-center transition shrink-0 ${
+                        aiResponderEnabled ? 'bg-violet-600 justify-end' : 'bg-slate-400 justify-start'
+                      }`}
+                    >
+                      <span className="w-3.5 h-3.5 rounded-full bg-white shadow-xs" />
+                    </span>
+                  </button>
+                </div>
+
+                {/* Strict Internal Data Grounding Banner */}
+                <div className="p-3 rounded-xl bg-violet-50/70 border border-violet-200 space-y-2">
+                  <div className="flex items-start gap-2 text-xs text-violet-950">
+                    <ShieldCheck className="w-4 h-4 text-violet-700 shrink-0 mt-0.5" />
+                    <div className="space-y-1 min-w-0">
+                      <div className="font-extrabold">
+                        กฎเหล็ก Closed-Domain RAG: ตอบเฉพาะข้อมูลภายในระบบของวิทยาลัยเทคโนโลยีและอาชีวศึกษาตากสินระยองเท่านั้น
+                      </div>
+                      <p className="text-[11px] text-violet-900/90 leading-relaxed">
+                        ห้ามนำข้อมูลจากภายนอก ห้ามคาดเดา หรือสร้างข้อมูลขึ้นเอง หากคำถามไม่อยู่ในฐานข้อมูล บอทจะตอบว่า{' '}
+                        <span className="font-bold">“ไม่พบข้อมูลดังกล่าวในฐานข้อมูลของวิทยาลัยฯ ครับ”</span>
+                      </p>
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                    <span className="inline-flex items-center gap-1 text-[10px] font-bold text-slate-600 mr-1">
+                      <Database className="w-3 h-3 text-violet-700" />
+                      <span>Context ภายในที่เชื่อมต่ออัตโนมัติ:</span>
+                    </span>
+                    {[
+                      'รายการงานค้าง/งานเสร็จ',
+                      'ยอดนักเรียน/บุคลากร',
+                      'โครงการและงบประมาณ',
+                      'ตารางสอน/สอนแทน',
+                      'ผลกีฬาสีภายใน'
+                    ].map((src) => (
+                      <span
+                        key={src}
+                        className="px-2 py-0.5 rounded-md bg-white border border-violet-200 text-[10px] font-bold text-violet-900"
+                      >
+                        {src}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+
+                {/* AI Test Sandbox */}
+                <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <label
+                      htmlFor="input-telegram-ai-test-prompt"
+                      className="text-xs font-extrabold text-slate-900 flex items-center gap-1.5"
+                    >
+                      <Sparkles className="w-3.5 h-3.5 text-violet-600" />
+                      <span>ทดสอบพิมพ์ถามบอท AI (Test AI Prompt)</span>
+                    </label>
+                    <span className="text-[11px] text-slate-500">
+                      ดึงข้อมูลจริงจาก PostgreSQL มาทดสอบก่อนตอบใน Telegram
+                    </span>
+                  </div>
+
+                  {/* Quick Sample Prompts */}
+                  <div className="flex flex-wrap gap-1.5">
+                    {AI_SANDBOX_SAMPLE_PROMPTS.map((sample) => (
+                      <button
+                        key={sample.label}
+                        type="button"
+                        onClick={() => handleRunAiSandboxTest(false, sample.prompt)}
+                        disabled={isTestingAi}
+                        className="px-2.5 py-1 rounded-lg bg-white hover:bg-violet-50 border border-slate-300 hover:border-violet-300 text-[11px] font-semibold text-slate-700 transition cursor-pointer disabled:opacity-50"
+                      >
+                        {sample.label}
+                      </button>
+                    ))}
+                  </div>
+
+                  <div className="flex flex-col sm:flex-row gap-2">
+                    <input
+                      id="input-telegram-ai-test-prompt"
+                      type="text"
+                      value={aiPromptInput}
+                      onChange={(e) => setAiPromptInput(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' && !isTestingAi) {
+                          e.preventDefault();
+                          handleRunAiSandboxTest(false);
+                        }
+                      }}
+                      placeholder="เช่น ตอนนี้มีงานค้างกี่รายการ?, สรุปงบประมาณโครงการ, ผลกีฬาสีล่าสุดสีไหนนำ?"
+                      className="flex-1 px-3.5 py-2 rounded-xl border border-slate-300 bg-white text-xs sm:text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-violet-500"
+                    />
+                    <div className="flex items-center gap-2 shrink-0">
+                      <button
+                        id="btn-telegram-ai-sandbox-run"
+                        type="button"
+                        onClick={() => handleRunAiSandboxTest(false)}
+                        disabled={isTestingAi}
+                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-violet-700 hover:bg-violet-800 text-white text-xs font-extrabold transition disabled:opacity-50 cursor-pointer"
+                      >
+                        {isTestingAi ? (
+                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                        ) : (
+                          <Sparkles className="w-3.5 h-3.5" />
+                        )}
+                        <span>{isTestingAi ? 'กำลังวิเคราะห์...' : 'ถามบอท AI'}</span>
+                      </button>
+                      <button
+                        id="btn-telegram-ai-sandbox-send"
+                        type="button"
+                        onClick={() => handleRunAiSandboxTest(true)}
+                        disabled={isTestingAi}
+                        className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-extrabold transition disabled:opacity-50 cursor-pointer"
+                      >
+                        <Send className="w-3.5 h-3.5" />
+                        <span>ถาม &amp; ส่งเข้าแชท</span>
+                      </button>
+                    </div>
+                  </div>
+
+                  {aiTestError && (
+                    <div className="p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-900 flex items-start gap-2">
+                      <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+                      <span className="font-semibold break-words">{aiTestError}</span>
+                    </div>
+                  )}
+
+                  {aiTestResult && (
+                    <div className="p-3 rounded-xl bg-white border border-violet-200 space-y-2 shadow-2xs">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="text-xs font-extrabold text-violet-900">
+                            คำตอบจาก @{botUsername || 'TRCTRAYONG_bot'}
+                          </span>
+                          <span className="px-1.5 py-0.5 rounded bg-violet-50 border border-violet-200 text-[10px] font-mono font-bold text-violet-800">
+                            {aiTestResult.model}
+                          </span>
+                          <span className="text-[10px] text-slate-500">
+                            ({aiTestResult.latency_ms} ms)
+                          </span>
+                          {aiTestResult.sent_to_telegram && (
+                            <span className="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 text-[10px] font-bold">
+                              ส่งเข้า Telegram แล้ว
+                            </span>
+                          )}
+                        </div>
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            try {
+                              await navigator.clipboard.writeText(aiTestResult.answer);
+                              onShowToast?.('คัดลอกคำตอบของ AI แล้ว', 'success');
+                            } catch {
+                              onShowToast?.('ไม่สามารถคัดลอกข้อความได้', 'error');
+                            }
+                          }}
+                          className="inline-flex items-center gap-1 text-xs font-bold text-violet-700 hover:underline cursor-pointer"
+                        >
+                          <Copy className="w-3.5 h-3.5" />
+                          <span>คัดลอกคำตอบ</span>
+                        </button>
+                      </div>
+                      <div className="text-[11px] text-slate-500 bg-slate-50 px-2.5 py-1.5 rounded-lg border border-slate-100">
+                        <span className="font-bold text-slate-700">ฐานข้อมูลอ้างอิง:</span>{' '}
+                        {aiTestResult.grounded_summary}
+                      </div>
+                      <pre className="p-2.5 rounded-lg bg-violet-50/40 border border-violet-100 text-xs text-slate-800 whitespace-pre-wrap max-h-56 overflow-y-auto font-sans leading-relaxed">
+                        {aiTestResult.answer}
+                      </pre>
+                    </div>
+                  )}
+                </div>
+
+                {/* AI Chat Logs Table */}
+                <div className="space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-1.5 text-xs font-extrabold text-slate-800">
+                      <Clock className="w-3.5 h-3.5 text-violet-700" />
+                      <span>ตารางประวัติการถาม-ตอบ AI (Chat Logs) ({aiChatLogs.length})</span>
+                    </div>
+                    {aiChatLogs.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={handleClearAiLogs}
+                        disabled={isClearingAiLogs}
+                        className="inline-flex items-center gap-1 px-2 py-1 rounded-lg border border-slate-200 hover:bg-rose-50 hover:border-rose-200 text-[11px] font-bold text-slate-600 hover:text-rose-700 transition cursor-pointer disabled:opacity-50"
+                      >
+                        <Trash2 className="w-3 h-3" />
+                        <span>ล้างประวัติ</span>
+                      </button>
+                    )}
+                  </div>
+
+                  {aiChatLogs.length === 0 ? (
+                    <div className="p-3 rounded-xl bg-slate-50 border border-dashed border-slate-300 text-center text-[11px] text-slate-500">
+                      ยังไม่มีประวัติการสนทนา AI — ลองพิมพ์คำถามในช่องทดสอบด้านบน หรือทักถาม @{botUsername || 'TRCTRAYONG_bot'} ใน Telegram ได้เลย
+                    </div>
+                  ) : (
+                    <div className="overflow-x-auto rounded-xl border border-slate-200 max-h-60 overflow-y-auto">
+                      <table className="w-full text-left border-collapse text-[11px]">
+                        <thead className="bg-slate-100 text-slate-700 sticky top-0 z-10">
+                          <tr>
+                            <th className="px-2.5 py-2 font-bold whitespace-nowrap">เวลา / ช่องทาง</th>
+                            <th className="px-2.5 py-2 font-bold whitespace-nowrap">ผู้ถาม</th>
+                            <th className="px-2.5 py-2 font-bold min-w-[140px]">คำถาม</th>
+                            <th className="px-2.5 py-2 font-bold min-w-[190px]">คำตอบ AI (Closed-Domain)</th>
+                            <th className="px-2.5 py-2 font-bold whitespace-nowrap">สถานะ</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-100 bg-white">
+                          {aiChatLogs.slice(0, 15).map((item) => (
+                            <tr key={item.id} className="hover:bg-slate-50/70 align-top">
+                              <td className="px-2.5 py-2 whitespace-nowrap text-slate-500">
+                                <div>
+                                  {new Date(item.processed_at).toLocaleString('th-TH', {
+                                    day: '2-digit',
+                                    month: 'short',
+                                    hour: '2-digit',
+                                    minute: '2-digit'
+                                  })}
+                                </div>
+                                <span className="inline-block mt-0.5 px-1.5 py-0.5 rounded bg-slate-100 text-[9.5px] font-bold text-slate-600">
+                                  {item.source === 'WEBHOOK'
+                                    ? 'Telegram Webhook'
+                                    : item.source === 'POLLING'
+                                    ? 'Telegram Polling'
+                                    : 'Web Sandbox'}
+                                </span>
+                              </td>
+                              <td className="px-2.5 py-2 whitespace-nowrap text-slate-700 font-semibold">
+                                <div>{item.from_name}</div>
+                                <div className="text-[10px] font-mono text-slate-400">
+                                  {item.chat_id}
+                                </div>
+                              </td>
+                              <td className="px-2.5 py-2 text-slate-800 break-words">
+                                {item.question}
+                              </td>
+                              <td className="px-2.5 py-2 text-slate-700 break-words">
+                                <div className="line-clamp-3 whitespace-pre-wrap">
+                                  {item.answer}
+                                </div>
+                              </td>
+                              <td className="px-2.5 py-2 whitespace-nowrap">
+                                <span
+                                  className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${
+                                    item.status === 'REPLIED'
+                                      ? 'bg-emerald-100 text-emerald-800'
+                                      : item.status === 'TEST_OK'
+                                      ? 'bg-violet-100 text-violet-800'
+                                      : item.status === 'SKIPPED_DISABLED'
+                                      ? 'bg-amber-100 text-amber-800'
+                                      : 'bg-rose-100 text-rose-800'
+                                  }`}
+                                >
+                                  {item.status === 'REPLIED'
+                                    ? 'ตอบ Telegram แล้ว'
+                                    : item.status === 'TEST_OK'
+                                    ? 'ทดสอบสำเร็จ'
+                                    : item.status === 'SKIPPED_DISABLED'
+                                    ? 'ปิด AI อยู่'
+                                    : 'ผิดพลาด'}
+                                </span>
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                </div>
               </div>
             </>
           )}
