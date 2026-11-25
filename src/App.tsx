@@ -96,6 +96,7 @@ import {
   loadCampusesFromLocal,
   saveCampusesToLocal,
 } from './components/provincial/ProvincialAndCampusViews.tsx';
+import { DynamicGuideAndAiAssistant } from './components/guide/DynamicGuideAndAiAssistant.tsx';
 export type { EnrichedAuthUser };
 import {
   RoleTaskDelegationView,
@@ -2304,6 +2305,14 @@ export default function App() {
 
       {/* PDPA Cookie Consent Floating Banner */}
       <CookieConsentBanner onConsentSaved={() => fetchProtectedData(currentUser)} />
+
+      {/* Dynamic Interactive User Guide & In-App AI Assistant (Standalone Overlay) */}
+      <DynamicGuideAndAiAssistant
+        activeModuleId={effectiveTab}
+        userRole={effectiveUser.role_code}
+        userName={effectiveUser.full_name}
+        dynamicExternalModules={externalModules}
+      />
     </div>
   );
 }
