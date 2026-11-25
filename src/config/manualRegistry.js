@@ -1039,6 +1039,7 @@ export function registerModuleManual(entry) {
     group: 'โมดูลเพิ่มเติม',
     targetRoles: ['SUPER_ADMIN', 'DEPUTY_ADMIN', 'STAFF', 'TEACHER'],
     steps: [],
+    tourSelectors: [],
     tips: '',
     keywords: [],
     ...entry,

@@ -14,12 +14,15 @@ import {
 import {
   resolveModuleManual,
   type DynamicExternalModuleInput,
+  type ModuleManualEntry,
 } from '../../config/manualRegistry.js';
 
 export interface DiscoveredGuideElement {
   step: number;
   title: string;
   text: string;
+  source: 'DATA_ATTR' | 'CSS_SELECTOR';
+  selectorUsed?: string;
   element: HTMLElement;
 }
 
@@ -51,13 +54,27 @@ function isElementVisible(el: HTMLElement): boolean {
   return rect.width > 0 && rect.height > 0;
 }
 
-function scanDomGuideSteps(): DiscoveredGuideElement[] {
-  const nodes = Array.from(
+function findFirstVisibleBySelector(selector: string): HTMLElement | null {
+  if (!selector || !selector.trim()) return null;
+  try {
+    const matches = Array.from(document.querySelectorAll<HTMLElement>(selector));
+    return matches.find((el) => isElementVisible(el)) || null;
+  } catch {
+    return null;
+  }
+}
+
+function scanDomAndRegistryGuideSteps(
+  activeManual: ModuleManualEntry
+): DiscoveredGuideElement[] {
+  const discovered: DiscoveredGuideElement[] = [];
+  const seenElements = new Set<HTMLElement>();
+
+  // 1) Auto-Discovery ผ่าน HTML attributes [data-guide-step][data-guide-text]
+  const attrNodes = Array.from(
     document.querySelectorAll<HTMLElement>('[data-guide-step][data-guide-text]')
   );
-  const discovered: DiscoveredGuideElement[] = [];
-
-  for (const el of nodes) {
+  for (const el of attrNodes) {
     if (!isElementVisible(el)) continue;
     const rawStep = el.getAttribute('data-guide-step') || '0';
     const rawText = (el.getAttribute('data-guide-text') || '').trim();
@@ -70,11 +87,61 @@ function scanDomGuideSteps(): DiscoveredGuideElement[] {
       `จุดแนะนำที่ ${stepNum}`
     ).trim();
 
+    seenElements.add(el);
     discovered.push({
       step: stepNum,
       title: rawTitle,
       text: rawText,
+      source: 'DATA_ATTR',
       element: el,
+    });
+  }
+
+  // 2) ชี้จุดผ่าน CSS Selector / Element ID จาก manualRegistry.js (tourSelectors และ steps[].selector)
+  const selectorItems: Array<{
+    step: number;
+    selector: string;
+    title: string;
+    text: string;
+  }> = [];
+
+  if (Array.isArray(activeManual.tourSelectors)) {
+    for (const ts of activeManual.tourSelectors) {
+      if (ts?.selector && ts?.text) {
+        selectorItems.push({
+          step: typeof ts.step === 'number' ? ts.step : selectorItems.length + 1,
+          selector: ts.selector,
+          title: ts.title || `ขั้นตอนที่ ${ts.step || selectorItems.length + 1}`,
+          text: ts.text,
+        });
+      }
+    }
+  }
+
+  if (Array.isArray(activeManual.steps)) {
+    for (const st of activeManual.steps) {
+      if (st?.selector && st?.detail) {
+        selectorItems.push({
+          step: typeof st.stepNumber === 'number' ? st.stepNumber : selectorItems.length + 1,
+          selector: st.selector,
+          title: st.title || `ขั้นตอนที่ ${st.stepNumber}`,
+          text: st.detail,
+        });
+      }
+    }
+  }
+
+  for (const item of selectorItems) {
+    const matchedEl = findFirstVisibleBySelector(item.selector);
+    if (!matchedEl || seenElements.has(matchedEl)) continue;
+    seenElements.add(matchedEl);
+    discovered.push({
+      step: item.step,
+      title: item.title,
+      text: item.text,
+      source: 'CSS_SELECTOR',
+      selectorUsed: item.selector,
+      element: matchedEl,
     });
   }
 
@@ -153,7 +220,7 @@ export const AutoDiscoveryInteractiveTour: React.FC<
   );
 
   const startGuideTour = useCallback(() => {
-    const found = scanDomGuideSteps();
+    const found = scanDomAndRegistryGuideSteps(activeManual);
     setDiscoveredSteps(found);
     setCurrentIndex(0);
     setRegistryStepIndex(0);
@@ -174,7 +241,7 @@ export const AutoDiscoveryInteractiveTour: React.FC<
       setViewMode('REGISTRY');
       setTargetRect(null);
     }
-  }, [measureActiveSpotlight]);
+  }, [activeManual, measureActiveSpotlight]);
 
   // อัปเดตกรอบ Spotlight เมื่อเปลี่ยน Step หรือ Resize / Scroll
   useEffect(() => {
@@ -289,10 +356,9 @@ export const AutoDiscoveryInteractiveTour: React.FC<
         <span>คู่มือหน้านี้ (?)</span>
       </button>
 
-      {/* โหมด 1: Spotlight Auto-Discovery Tour (เมื่อพบ data-guide-step & data-guide-text ในหน้า) */}
+      {/* โหมด 1: Spotlight Auto-Discovery Tour (รองรับทั้ง data-guide-step และ CSS Selector จาก manualRegistry.js) */}
       {isOpen && viewMode === 'SPOTLIGHT' && activeSpotlightItem && (
         <div className="fixed inset-0 z-50" role="dialog" aria-modal="true">
-          {/* Backdrop + Spotlight Cutout */}
           <div
             className="fixed inset-0 bg-slate-950/60 transition-opacity"
             onClick={() => setIsOpen(false)}
@@ -318,7 +384,7 @@ export const AutoDiscoveryInteractiveTour: React.FC<
             <div className="flex items-start justify-between gap-2 mb-2">
               <div className="min-w-0">
                 <div className="text-[11px] font-bold text-sky-700">
-                  Auto-Discovery Tour · ขั้นตอนที่ {currentIndex + 1} จาก{' '}
+                  Interactive Tour · ขั้นตอนที่ {currentIndex + 1} จาก{' '}
                   {discoveredSteps.length}
                 </div>
                 <h3 className="text-sm font-extrabold text-slate-900 mt-0.5 leading-snug">
@@ -339,7 +405,7 @@ export const AutoDiscoveryInteractiveTour: React.FC<
               {activeSpotlightItem.text}
             </p>
 
-            {/* Step Dots & Actions */}
+            {/* Step Navigation & Actions */}
             <div className="flex items-center justify-between gap-2 pt-3 border-t border-slate-100">
               <button
                 type="button"
@@ -389,7 +455,7 @@ export const AutoDiscoveryInteractiveTour: React.FC<
         </div>
       )}
 
-      {/* โหมด 2: Structured Registry Interactive Guide (ทำงานอัตโนมัติสำหรับทุกโมดูลจาก manualRegistry.js) */}
+      {/* โหมด 2: Structured Registry Interactive Guide */}
       {isOpen && viewMode === 'REGISTRY' && (
         <div
           className="fixed inset-0 z-50 bg-slate-950/50 backdrop-blur-[1px] flex items-center justify-center p-3 sm:p-5"
@@ -427,7 +493,6 @@ export const AutoDiscoveryInteractiveTour: React.FC<
 
             {/* Body */}
             <div className="flex-1 overflow-y-auto p-5 space-y-5">
-              {/* คำอธิบายฟังก์ชัน */}
               <div>
                 <div className="text-xs font-bold text-slate-500 mb-1 flex items-center gap-1.5">
                   <BookOpen className="w-3.5 h-3.5 text-[#0F2C59]" />
@@ -438,13 +503,12 @@ export const AutoDiscoveryInteractiveTour: React.FC<
                 </p>
               </div>
 
-              {/* สถานะการสแกน DOM Auto-Discovery */}
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-700">
                 <div className="flex items-center gap-2 min-w-0">
                   <Info className="w-4 h-4 text-sky-700 shrink-0" />
                   <span>
                     {discoveredSteps.length > 0
-                      ? `ตรวจพบจุดแนะนำในหน้านี้ ${discoveredSteps.length} จุด (data-guide-step)`
+                      ? `ตรวจพบจุดชี้แนะบนหน้าจอนี้ ${discoveredSteps.length} จุด`
                       : 'แสดงคู่มือทีละขั้นตอนจาก Centralized Manual Registry'}
                   </span>
                 </div>
@@ -472,7 +536,6 @@ export const AutoDiscoveryInteractiveTour: React.FC<
                 </div>
               </div>
 
-              {/* ขั้นตอนการใช้งาน (Step-by-step Interactive Walkthrough) */}
               {totalManualSteps > 0 && (
                 <div className="space-y-3">
                   <div className="flex items-center justify-between gap-2">
@@ -497,7 +560,6 @@ export const AutoDiscoveryInteractiveTour: React.FC<
                     </div>
                   </div>
 
-                  {/* Active Step Highlight */}
                   {currentManualStep && (
                     <div className="p-4 rounded-xl bg-sky-50/70 border border-sky-200">
                       <div className="text-xs font-bold text-sky-800">
@@ -512,7 +574,6 @@ export const AutoDiscoveryInteractiveTour: React.FC<
                     </div>
                   )}
 
-                  {/* All Steps Overview List */}
                   <div className="divide-y divide-slate-100 border border-slate-200 rounded-xl overflow-hidden">
                     {activeManual.steps.map((st, idx) => (
                       <button
@@ -548,7 +609,6 @@ export const AutoDiscoveryInteractiveTour: React.FC<
                 </div>
               )}
 
-              {/* เคล็ดลับเพิ่มเติม */}
               {activeManual.tips && (
                 <div className="px-4 py-3 rounded-xl bg-amber-50/70 border border-amber-200 text-xs text-amber-950 leading-relaxed">
                   <span className="font-extrabold">คำแนะนำเพิ่มเติม: </span>
