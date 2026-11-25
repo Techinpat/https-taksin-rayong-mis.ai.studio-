@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React from 'react';
+import React, { useState } from 'react';
 import {
   RefreshCw,
   AlertTriangle,
@@ -11,7 +11,8 @@ import {
   Menu,
   PanelLeftClose,
   PanelLeftOpen,
-  Type
+  Type,
+  Compass
 } from 'lucide-react';
 import { DatabaseStats, User, SystemConfig } from '../types/schema.ts';
 import {
@@ -24,6 +25,7 @@ import {
 } from '../constants/brandingAssets.ts';
 import { AvatarImage } from './AvatarImage.tsx';
 import { SmartNotificationBell } from './notifications/SmartNotificationBell.tsx';
+import { InteractiveRoleTourModal } from './guide/InteractiveRoleTourModal.tsx';
 
 export type TabType = string;
 export type FontScaleMode = 'normal' | 'large' | 'xlarge';
@@ -64,6 +66,9 @@ export const Header: React.FC<HeaderProps> = ({
   onCycleFontScale,
   onShowToast
 }) => {
+  // Strictly place all React Hooks at the top of the component
+  const [isRoleTourOpen, setIsRoleTourOpen] = useState<boolean>(false);
+
   const getTierColor = (roleCode?: string) => {
     switch (roleCode) {
       case 'SUPER_ADMIN':
@@ -95,6 +100,7 @@ export const Header: React.FC<HeaderProps> = ({
     fontScale === 'xlarge' ? 'ก++ (120%)' : fontScale === 'large' ? 'ก+ (110%)' : 'ก (100%)';
 
   return (
+    <>
     <header className="sticky top-0 z-40 w-full max-w-full overflow-x-clip bg-white/95 backdrop-blur-md border-b border-slate-200 shadow-xs print:hidden">
       {/* Subtle Top Institutional Color Accent Line */}
       <div className="h-1 w-full bg-gradient-to-r from-amber-500 via-sky-600 to-emerald-500" />
@@ -181,8 +187,21 @@ export const Header: React.FC<HeaderProps> = ({
           </div>
         </div>
 
-        {/* Right Side: Smart Notification Bell + Compact Profile Avatar + (Desktop Sync/Font) + Logout */}
+        {/* Right Side: Interactive Tour + Smart Notification Bell + Compact Profile Avatar + (Desktop Sync/Font) + Logout */}
         <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+          {/* Interactive Tour Button (Step-by-step Role Guide) */}
+          <button
+            type="button"
+            onClick={() => setIsRoleTourOpen(true)}
+            className="flex items-center justify-center gap-1.5 w-9 h-9 sm:w-auto sm:h-auto sm:px-2.5 sm:py-2 text-xs font-bold rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 shadow-2xs transition whitespace-nowrap cursor-pointer shrink-0"
+            title="คู่มือแนะนำการใช้งาน (Interactive Tour)"
+            aria-label="คู่มือแนะนำการใช้งาน (Interactive Tour)"
+          >
+            <Compass className="w-4 h-4 text-amber-600 shrink-0" />
+            <span className="hidden sm:inline xl:hidden">คู่มือแนะนำการใช้งาน</span>
+            <span className="hidden xl:inline">คู่มือแนะนำการใช้งาน (Interactive Tour)</span>
+          </button>
+
           {/* Smart Notification Center Bell Popover */}
           {currentUser && (
             <SmartNotificationBell
@@ -268,5 +287,15 @@ export const Header: React.FC<HeaderProps> = ({
         </div>
       </div>
     </header>
+
+    <InteractiveRoleTourModal
+      isOpen={isRoleTourOpen}
+      onClose={() => setIsRoleTourOpen(false)}
+      currentUserRoleCode={currentUser?.role_code}
+      currentUserName={currentUser?.full_name}
+      allowedTabs={allowedTabs}
+      onNavigateToTab={(tabId) => setActiveTab(tabId)}
+    />
+    </>
   );
 };
