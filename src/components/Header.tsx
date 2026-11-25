@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   RefreshCw,
   AlertTriangle,
@@ -13,7 +13,8 @@ import {
   PanelLeftOpen,
   Type,
   Compass,
-  Palette
+  Palette,
+  Printer
 } from 'lucide-react';
 import { DatabaseStats, User, SystemConfig } from '../types/schema.ts';
 import {
@@ -29,6 +30,10 @@ import { SmartNotificationBell } from './notifications/SmartNotificationBell.tsx
 import { InteractiveRoleTourModal } from './guide/InteractiveRoleTourModal.tsx';
 import { ThemeSettingsModal } from './ThemeSettingsModal.tsx';
 import { FloatingVoiceMic } from './VoiceInputAssistant.tsx';
+import {
+  UniversalReportExporter,
+  OPEN_UNIVERSAL_EXPORTER_EVENT
+} from './UniversalReportExporter.tsx';
 
 export type TabType = string;
 export type FontScaleMode = 'normal' | 'large' | 'xlarge';
@@ -55,6 +60,7 @@ interface HeaderProps {
 
 export const Header: React.FC<HeaderProps> = ({
   onSyncDb,
+  activeTab,
   setActiveTab,
   allowedTabs,
   isSyncing,
@@ -72,6 +78,15 @@ export const Header: React.FC<HeaderProps> = ({
   // Strictly place all React Hooks at the top of the component
   const [isRoleTourOpen, setIsRoleTourOpen] = useState<boolean>(false);
   const [isThemeModalOpen, setIsThemeModalOpen] = useState<boolean>(false);
+  const [isReportExporterOpen, setIsReportExporterOpen] = useState<boolean>(false);
+
+  useEffect(() => {
+    const handleOpenExporter = () => setIsReportExporterOpen(true);
+    window.addEventListener(OPEN_UNIVERSAL_EXPORTER_EVENT, handleOpenExporter);
+    return () => {
+      window.removeEventListener(OPEN_UNIVERSAL_EXPORTER_EVENT, handleOpenExporter);
+    };
+  }, []);
 
   const getTierColor = (roleCode?: string) => {
     switch (roleCode) {
@@ -234,6 +249,19 @@ export const Header: React.FC<HeaderProps> = ({
             <span className="hidden 2xl:inline">ตั้งค่าธีม</span>
           </button>
 
+          {/* Universal Official Report Preview & Multi-Format Export Button */}
+          <button
+            type="button"
+            onClick={() => setIsReportExporterOpen(true)}
+            className="flex items-center justify-center gap-1.5 w-9 h-9 xl:w-auto xl:h-auto xl:px-2.5 xl:py-2 text-xs font-bold rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 shadow-2xs transition whitespace-nowrap cursor-pointer shrink-0"
+            title="พรีวิวและส่งออกเอกสาร (Report & Export)"
+            aria-label="พรีวิวและส่งออกเอกสาร (Report & Export)"
+          >
+            <Printer className="w-4 h-4 text-emerald-700 shrink-0" />
+            <span className="hidden xl:inline 2xl:hidden">ส่งออกเอกสาร</span>
+            <span className="hidden 2xl:inline">พรีวิวและส่งออกเอกสาร (Report &amp; Export)</span>
+          </button>
+
           {/* 1. Logged-in User Info (Compact Avatar on Mobile, Full Name & Position hidden md:block) */}
           {currentUser && (
             <button
@@ -322,6 +350,14 @@ export const Header: React.FC<HeaderProps> = ({
     />
 
     <FloatingVoiceMic onShowToast={onShowToast} />
+
+    <UniversalReportExporter
+      isOpen={isReportExporterOpen}
+      onClose={() => setIsReportExporterOpen(false)}
+      activeTab={activeTab}
+      currentUser={currentUser}
+      onShowToast={onShowToast}
+    />
     </>
   );
 };
