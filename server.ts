@@ -757,7 +757,8 @@ const PUBLIC_API_EXACT = new Set([
   '/api/roles',
   '/api/system/config',
   '/api/pdpa/cookie-consent',
-  '/api/std02/webhook/receive'
+  '/api/std02/webhook/receive',
+  '/api/smart-notifications/telegram-webhook'
 ]);
 
 app.use('/api', (req: Request, res: Response, next: NextFunction) => {

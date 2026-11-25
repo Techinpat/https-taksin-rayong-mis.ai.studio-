@@ -25,7 +25,12 @@ import {
   Building2,
   Bot,
   ExternalLink,
-  Copy
+  Copy,
+  Terminal,
+  RefreshCw,
+  Power,
+  Sparkles,
+  Clock
 } from 'lucide-react';
 import type { EnrichedAuthUser } from './AuthLoginView.tsx';
 import { AUTH_TOKEN_STORAGE_KEY } from '../main.tsx';
@@ -103,6 +108,42 @@ const DEPARTMENT_CHAT_SLOTS: {
   }
 ];
 
+interface BotCommandLogEntry {
+  id: string;
+  command: string;
+  raw_text: string;
+  chat_id: string;
+  from_name: string;
+  source: 'WEBHOOK' | 'POLLING' | 'MANUAL_TEST';
+  status: 'REPLIED' | 'SKIPPED_DISABLED' | 'FAILED' | 'PREVIEW_ONLY';
+  reply_preview: string;
+  processed_at: string;
+}
+
+const BOT_COMMANDS_REFERENCE: {
+  command: '/start' | '/help' | '/status' | '/summary';
+  alias?: string;
+  title: string;
+  description: string;
+}[] = [
+  {
+    command: '/start',
+    alias: '/help',
+    title: 'เมนูคำสั่งบอท (/start, /help)',
+    description: 'แสดงรายการคำสั่งพื้นฐานทั้งหมดที่บอท TRCT MIS รองรับพร้อมคำแนะนำการใช้งาน'
+  },
+  {
+    command: '/status',
+    title: 'สรุปสถานะงาน (/status)',
+    description: 'ดึงข้อมูลสรุปงานค้าง งานเกินกำหนด และงานที่ดำเนินการแล้วแยกตามกลุ่มงานส่งกลับทันที'
+  },
+  {
+    command: '/summary',
+    title: 'สรุปภาพรวมวิทยาลัย (/summary)',
+    description: 'ดึงยอดสรุปผู้เรียน บุคลากร และการเบิกจ่ายงบประมาณล่าสุดจากฐานข้อมูล PostgreSQL'
+  }
+];
+
 function getAuthHeaders(): HeadersInit {
   const token =
     typeof window !== 'undefined' ? window.localStorage.getItem(AUTH_TOKEN_STORAGE_KEY) : null;
@@ -157,6 +198,19 @@ export const TelegramBotHubModal: React.FC<TelegramBotHubModalProps> = ({
     telegram_share_url: string;
   } | null>(null);
 
+  const [autoReplyEnabled, setAutoReplyEnabled] = useState<boolean>(true);
+  const [isTogglingAutoReply, setIsTogglingAutoReply] = useState<boolean>(false);
+  const [isSyncingCommands, setIsSyncingCommands] = useState<boolean>(false);
+  const [runningCommand, setRunningCommand] = useState<string | null>(null);
+  const [commandLogs, setCommandLogs] = useState<BotCommandLogEntry[]>([]);
+  const [commandPreview, setCommandPreview] = useState<{
+    command: string;
+    reply_text: string;
+    sent_to_telegram: boolean;
+    message: string;
+  } | null>(null);
+  const [webhookPath, setWebhookPath] = useState<string>('/api/smart-notifications/telegram-webhook');
+
   const isStaffUser =
     Boolean(currentUser) &&
     currentUser?.role_code !== 'STUDENT' &&
@@ -177,6 +231,13 @@ export const TelegramBotHubModal: React.FC<TelegramBotHubModalProps> = ({
         setTokenMaskedPreview(String(json.data.bot_token_masked || ''));
         setBotUsername(String(json.data.bot_username || ''));
         setCanExportExternal(Boolean(json.data.can_export_external));
+        setAutoReplyEnabled(json.data.auto_reply_enabled !== false);
+        if (Array.isArray(json.data.command_logs)) {
+          setCommandLogs(json.data.command_logs);
+        }
+        if (typeof json.data.webhook_path === 'string' && json.data.webhook_path) {
+          setWebhookPath(json.data.webhook_path);
+        }
         if (json.data.department_chat_ids) {
           setChatIds((prev) => ({
             ...prev,
@@ -196,6 +257,7 @@ export const TelegramBotHubModal: React.FC<TelegramBotHubModalProps> = ({
     setSelectedDeptId(initialDepartmentId || 'ALL');
     setTestFeedback(null);
     setReportDispatchResult(null);
+    setCommandPreview(null);
     loadTelegramConfig();
   }, [isOpen, initialDepartmentId, loadTelegramConfig]);
 
@@ -219,7 +281,8 @@ export const TelegramBotHubModal: React.FC<TelegramBotHubModalProps> = ({
         body: JSON.stringify({
           bot_token: botTokenInput.trim(),
           department_chat_ids: chatIds,
-          enabled: true
+          enabled: true,
+          auto_reply_enabled: autoReplyEnabled
         })
       });
       const json = await res.json();
@@ -227,6 +290,10 @@ export const TelegramBotHubModal: React.FC<TelegramBotHubModalProps> = ({
         setHasSavedToken(Boolean(json.data.has_bot_token));
         setTokenMaskedPreview(String(json.data.bot_token_masked || ''));
         setBotUsername(String(json.data.bot_username || ''));
+        setAutoReplyEnabled(json.data.auto_reply_enabled !== false);
+        if (Array.isArray(json.data.command_logs)) {
+          setCommandLogs(json.data.command_logs);
+        }
         setBotTokenInput('');
         setTestFeedback({
           type: 'success',
@@ -248,6 +315,105 @@ export const TelegramBotHubModal: React.FC<TelegramBotHubModalProps> = ({
       onShowToast?.(msg, 'error');
     } finally {
       setIsSaving(false);
+    }
+  };
+
+  const handleToggleAutoReply = async () => {
+    const nextValue = !autoReplyEnabled;
+    setIsTogglingAutoReply(true);
+    setAutoReplyEnabled(nextValue);
+    try {
+      const res = await fetch('/api/smart-notifications/telegram-config', {
+        method: 'PUT',
+        headers: getAuthHeaders(),
+        credentials: 'include',
+        body: JSON.stringify({
+          auto_reply_enabled: nextValue
+        })
+      });
+      const json = await res.json();
+      if (json.success && json.data) {
+        setAutoReplyEnabled(json.data.auto_reply_enabled !== false);
+        const toastMsg = nextValue
+          ? 'เปิดระบบตอบกลับคำสั่งอัตโนมัติ (Bot Commands) แล้ว'
+          : 'ปิดระบบตอบกลับคำสั่งอัตโนมัติ (Auto-Reply) แล้ว';
+        onShowToast?.(toastMsg, 'success');
+        onConfigSaved?.();
+      } else {
+        setAutoReplyEnabled(!nextValue);
+        onShowToast?.(json.error || 'ไม่สามารถเปลี่ยนสถานะตอบกลับอัตโนมัติได้', 'error');
+      }
+    } catch {
+      setAutoReplyEnabled(!nextValue);
+      onShowToast?.('เกิดข้อผิดพลาดในการบันทึกสถานะระบบตอบกลับอัตโนมัติ', 'error');
+    } finally {
+      setIsTogglingAutoReply(false);
+    }
+  };
+
+  const handleRunBotCommand = async (
+    cmd: '/start' | '/help' | '/status' | '/summary',
+    sendToTelegram: boolean
+  ) => {
+    setRunningCommand(`${cmd}:${sendToTelegram ? 'send' : 'preview'}`);
+    try {
+      const targetChatId =
+        String(chatIds[selectedDeptId] || '').trim() || String(chatIds.ALL || '').trim();
+      const res = await fetch('/api/smart-notifications/telegram-command-test', {
+        method: 'POST',
+        headers: getAuthHeaders(),
+        credentials: 'include',
+        body: JSON.stringify({
+          command: cmd,
+          send_to_telegram: sendToTelegram,
+          department_id: selectedDeptId,
+          bot_token: botTokenInput.trim() || undefined,
+          chat_id: targetChatId || undefined
+        })
+      });
+      const json = await res.json();
+      if (json.success && json.data) {
+        setCommandPreview({
+          command: json.data.command,
+          reply_text: json.data.reply_text,
+          sent_to_telegram: Boolean(json.data.sent_to_telegram),
+          message: json.message || `ประมวลผลคำสั่ง ${cmd} สำเร็จ`
+        });
+        if (Array.isArray(json.data.command_logs)) {
+          setCommandLogs(json.data.command_logs);
+        }
+        onShowToast?.(json.message || `ประมวลผลคำสั่ง ${cmd} เรียบร้อยแล้ว`, 'success');
+      } else {
+        onShowToast?.(json.error || `ไม่สามารถประมวลผลคำสั่ง ${cmd} ได้`, 'error');
+      }
+    } catch {
+      onShowToast?.(`เกิดข้อผิดพลาดระหว่างประมวลผลคำสั่ง ${cmd}`, 'error');
+    } finally {
+      setRunningCommand(null);
+    }
+  };
+
+  const handleSyncTelegramCommands = async () => {
+    setIsSyncingCommands(true);
+    try {
+      const res = await fetch('/api/smart-notifications/telegram-poll-commands', {
+        method: 'POST',
+        headers: getAuthHeaders(),
+        credentials: 'include'
+      });
+      const json = await res.json();
+      if (json.data?.command_logs) {
+        setCommandLogs(json.data.command_logs);
+      }
+      if (json.success) {
+        onShowToast?.(json.message || 'ตรวจสอบคำสั่งล่าสุดจาก Telegram เรียบร้อยแล้ว', 'success');
+      } else {
+        onShowToast?.(json.message || json.error || 'ไม่สามารถดึงคำสั่งล่าสุดจาก Telegram ได้', 'error');
+      }
+    } catch {
+      onShowToast?.('เกิดข้อผิดพลาดในการเชื่อมต่อ Telegram API', 'error');
+    } finally {
+      setIsSyncingCommands(false);
     }
   };
 
@@ -640,6 +806,228 @@ export const TelegramBotHubModal: React.FC<TelegramBotHubModalProps> = ({
                     <pre className="p-2.5 rounded-lg bg-white border border-sky-100 text-[11px] text-slate-800 whitespace-pre-wrap max-h-40 overflow-y-auto font-sans">
                       {reportDispatchResult.formatted_message}
                     </pre>
+                  </div>
+                )}
+              </div>
+
+              {/* Step 4: Bot Commands & Auto-Reply System */}
+              <div className="bg-white border border-slate-200 rounded-2xl p-4 space-y-4 shadow-2xs">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <Terminal className="w-4 h-4 text-indigo-700 shrink-0" />
+                    <div className="min-w-0">
+                      <div className="text-sm font-extrabold text-slate-900">
+                        4. ระบบรับคำสั่งโต้ตอบอัตโนมัติ (Bot Commands & Auto-Reply)
+                      </div>
+                      <p className="text-[11px] text-slate-500">
+                        รองรับคำสั่ง /start, /help, /status และ /summary เมื่อผู้ใช้พิมพ์ในแชท Telegram
+                      </p>
+                    </div>
+                  </div>
+
+                  {/* Auto-Reply On/Off Toggle */}
+                  <button
+                    id="btn-toggle-telegram-auto-reply"
+                    type="button"
+                    role="switch"
+                    aria-checked={autoReplyEnabled}
+                    onClick={handleToggleAutoReply}
+                    disabled={isTogglingAutoReply}
+                    className={`inline-flex items-center gap-2.5 px-3.5 py-2 rounded-xl border text-xs font-extrabold transition cursor-pointer shrink-0 disabled:opacity-60 ${
+                      autoReplyEnabled
+                        ? 'bg-emerald-50 border-emerald-300 text-emerald-900 hover:bg-emerald-100'
+                        : 'bg-slate-100 border-slate-300 text-slate-700 hover:bg-slate-200'
+                    }`}
+                  >
+                    {isTogglingAutoReply ? (
+                      <Loader2 className="w-4 h-4 animate-spin shrink-0" />
+                    ) : (
+                      <Power
+                        className={`w-4 h-4 shrink-0 ${
+                          autoReplyEnabled ? 'text-emerald-600' : 'text-slate-500'
+                        }`}
+                      />
+                    )}
+                    <span>
+                      {autoReplyEnabled
+                        ? 'เปิดใช้งานระบบตอบกลับอัตโนมัติ (ON)'
+                        : 'ปิดระบบตอบกลับอัตโนมัติ (OFF)'}
+                    </span>
+                    <span
+                      className={`w-8 h-4.5 rounded-full p-0.5 flex items-center transition ${
+                        autoReplyEnabled ? 'bg-emerald-500 justify-end' : 'bg-slate-400 justify-start'
+                      }`}
+                    >
+                      <span className="w-3.5 h-3.5 rounded-full bg-white shadow-xs" />
+                    </span>
+                  </button>
+                </div>
+
+                {/* Supported Commands Grid */}
+                <div className="grid grid-cols-1 gap-2.5">
+                  {BOT_COMMANDS_REFERENCE.map((item) => {
+                    const isPreviewBusy = runningCommand === `${item.command}:preview`;
+                    const isSendBusy = runningCommand === `${item.command}:send`;
+                    return (
+                      <div
+                        key={item.command}
+                        className="p-3 rounded-xl bg-slate-50/80 border border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                      >
+                        <div className="min-w-0 space-y-1">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <code className="px-2 py-0.5 rounded-md bg-indigo-50 border border-indigo-200 text-indigo-800 font-mono text-xs font-extrabold">
+                              {item.command}
+                            </code>
+                            {item.alias && (
+                              <code className="px-2 py-0.5 rounded-md bg-indigo-50 border border-indigo-200 text-indigo-800 font-mono text-xs font-extrabold">
+                                {item.alias}
+                              </code>
+                            )}
+                            <span className="text-xs font-bold text-slate-800">{item.title}</span>
+                          </div>
+                          <p className="text-[11px] text-slate-600 leading-relaxed">
+                            {item.description}
+                          </p>
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => handleRunBotCommand(item.command, false)}
+                            disabled={Boolean(runningCommand)}
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white hover:bg-slate-100 border border-slate-300 text-slate-700 text-[11px] font-bold transition disabled:opacity-50 cursor-pointer"
+                          >
+                            {isPreviewBusy ? (
+                              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                            ) : (
+                              <Sparkles className="w-3.5 h-3.5 text-indigo-600" />
+                            )}
+                            <span>ดูตัวอย่างคำตอบ</span>
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => handleRunBotCommand(item.command, true)}
+                            disabled={Boolean(runningCommand) || !autoReplyEnabled}
+                            title={
+                              autoReplyEnabled
+                                ? `ส่งคำตอบคำสั่ง ${item.command} เข้ากลุ่มเป้าหมาย`
+                                : 'กรุณาเปิดระบบตอบกลับอัตโนมัติก่อนส่งเข้าแชท'
+                            }
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-bold transition disabled:opacity-50 cursor-pointer"
+                          >
+                            {isSendBusy ? (
+                              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                            ) : (
+                              <Send className="w-3.5 h-3.5" />
+                            )}
+                            <span>ส่งเข้าแชท</span>
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+
+                {/* Live Sync & Webhook Info Bar */}
+                <div className="p-3 rounded-xl bg-indigo-50/70 border border-indigo-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                  <div className="text-[11px] text-indigo-950 space-y-0.5 min-w-0">
+                    <div className="font-bold">
+                      Endpoint รับคำสั่งอัตโนมัติ (Webhook / Auto-Polling ทุก 15 วินาที):
+                    </div>
+                    <div className="font-mono text-[10.5px] text-indigo-800 truncate">
+                      POST {webhookPath}
+                    </div>
+                  </div>
+                  <button
+                    id="btn-telegram-sync-commands"
+                    type="button"
+                    onClick={handleSyncTelegramCommands}
+                    disabled={isSyncingCommands}
+                    className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg bg-white hover:bg-indigo-50 border border-indigo-300 text-indigo-900 text-xs font-extrabold transition shrink-0 disabled:opacity-50 cursor-pointer"
+                  >
+                    <RefreshCw className={`w-3.5 h-3.5 ${isSyncingCommands ? 'animate-spin' : ''}`} />
+                    <span>
+                      {isSyncingCommands ? 'กำลังตรวจสอบ...' : 'ดึงคำสั่งล่าสุดจาก Telegram'}
+                    </span>
+                  </button>
+                </div>
+
+                {/* Command Reply Preview */}
+                {commandPreview && (
+                  <div className="p-3 rounded-xl bg-emerald-50/70 border border-emerald-200 space-y-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-xs font-extrabold text-emerald-900">
+                        ผลลัพธ์คำสั่ง {commandPreview.command}{' '}
+                        {commandPreview.sent_to_telegram
+                          ? '(ส่งเข้าแชท Telegram สำเร็จ)'
+                          : '(ตัวอย่างข้อมูลจริงจากฐานข้อมูล)'}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          try {
+                            await navigator.clipboard.writeText(commandPreview.reply_text);
+                            onShowToast?.('คัดลอกคำตอบคำสั่งบอทแล้ว', 'success');
+                          } catch {
+                            onShowToast?.('ไม่สามารถคัดลอกข้อความได้', 'error');
+                          }
+                        }}
+                        className="inline-flex items-center gap-1 text-xs font-bold text-emerald-800 hover:underline cursor-pointer"
+                      >
+                        <Copy className="w-3.5 h-3.5" />
+                        <span>คัดลอก</span>
+                      </button>
+                    </div>
+                    <pre className="p-2.5 rounded-lg bg-white border border-emerald-100 text-[11px] text-slate-800 whitespace-pre-wrap max-h-52 overflow-y-auto font-sans">
+                      {commandPreview.reply_text}
+                    </pre>
+                  </div>
+                )}
+
+                {/* Recent Command Activity Log */}
+                {commandLogs.length > 0 && (
+                  <div className="space-y-1.5">
+                    <div className="flex items-center gap-1.5 text-[11px] font-bold text-slate-600">
+                      <Clock className="w-3.5 h-3.5" />
+                      <span>ประวัติการตอบกลับคำสั่งบอทล่าสุด ({commandLogs.length})</span>
+                    </div>
+                    <div className="max-h-32 overflow-y-auto space-y-1.5 pr-1">
+                      {commandLogs.slice(0, 5).map((log) => (
+                        <div
+                          key={log.id}
+                          className="px-2.5 py-1.5 rounded-lg bg-slate-50 border border-slate-200 flex items-center justify-between gap-2 text-[11px]"
+                        >
+                          <div className="flex items-center gap-2 min-w-0">
+                            <code className="font-mono font-bold text-indigo-700 shrink-0">
+                              {log.command}
+                            </code>
+                            <span className="text-slate-600 truncate">
+                              โดย {log.from_name} ({log.source})
+                            </span>
+                          </div>
+                          <span
+                            className={`px-1.5 py-0.5 rounded text-[10px] font-bold shrink-0 ${
+                              log.status === 'REPLIED'
+                                ? 'bg-emerald-100 text-emerald-800'
+                                : log.status === 'FAILED'
+                                ? 'bg-rose-100 text-rose-800'
+                                : log.status === 'SKIPPED_DISABLED'
+                                ? 'bg-amber-100 text-amber-800'
+                                : 'bg-sky-100 text-sky-800'
+                            }`}
+                          >
+                            {log.status === 'REPLIED'
+                              ? 'ตอบกลับแล้ว'
+                              : log.status === 'FAILED'
+                              ? 'ส่งไม่สำเร็จ'
+                              : log.status === 'SKIPPED_DISABLED'
+                              ? 'ปิดตอบกลับ'
+                              : 'ตัวอย่าง'}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
                   </div>
                 )}
               </div>

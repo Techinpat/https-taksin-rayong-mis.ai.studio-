@@ -19,6 +19,9 @@ import {
   dbListTaskNotifications,
   dbInsertTaskNotification,
   dbMarkTaskNotificationCompletedByTitle,
+  dbGetRealStats,
+  dbListUsers,
+  dbListStudents,
   type TaskNotificationRow,
   type EnrichedUser
 } from '../db/pgRepository.ts';
@@ -105,16 +108,33 @@ const EXPORT_DOMAIN = 'smart_notifications';
 const EXPORT_ENTRY_TYPE = 'external_export';
 const COMPLETION_ENTRY_TYPE = 'completion_report';
 
+export interface TelegramBotCommandLog {
+  id: string;
+  command: string;
+  raw_text: string;
+  chat_id: string;
+  from_name: string;
+  source: 'WEBHOOK' | 'POLLING' | 'MANUAL_TEST';
+  status: 'REPLIED' | 'SKIPPED_DISABLED' | 'FAILED' | 'PREVIEW_ONLY';
+  reply_preview: string;
+  processed_at: string;
+}
+
 export interface TelegramBotHubConfig {
   bot_token: string;
   bot_username: string;
   enabled: boolean;
+  auto_reply_enabled: boolean;
+  last_update_offset: number;
   department_chat_ids: Record<string, string>;
   updated_at: string;
   updated_by: string;
   last_test_at: string | null;
   last_test_status: 'SUCCESS' | 'FAILED' | null;
   last_test_detail: string | null;
+  last_command_at: string | null;
+  last_command_text: string | null;
+  command_logs: TelegramBotCommandLog[];
 }
 
 const DEFAULT_TELEGRAM_CHAT_IDS: Record<string, string> = {
@@ -724,10 +744,20 @@ export function createSmartNotificationRouter(deps: SmartNotificationRouterDeps)
         }
       }
     }
+    const rawLogs = Array.isArray(raw?.command_logs) ? raw.command_logs : [];
+    const safeLogs: TelegramBotCommandLog[] = rawLogs
+      .filter((item): item is TelegramBotCommandLog => Boolean(item && typeof item.command === 'string'))
+      .slice(0, 15);
+
     return {
       bot_token: typeof raw?.bot_token === 'string' ? raw.bot_token.trim() : '',
       bot_username: typeof raw?.bot_username === 'string' ? raw.bot_username.trim() : '',
       enabled: raw?.enabled !== false,
+      auto_reply_enabled: raw?.auto_reply_enabled !== false,
+      last_update_offset:
+        typeof raw?.last_update_offset === 'number' && Number.isFinite(raw.last_update_offset)
+          ? raw.last_update_offset
+          : 0,
       department_chat_ids: deptIds,
       updated_at: typeof raw?.updated_at === 'string' ? raw.updated_at : '',
       updated_by: typeof raw?.updated_by === 'string' ? raw.updated_by : '',
@@ -736,9 +766,538 @@ export function createSmartNotificationRouter(deps: SmartNotificationRouterDeps)
         raw?.last_test_status === 'SUCCESS' || raw?.last_test_status === 'FAILED'
           ? raw.last_test_status
           : null,
-      last_test_detail: typeof raw?.last_test_detail === 'string' ? raw.last_test_detail : null
+      last_test_detail: typeof raw?.last_test_detail === 'string' ? raw.last_test_detail : null,
+      last_command_at: typeof raw?.last_command_at === 'string' ? raw.last_command_at : null,
+      last_command_text: typeof raw?.last_command_text === 'string' ? raw.last_command_text : null,
+      command_logs: safeLogs
     };
   };
+
+  const normalizeTelegramCommand = (rawText: string): string => {
+    const firstToken = String(rawText || '').trim().split(/\s+/)[0] || '';
+    if (!firstToken.startsWith('/')) return '';
+    return firstToken.split('@')[0].toLowerCase();
+  };
+
+  const buildTelegramBotCommandReply = async (
+    rawText: string
+  ): Promise<{ matched: boolean; command: string; replyText: string }> => {
+    const cmd = normalizeTelegramCommand(rawText);
+    const nowStr = formatThaiDateTime(new Date().toISOString());
+
+    if (cmd === '/start' || cmd === '/help') {
+      const replyText = [
+        '🤖 เมนูคำสั่งอัตโนมัติ TRCT MIS Telegram Bot',
+        'วิทยาลัยเทคโนโลยีและอาชีวศึกษาตากสินระยอง',
+        '--------------------------------',
+        '📌 คำสั่งพื้นฐานที่บอทรองรับ:',
+        '• /start หรือ /help — แสดงเมนูคำสั่งที่บอทรองรับ',
+        '• /status — สรุปงานค้าง งานเกินกำหนด และงานที่ดำเนินการแล้วส่งกลับทันที',
+        '• /summary — สรุปยอดผู้เรียน บุคลากร และการเบิกจ่ายงบประมาณส่งกลับทันที',
+        '--------------------------------',
+        '💡 พิมพ์คำสั่งข้างต้นในแชทนี้เพื่อเรียกดูข้อมูลล่าสุดจากฐานข้อมูล',
+        `🕒 อัปเดตเมื่อ: ${nowStr} น.`
+      ].join('\n');
+      return { matched: true, command: cmd, replyText };
+    }
+
+    if (cmd === '/status') {
+      const tasks = await loadTasks();
+      const totalCount = tasks.length;
+      const completedCount = tasks.filter((t) => t.status === 'COMPLETED').length;
+      const pendingCount = tasks.filter((t) => t.status === 'PENDING').length;
+      const overdueCount = tasks.filter((t) => t.status === 'OVERDUE').length;
+      const openCount = pendingCount + overdueCount;
+      const completionPct = totalCount > 0 ? Math.round((completedCount / totalCount) * 100) : 0;
+
+      const deptLines = Object.values(DEPARTMENT_DIRECTORY).map((dept) => {
+        const deptTasks = tasks.filter((t) => t.department_id === dept.id);
+        const deptOpen = deptTasks.filter((t) => t.status !== 'COMPLETED').length;
+        const deptDone = deptTasks.filter((t) => t.status === 'COMPLETED').length;
+        return `• ${dept.name_th}: ค้าง ${deptOpen} | เสร็จสิ้น ${deptDone}`;
+      });
+
+      const urgentTasks = tasks
+        .filter((t) => t.status !== 'COMPLETED')
+        .sort((a, b) => {
+          if (a.status === 'OVERDUE' && b.status !== 'OVERDUE') return -1;
+          if (a.status !== 'OVERDUE' && b.status === 'OVERDUE') return 1;
+          return 0;
+        })
+        .slice(0, 3);
+
+      const lines: string[] = [
+        '📊 สรุปสถานะงาน Smart Notification Center (/status)',
+        'วิทยาลัยเทคโนโลยีและอาชีวศึกษาตากสินระยอง',
+        '--------------------------------',
+        `📋 งานทั้งหมดในระบบ: ${totalCount} รายการ`,
+        `✅ ดำเนินการแล้ว: ${completedCount} รายการ (${completionPct}%)`,
+        `⏳ งานค้างดำเนินการ (รวมเกินกำหนด): ${openCount} รายการ`,
+        `   ├─ รอดำเนินการ (Pending): ${pendingCount} รายการ`,
+        `   └─ เกินกำหนด (Overdue): ${overdueCount} รายการ`,
+        '--------------------------------',
+        '🏢 แยกตามกลุ่มงาน:',
+        ...deptLines
+      ];
+
+      if (urgentTasks.length > 0) {
+        lines.push('--------------------------------');
+        lines.push('🚨 รายการค้างเร่งด่วนล่าสุด:');
+        urgentTasks.forEach((t, idx) => {
+          const badge = t.status === 'OVERDUE' ? '🔴 เกินกำหนด' : '🟡 รอดำเนินการ';
+          lines.push(`${idx + 1}. ${t.title} (${badge}) — ${t.assignee_name}`);
+        });
+      }
+
+      lines.push('--------------------------------');
+      lines.push(`🕒 ข้อมูล ณ ${nowStr} น.`);
+      return { matched: true, command: '/status', replyText: lines.join('\n') };
+    }
+
+    if (cmd === '/summary') {
+      const [
+        realStats,
+        users,
+        students,
+        personnelDirState,
+        admissionEntries,
+        budgetEncumbrances,
+        strategicPlans,
+        collegeProjects
+      ] = await Promise.all([
+        dbGetRealStats().catch(() => null),
+        dbListUsers().catch(() => [] as EnrichedUser[]),
+        dbListStudents().catch(() => []),
+        dbGetSetting<any>('personnel_directory_state', null).catch(() => null),
+        dbListEntries<any>('operations', 'admission').catch(() => []),
+        dbListEntries<any>('operations', 'budget_encumbrance').catch(() => []),
+        dbGetSetting<any[]>('planning_strategic_budget_v1', []).catch(() => []),
+        dbGetSetting<any[]>('planning_college_projects_v1', []).catch(() => [])
+      ]);
+
+      // 1) Students summary (PostgreSQL students table -> fallback admission entries)
+      const totalStudents =
+        students.length > 0
+          ? students.length
+          : Number(realStats?.total_students || 0) || admissionEntries.length;
+      const pvcCount = students.filter((s) => String(s.level || '').includes('ปวช')).length;
+      const pvsCount = students.filter((s) => String(s.level || '').includes('ปวส')).length;
+
+      // 2) Personnel / Staff summary (active non-student/non-parent accounts + personnel directory)
+      const activeUsers = users.filter((u) => u.is_active !== false);
+      const staffAccounts = activeUsers.filter(
+        (u) => !['STUDENT', 'PARENT', 'EXTERNAL_PATRON'].includes(u.role_code)
+      );
+      const dirPersonnel = Array.isArray(personnelDirState?.personnel)
+        ? personnelDirState.personnel
+        : [];
+      const uniqueStaffNames = new Set<string>(
+        staffAccounts.map((u) => String(u.full_name || '').trim()).filter(Boolean)
+      );
+      for (const p of dirPersonnel) {
+        const name = String(p?.full_name || p?.name || '').trim();
+        if (name) uniqueStaffNames.add(name);
+      }
+      const totalPersonnel = Math.max(staffAccounts.length, uniqueStaffNames.size);
+      const execCount = staffAccounts.filter((u) =>
+        ['SUPER_ADMIN', 'DEPUTY_ADMIN', 'DEPARTMENT_ADMIN'].includes(u.role_code)
+      ).length;
+
+      // 3) Budget & Disbursement summary
+      const fiscalPlans = Array.isArray(strategicPlans)
+        ? strategicPlans.filter((p) => p?.plan_type === 'FISCAL_YEAR')
+        : [];
+      const activePlanPool =
+        fiscalPlans.length > 0
+          ? fiscalPlans
+          : Array.isArray(strategicPlans)
+          ? strategicPlans
+          : [];
+
+      let allocatedBudget = 0;
+      let disbursedBudget = 0;
+      let budgetSourceLabel = 'แผนงบประมาณประจำปี';
+
+      if (Array.isArray(budgetEncumbrances) && budgetEncumbrances.length > 0) {
+        allocatedBudget = budgetEncumbrances.reduce(
+          (sum, b) => sum + Number(b?.total_allocated || 0),
+          0
+        );
+        disbursedBudget = budgetEncumbrances.reduce(
+          (sum, b) => sum + Number(b?.disbursed_amount || 0) + Number(b?.encumbered_amount || 0),
+          0
+        );
+        budgetSourceLabel = `ทะเบียนคุมงบประมาณ (${budgetEncumbrances.length} รายการ)`;
+      }
+
+      if (allocatedBudget === 0 && activePlanPool.length > 0) {
+        allocatedBudget = activePlanPool.reduce(
+          (sum, p) => sum + Number(p?.allocated_budget || 0),
+          0
+        );
+        disbursedBudget = activePlanPool.reduce(
+          (sum, p) => sum + Number(p?.disbursed_budget || 0),
+          0
+        );
+        budgetSourceLabel = `แผนปฏิบัติการและงบประมาณ (${activePlanPool.length} แผน)`;
+      }
+
+      const projectAllocated = Array.isArray(collegeProjects)
+        ? collegeProjects.reduce((sum, p) => sum + Number(p?.allocated_budget || 0), 0)
+        : 0;
+      const projectSpent = Array.isArray(collegeProjects)
+        ? collegeProjects.reduce((sum, p) => sum + Number(p?.spent_budget || 0), 0)
+        : 0;
+
+      if (allocatedBudget === 0 && projectAllocated > 0) {
+        allocatedBudget = projectAllocated;
+        disbursedBudget = projectSpent;
+        budgetSourceLabel = `งบประมาณโครงการวิทยาลัย (${collegeProjects.length} โครงการ)`;
+      }
+
+      const remainingBudget = Math.max(0, allocatedBudget - disbursedBudget);
+      const disbursementPct =
+        allocatedBudget > 0 ? Number(((disbursedBudget / allocatedBudget) * 100).toFixed(1)) : 0;
+
+      const fmtNum = (n: number) => Number(n || 0).toLocaleString('th-TH');
+      const lines = [
+        '🏛️ สรุปข้อมูลภาพรวมวิทยาลัยฯ (/summary)',
+        'วิทยาลัยเทคโนโลยีและอาชีวศึกษาตากสินระยอง',
+        '--------------------------------',
+        `🎓 จำนวนผู้เรียนทั้งหมด: ${fmtNum(totalStudents)} คน`,
+        ...(pvcCount > 0 || pvsCount > 0
+          ? [`   └─ ระดับ ปวช. ${fmtNum(pvcCount)} คน | ระดับ ปวส. ${fmtNum(pvsCount)} คน`]
+          : []),
+        `👨‍🏫 จำนวนบุคลากรและผู้บริหาร: ${fmtNum(totalPersonnel)} คน`,
+        `   └─ ผู้บริหาร/หัวหน้ากลุ่มงาน ${fmtNum(execCount)} คน | บัญชีผู้ใช้ในระบบ ${fmtNum(activeUsers.length)} บัญชี`,
+        '--------------------------------',
+        `💰 การเบิกจ่ายงบประมาณ (${budgetSourceLabel}):`,
+        `   • งบประมาณที่ได้รับจัดสรร: ${fmtNum(allocatedBudget)} บาท`,
+        `   • เบิกจ่าย/ก่อหนี้ผูกพันแล้ว: ${fmtNum(disbursedBudget)} บาท (${disbursementPct}%)`,
+        `   • งบประมาณคงเหลือ: ${fmtNum(remainingBudget)} บาท`,
+        ...(projectAllocated > 0 && allocatedBudget !== projectAllocated
+          ? [
+              `   • งบโครงการสถานศึกษา: เบิกจ่ายแล้ว ${fmtNum(projectSpent)} / ${fmtNum(projectAllocated)} บาท`
+            ]
+          : []),
+        '--------------------------------',
+        `🕒 ดึงข้อมูลจริงจาก PostgreSQL ณ ${nowStr} น.`
+      ];
+      return { matched: true, command: '/summary', replyText: lines.join('\n') };
+    }
+
+    return { matched: false, command: cmd, replyText: '' };
+  };
+
+  const sendTelegramTextMessage = async (
+    token: string,
+    chatId: string,
+    text: string,
+    replyToMessageId?: number
+  ): Promise<{ ok: boolean; status: number; description: string; message_id: number | null }> => {
+    const tgRes = await fetch(
+      `https://api.telegram.org/bot${encodeURIComponent(token)}/sendMessage`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          chat_id: chatId,
+          text: text.slice(0, 4000),
+          ...(replyToMessageId ? { reply_to_message_id: replyToMessageId } : {})
+        })
+      }
+    );
+    const tgJson = (await tgRes.json().catch(() => ({}))) as {
+      ok?: boolean;
+      description?: string;
+      result?: { message_id?: number };
+    };
+    return {
+      ok: Boolean(tgRes.ok && tgJson.ok),
+      status: tgRes.status,
+      description: tgJson.description || (tgRes.ok ? 'OK' : `HTTP ${tgRes.status}`),
+      message_id: tgJson.result?.message_id ?? null
+    };
+  };
+
+  let isPollingTelegram = false;
+  let webhookConflictDetected = false;
+
+  const processTelegramCommandMessage = async (params: {
+    cfg: TelegramBotHubConfig;
+    rawText: string;
+    chatId: string;
+    fromName: string;
+    source: 'WEBHOOK' | 'POLLING';
+    replyToMessageId?: number;
+  }): Promise<{
+    handled: boolean;
+    nextCfg: TelegramBotHubConfig;
+    status?: TelegramBotCommandLog['status'];
+    command?: string;
+  }> => {
+    const matched = await buildTelegramBotCommandReply(params.rawText);
+    if (!matched.matched) {
+      return { handled: false, nextCfg: params.cfg };
+    }
+
+    const now = new Date().toISOString();
+    if (!params.cfg.auto_reply_enabled) {
+      const logItem: TelegramBotCommandLog = {
+        id: `cmd-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        command: matched.command,
+        raw_text: params.rawText.slice(0, 120),
+        chat_id: params.chatId,
+        from_name: params.fromName,
+        source: params.source,
+        status: 'SKIPPED_DISABLED',
+        reply_preview: 'ระบบตอบกลับอัตโนมัติถูกปิดใช้งานอยู่',
+        processed_at: now
+      };
+      const nextCfg: TelegramBotHubConfig = {
+        ...params.cfg,
+        last_command_at: now,
+        last_command_text: matched.command,
+        command_logs: [logItem, ...params.cfg.command_logs].slice(0, 15)
+      };
+      return { handled: true, nextCfg, status: 'SKIPPED_DISABLED', command: matched.command };
+    }
+
+    const token =
+      params.cfg.bot_token || String(process.env.TELEGRAM_BOT_TOKEN || '').trim();
+    if (!token) {
+      const logItem: TelegramBotCommandLog = {
+        id: `cmd-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        command: matched.command,
+        raw_text: params.rawText.slice(0, 120),
+        chat_id: params.chatId,
+        from_name: params.fromName,
+        source: params.source,
+        status: 'FAILED',
+        reply_preview: 'ไม่พบ Bot Token สำหรับส่งคำตอบกลับ',
+        processed_at: now
+      };
+      const nextCfg: TelegramBotHubConfig = {
+        ...params.cfg,
+        last_command_at: now,
+        last_command_text: matched.command,
+        command_logs: [logItem, ...params.cfg.command_logs].slice(0, 15)
+      };
+      return { handled: true, nextCfg, status: 'FAILED', command: matched.command };
+    }
+
+    const sendRes = await sendTelegramTextMessage(
+      token,
+      params.chatId,
+      matched.replyText,
+      params.replyToMessageId
+    );
+    const logItem: TelegramBotCommandLog = {
+      id: `cmd-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      command: matched.command,
+      raw_text: params.rawText.slice(0, 120),
+      chat_id: params.chatId,
+      from_name: params.fromName,
+      source: params.source,
+      status: sendRes.ok ? 'REPLIED' : 'FAILED',
+      reply_preview: sendRes.ok
+        ? matched.replyText.slice(0, 180)
+        : `ส่งคำตอบไม่สำเร็จ: ${sendRes.description}`,
+      processed_at: now
+    };
+    const nextCfg: TelegramBotHubConfig = {
+      ...params.cfg,
+      last_command_at: now,
+      last_command_text: matched.command,
+      command_logs: [logItem, ...params.cfg.command_logs].slice(0, 15)
+    };
+    return {
+      handled: true,
+      nextCfg,
+      status: logItem.status,
+      command: matched.command
+    };
+  };
+
+  const pollAndReplyTelegramUpdates = async (manualTrigger = false): Promise<{
+    ok: boolean;
+    processed_count: number;
+    replies_sent: number;
+    conflict_webhook: boolean;
+    message: string;
+    command_logs: TelegramBotCommandLog[];
+  }> => {
+    if (isPollingTelegram) {
+      const cfg = await loadTelegramHubConfig();
+      return {
+        ok: true,
+        processed_count: 0,
+        replies_sent: 0,
+        conflict_webhook: webhookConflictDetected,
+        message: 'กำลังตรวจสอบข้อความคำสั่งอยู่ โปรดรอสักครู่',
+        command_logs: cfg.command_logs
+      };
+    }
+
+    isPollingTelegram = true;
+    try {
+      let cfg = await loadTelegramHubConfig();
+      const token = cfg.bot_token || String(process.env.TELEGRAM_BOT_TOKEN || '').trim();
+      if (!token) {
+        return {
+          ok: false,
+          processed_count: 0,
+          replies_sent: 0,
+          conflict_webhook: false,
+          message: 'ยังไม่ได้ตั้งค่า Telegram Bot Token',
+          command_logs: cfg.command_logs
+        };
+      }
+      if (!cfg.auto_reply_enabled && !manualTrigger) {
+        return {
+          ok: true,
+          processed_count: 0,
+          replies_sent: 0,
+          conflict_webhook: false,
+          message: 'ระบบตอบกลับอัตโนมัติปิดอยู่',
+          command_logs: cfg.command_logs
+        };
+      }
+
+      const updRes = await fetch(
+        `https://api.telegram.org/bot${encodeURIComponent(token)}/getUpdates?offset=${cfg.last_update_offset}&timeout=0&limit=25`
+      );
+      const updJson = (await updRes.json().catch(() => ({}))) as {
+        ok?: boolean;
+        error_code?: number;
+        description?: string;
+        result?: Array<{
+          update_id: number;
+          message?: {
+            message_id?: number;
+            text?: string;
+            chat?: { id?: number | string; title?: string; username?: string };
+            from?: { first_name?: string; last_name?: string; username?: string };
+          };
+          channel_post?: {
+            message_id?: number;
+            text?: string;
+            chat?: { id?: number | string; title?: string; username?: string };
+          };
+        }>;
+      };
+
+      if (updRes.status === 409 || updJson.error_code === 409) {
+        webhookConflictDetected = true;
+        return {
+          ok: true,
+          processed_count: 0,
+          replies_sent: 0,
+          conflict_webhook: true,
+          message:
+            'บอทนี้ตั้งค่า Webhook ไว้แล้ว (รับคำสั่งผ่าน /api/smart-notifications/telegram-webhook อัตโนมัติ)',
+          command_logs: cfg.command_logs
+        };
+      }
+
+      if (!updRes.ok || !updJson.ok || !Array.isArray(updJson.result)) {
+        return {
+          ok: false,
+          processed_count: 0,
+          replies_sent: 0,
+          conflict_webhook: false,
+          message: updJson.description || `Telegram getUpdates ตอบกลับ HTTP ${updRes.status}`,
+          command_logs: cfg.command_logs
+        };
+      }
+
+      webhookConflictDetected = false;
+      let nextOffset = cfg.last_update_offset;
+      let processedCount = 0;
+      let repliesSent = 0;
+      let configDirty = false;
+
+      for (const upd of updJson.result) {
+        if (typeof upd.update_id === 'number') {
+          const candidateOffset = upd.update_id + 1;
+          if (candidateOffset > nextOffset) {
+            nextOffset = candidateOffset;
+            configDirty = true;
+          }
+        }
+        const msg = upd.message || upd.channel_post;
+        const text = String(msg?.text || '').trim();
+        const chatId = msg?.chat?.id !== undefined ? String(msg.chat.id) : '';
+        if (!text || !chatId) continue;
+
+        const fromObj = upd.message?.from;
+        const fromName =
+          [fromObj?.first_name, fromObj?.last_name].filter(Boolean).join(' ').trim() ||
+          fromObj?.username ||
+          msg?.chat?.title ||
+          chatId;
+
+        const outcome = await processTelegramCommandMessage({
+          cfg,
+          rawText: text,
+          chatId,
+          fromName,
+          source: 'POLLING',
+          replyToMessageId: msg?.message_id
+        });
+        if (outcome.handled) {
+          cfg = outcome.nextCfg;
+          processedCount += 1;
+          if (outcome.status === 'REPLIED') repliesSent += 1;
+          configDirty = true;
+        }
+      }
+
+      if (configDirty) {
+        cfg = { ...cfg, last_update_offset: nextOffset };
+        await dbSetSetting(TELEGRAM_HUB_SETTING_KEY, cfg).catch(() => {});
+      }
+
+      return {
+        ok: true,
+        processed_count: processedCount,
+        replies_sent: repliesSent,
+        conflict_webhook: false,
+        message:
+          processedCount > 0
+            ? `ตรวจสอบและตอบกลับคำสั่งอัตโนมัติ ${repliesSent}/${processedCount} รายการสำเร็จ`
+            : 'ยังไม่มีคำสั่งใหม่เข้ามาในแชท Telegram',
+        command_logs: cfg.command_logs
+      };
+    } catch (err: any) {
+      const cfg = await loadTelegramHubConfig().catch(() => null);
+      return {
+        ok: false,
+        processed_count: 0,
+        replies_sent: 0,
+        conflict_webhook: false,
+        message: err?.message || 'ไม่สามารถดึงคำสั่งจาก Telegram API ได้',
+        command_logs: cfg?.command_logs || []
+      };
+    } finally {
+      isPollingTelegram = false;
+    }
+  };
+
+  // Non-blocking background poller when auto-reply is enabled without webhook conflict
+  const bgPollTimer = setInterval(() => {
+    if (webhookConflictDetected || isPollingTelegram) return;
+    loadTelegramHubConfig()
+      .then((cfg) => {
+        const token = cfg.bot_token || String(process.env.TELEGRAM_BOT_TOKEN || '').trim();
+        if (token && cfg.enabled && cfg.auto_reply_enabled) {
+          return pollAndReplyTelegramUpdates(false);
+        }
+        return null;
+      })
+      .catch(() => {});
+  }, 15000);
+  bgPollTimer.unref?.();
 
   const resolveTelegramCredentials = (
     cfg: TelegramBotHubConfig,
@@ -1472,6 +2031,7 @@ export function createSmartNotificationRouter(deps: SmartNotificationRouterDeps)
           bot_token_masked: effectiveToken ? maskTelegramToken(effectiveToken) : '',
           bot_username: cfg.bot_username,
           enabled: cfg.enabled,
+          auto_reply_enabled: cfg.auto_reply_enabled,
           department_chat_ids: {
             ...cfg.department_chat_ids,
             ALL: cfg.department_chat_ids.ALL || envChatId
@@ -1481,6 +2041,11 @@ export function createSmartNotificationRouter(deps: SmartNotificationRouterDeps)
           last_test_at: cfg.last_test_at,
           last_test_status: cfg.last_test_status,
           last_test_detail: cfg.last_test_detail,
+          last_command_at: cfg.last_command_at,
+          last_command_text: cfg.last_command_text,
+          command_logs: cfg.command_logs,
+          webhook_path: '/api/smart-notifications/telegram-webhook',
+          supported_commands: ['/start', '/help', '/status', '/summary'],
           can_export_external: canExportExternalReports(caller)
         }
       });
@@ -1529,19 +2094,26 @@ export function createSmartNotificationRouter(deps: SmartNotificationRouterDeps)
         }
       }
 
+      const nextAutoReplyEnabled =
+        typeof req.body?.auto_reply_enabled === 'boolean'
+          ? req.body.auto_reply_enabled
+          : existing.auto_reply_enabled;
+      const nextEnabled =
+        typeof req.body?.enabled === 'boolean' ? req.body.enabled : existing.enabled;
+
       const now = new Date().toISOString();
       const updated: TelegramBotHubConfig = {
+        ...existing,
         bot_token: nextToken,
         bot_username: clearBotToken ? '' : detectedBotUsername,
-        enabled: req.body?.enabled !== false,
+        enabled: nextEnabled,
+        auto_reply_enabled: nextAutoReplyEnabled,
         department_chat_ids: nextChatIds,
         updated_at: now,
-        updated_by: caller.full_name,
-        last_test_at: existing.last_test_at,
-        last_test_status: existing.last_test_status,
-        last_test_detail: existing.last_test_detail
+        updated_by: caller.full_name
       };
 
+      webhookConflictDetected = false;
       await dbSetSetting(TELEGRAM_HUB_SETTING_KEY, updated);
 
       await deps.addAuditLog({
@@ -1554,6 +2126,7 @@ export function createSmartNotificationRouter(deps: SmartNotificationRouterDeps)
         target_id: TELEGRAM_HUB_SETTING_KEY,
         details: {
           has_bot_token: Boolean(updated.bot_token),
+          auto_reply_enabled: updated.auto_reply_enabled,
           configured_departments: Object.entries(updated.department_chat_ids)
             .filter(([, val]) => Boolean(val))
             .map(([k]) => k)
@@ -1570,7 +2143,7 @@ export function createSmartNotificationRouter(deps: SmartNotificationRouterDeps)
 
       return res.json({
         success: true,
-        message: 'บันทึกการตั้งค่า Telegram Bot Token และ Chat ID กลุ่มงานลงฐานข้อมูลสำเร็จ',
+        message: 'บันทึกการตั้งค่า Telegram Bot Token, Chat ID และระบบตอบกลับอัตโนมัติลงฐานข้อมูลสำเร็จ',
         data: {
           has_bot_token: Boolean(effectiveToken),
           has_saved_bot_token: Boolean(updated.bot_token),
@@ -1578,12 +2151,18 @@ export function createSmartNotificationRouter(deps: SmartNotificationRouterDeps)
           bot_token_masked: effectiveToken ? maskTelegramToken(effectiveToken) : '',
           bot_username: updated.bot_username,
           enabled: updated.enabled,
+          auto_reply_enabled: updated.auto_reply_enabled,
           department_chat_ids: updated.department_chat_ids,
           updated_at: updated.updated_at,
           updated_by: updated.updated_by,
           last_test_at: updated.last_test_at,
           last_test_status: updated.last_test_status,
           last_test_detail: updated.last_test_detail,
+          last_command_at: updated.last_command_at,
+          last_command_text: updated.last_command_text,
+          command_logs: updated.command_logs,
+          webhook_path: '/api/smart-notifications/telegram-webhook',
+          supported_commands: ['/start', '/help', '/status', '/summary'],
           can_export_external: canExportExternalReports(caller)
         }
       });
@@ -1745,6 +2324,200 @@ export function createSmartNotificationRouter(deps: SmartNotificationRouterDeps)
       return res.status(500).json({
         success: false,
         error: err?.message || 'ไม่สามารถเชื่อมต่อ Telegram Bot API ได้ในขณะนี้'
+      });
+    }
+  });
+
+  // POST /api/smart-notifications/telegram-webhook (Receives live Telegram Bot updates)
+  router.post('/smart-notifications/telegram-webhook', async (req: Request, res: Response) => {
+    try {
+      const expectedSecret = String(process.env.TELEGRAM_WEBHOOK_SECRET || '').trim();
+      if (expectedSecret) {
+        const providedSecret = String(
+          req.headers['x-telegram-bot-api-secret-token'] || req.query.secret || ''
+        ).trim();
+        if (providedSecret !== expectedSecret) {
+          return res.status(403).json({ ok: false, error: 'Invalid Telegram webhook secret' });
+        }
+      }
+
+      const msg = req.body?.message || req.body?.edited_message || req.body?.channel_post;
+      const rawText = String(msg?.text || '').trim();
+      const chatId = msg?.chat?.id !== undefined ? String(msg.chat.id) : '';
+      if (!rawText || !chatId) {
+        return res.json({ ok: true, ignored: true });
+      }
+
+      const cfg = await loadTelegramHubConfig();
+      const fromObj = msg?.from;
+      const fromName =
+        [fromObj?.first_name, fromObj?.last_name].filter(Boolean).join(' ').trim() ||
+        fromObj?.username ||
+        msg?.chat?.title ||
+        chatId;
+
+      const outcome = await processTelegramCommandMessage({
+        cfg,
+        rawText,
+        chatId,
+        fromName,
+        source: 'WEBHOOK',
+        replyToMessageId: msg?.message_id
+      });
+
+      if (!outcome.handled) {
+        return res.json({ ok: true, ignored: true });
+      }
+
+      await dbSetSetting(TELEGRAM_HUB_SETTING_KEY, outcome.nextCfg).catch(() => {});
+      return res.json({
+        ok: true,
+        handled: true,
+        command: outcome.command,
+        status: outcome.status
+      });
+    } catch (err: any) {
+      return res.status(500).json({
+        ok: false,
+        error: err?.message || 'Webhook processing error'
+      });
+    }
+  });
+
+  // POST /api/smart-notifications/telegram-poll-commands (On-demand getUpdates sync for staff)
+  router.post('/smart-notifications/telegram-poll-commands', async (req: Request, res: Response) => {
+    const caller = requireStaff(req, res);
+    if (!caller) return;
+
+    try {
+      webhookConflictDetected = false;
+      const result = await pollAndReplyTelegramUpdates(true);
+      return res.json({
+        success: result.ok,
+        message: result.message,
+        data: result
+      });
+    } catch (err: any) {
+      return res.status(500).json({
+        success: false,
+        error: err?.message || 'ไม่สามารถดึงคำสั่งล่าสุดจาก Telegram ได้'
+      });
+    }
+  });
+
+  // POST /api/smart-notifications/telegram-command-test (Preview or dispatch /start, /help, /status, /summary)
+  router.post('/smart-notifications/telegram-command-test', async (req: Request, res: Response) => {
+    const caller = requireStaff(req, res);
+    if (!caller) return;
+
+    try {
+      const commandInput = String(req.body?.command || '/status').trim();
+      const sendToTelegram = Boolean(req.body?.send_to_telegram);
+      const departmentId = String(req.body?.department_id || 'ALL').trim() || 'ALL';
+      const overrideToken = String(req.body?.bot_token ?? '').trim();
+      const overrideChatId = String(req.body?.chat_id ?? '').trim();
+
+      const cfg = await loadTelegramHubConfig();
+      const built = await buildTelegramBotCommandReply(commandInput);
+      if (!built.matched) {
+        return res.status(400).json({
+          success: false,
+          error: 'รองรับเฉพาะคำสั่ง /start, /help, /status และ /summary เท่านั้น'
+        });
+      }
+
+      const now = new Date().toISOString();
+      const { token, chatId } = resolveTelegramCredentials(
+        cfg,
+        departmentId,
+        overrideToken,
+        overrideChatId
+      );
+
+      let sentToTelegram = false;
+      let status: TelegramBotCommandLog['status'] = 'PREVIEW_ONLY';
+      let detail = cfg.auto_reply_enabled
+        ? `สร้างผลลัพธ์คำสั่ง ${built.command} จากฐานข้อมูลจริงสำเร็จ`
+        : `สร้างตัวอย่างคำสั่ง ${built.command} สำเร็จ (หมายเหตุ: ระบบตอบกลับอัตโนมัติกำลังปิดอยู่)`;
+
+      if (sendToTelegram) {
+        if (!cfg.auto_reply_enabled) {
+          status = 'SKIPPED_DISABLED';
+          detail = 'ระบบตอบกลับอัตโนมัติกำลังปิดใช้งาน (Auto-Reply OFF) จึงยังไม่ได้ส่งคำตอบอัตโนมัติเข้าแชท';
+        } else if (!token || !chatId) {
+          return res.status(400).json({
+            success: false,
+            error: 'กรุณากรอก Telegram Bot Token และ Chat ID ของกลุ่มงานเป้าหมายก่อนส่งเข้าแชท'
+          });
+        } else {
+          const sendRes = await sendTelegramTextMessage(token, chatId, built.replyText);
+          if (!sendRes.ok) {
+            status = 'FAILED';
+            const failedLog: TelegramBotCommandLog = {
+              id: `cmd-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+              command: built.command,
+              raw_text: commandInput,
+              chat_id: chatId,
+              from_name: caller.full_name,
+              source: 'MANUAL_TEST',
+              status: 'FAILED',
+              reply_preview: `ส่งเข้าแชทไม่สำเร็จ: ${sendRes.description}`,
+              processed_at: now
+            };
+            const nextCfg: TelegramBotHubConfig = {
+              ...cfg,
+              last_command_at: now,
+              last_command_text: built.command,
+              command_logs: [failedLog, ...cfg.command_logs].slice(0, 15)
+            };
+            await dbSetSetting(TELEGRAM_HUB_SETTING_KEY, nextCfg).catch(() => {});
+            return res.status(400).json({
+              success: false,
+              error: `ส่งผลลัพธ์คำสั่ง ${built.command} เข้า Telegram ไม่สำเร็จ: ${sendRes.description}`
+            });
+          }
+          sentToTelegram = true;
+          status = 'REPLIED';
+          detail = `ส่งคำตอบคำสั่ง ${built.command} เข้า Telegram Chat ID (${chatId}) สำเร็จแล้ว`;
+        }
+      }
+
+      const logItem: TelegramBotCommandLog = {
+        id: `cmd-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        command: built.command,
+        raw_text: commandInput,
+        chat_id: chatId || '-',
+        from_name: caller.full_name,
+        source: 'MANUAL_TEST',
+        status,
+        reply_preview: built.replyText.slice(0, 180),
+        processed_at: now
+      };
+      const nextCfg: TelegramBotHubConfig = {
+        ...cfg,
+        last_command_at: now,
+        last_command_text: built.command,
+        command_logs: [logItem, ...cfg.command_logs].slice(0, 15)
+      };
+      await dbSetSetting(TELEGRAM_HUB_SETTING_KEY, nextCfg).catch(() => {});
+
+      return res.json({
+        success: true,
+        message: detail,
+        data: {
+          command: built.command,
+          auto_reply_enabled: cfg.auto_reply_enabled,
+          sent_to_telegram: sentToTelegram,
+          status,
+          chat_id: chatId || '',
+          reply_text: built.replyText,
+          command_logs: nextCfg.command_logs
+        }
+      });
+    } catch (err: any) {
+      return res.status(500).json({
+        success: false,
+        error: err?.message || 'ไม่สามารถประมวลผลคำสั่ง Telegram Bot ได้'
       });
     }
   });
