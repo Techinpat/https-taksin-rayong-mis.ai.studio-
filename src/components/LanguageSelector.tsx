@@ -19,29 +19,31 @@ export type SupportedLanguageCode =
 
 export interface LanguageOption {
   code: SupportedLanguageCode;
+  shortCode: string;
   googleTranslateCode: string;
   flag: string;
   nativeName: string;
   thaiName: string;
+  displayLabel: string;
   isDefault?: boolean;
   isRtl?: boolean;
 }
 
 export const SUPPORTED_LANGUAGES: LanguageOption[] = [
-  { code: 'th', googleTranslateCode: 'th', flag: '🇹🇭', nativeName: 'ไทย', thaiName: 'ภาษาไทย (Thai - th)', isDefault: true },
-  { code: 'en-US', googleTranslateCode: 'en', flag: '🇺🇸', nativeName: 'English (USA)', thaiName: 'ภาษาอังกฤษ USA (English - en-US)' },
-  { code: 'tl', googleTranslateCode: 'tl', flag: '🇵🇭', nativeName: 'Filipino', thaiName: 'ภาษาฟิลิปปินส์ (Filipino - tl)' },
-  { code: 'zh-CN', googleTranslateCode: 'zh-CN', flag: '🇨🇳', nativeName: '中文', thaiName: 'ภาษาจีน (中文 - zh-CN)' },
-  { code: 'my', googleTranslateCode: 'my', flag: '🇲🇲', nativeName: 'မြန်မာဘာသာ', thaiName: 'ภาษาพม่า (မြန်မာဘာသာ - my)' },
-  { code: 'lo', googleTranslateCode: 'lo', flag: '🇱🇦', nativeName: 'ພາສາລາວ', thaiName: 'ภาษาลาว (ພາສາລາວ - lo)' },
-  { code: 'km', googleTranslateCode: 'km', flag: '🇰🇭', nativeName: 'ភាសាខ្មែរ', thaiName: 'ภาษาเขมร (ភាសាខ្មែរ - km)' },
-  { code: 'ja', googleTranslateCode: 'ja', flag: '🇯🇵', nativeName: '日本語', thaiName: 'ภาษาญี่ปุ่น (日本語 - ja)' },
-  { code: 'es', googleTranslateCode: 'es', flag: '🇪🇸', nativeName: 'Español', thaiName: 'ภาษาสเปน (Español - es)' },
-  { code: 'de', googleTranslateCode: 'de', flag: '🇩🇪', nativeName: 'Deutsch', thaiName: 'ภาษาเยอรมัน (Deutsch - de)' },
-  { code: 'it', googleTranslateCode: 'it', flag: '🇮🇹', nativeName: 'Italiano', thaiName: 'ภาษาอิตาลี (Italiano - it)' },
-  { code: 'ms-Arab', googleTranslateCode: 'ms', flag: '🇲🇾', nativeName: 'بهاس جاوي / Jawi', thaiName: 'ภาษายาวี (بهاس جاوي / Jawi - ms-Arab)', isRtl: false },
-  { code: 'id', googleTranslateCode: 'id', flag: '🇮🇩', nativeName: 'Bahasa Indonesia', thaiName: 'ภาษาอินโดนีเซีย (Bahasa Indonesia - id)' },
-  { code: 'ko', googleTranslateCode: 'ko', flag: '🇰🇷', nativeName: '한국어', thaiName: 'ภาษาเกาหลี (한국어 - ko)' },
+  { code: 'th', shortCode: 'TH', googleTranslateCode: 'th', flag: '🇹🇭', nativeName: 'ไทย', thaiName: 'ภาษาไทย (Thai - th)', displayLabel: 'ไทย (Thai)', isDefault: true },
+  { code: 'en-US', shortCode: 'EN', googleTranslateCode: 'en', flag: '🇺🇸', nativeName: 'English (USA)', thaiName: 'ภาษาอังกฤษ USA (English - en-US)', displayLabel: 'English (USA)' },
+  { code: 'tl', shortCode: 'TL', googleTranslateCode: 'tl', flag: '🇵🇭', nativeName: 'Filipino', thaiName: 'ภาษาฟิลิปปินส์ (Filipino - tl)', displayLabel: 'Filipino (ฟิลิปปินส์)' },
+  { code: 'zh-CN', shortCode: 'ZH', googleTranslateCode: 'zh-CN', flag: '🇨🇳', nativeName: '中文', thaiName: 'ภาษาจีน (中文 - zh-CN)', displayLabel: '中文 (จีน)' },
+  { code: 'my', shortCode: 'MY', googleTranslateCode: 'my', flag: '🇲🇲', nativeName: 'မြန်မာဘာသာ', thaiName: 'ภาษาพม่า (မြန်မာဘာသာ - my)', displayLabel: 'မြန်မာ (พม่า)' },
+  { code: 'lo', shortCode: 'LO', googleTranslateCode: 'lo', flag: '🇱🇦', nativeName: 'ພາສາລາວ', thaiName: 'ภาษาลาว (ພາສາລາວ - lo)', displayLabel: 'ລາວ (ลาว)' },
+  { code: 'km', shortCode: 'KM', googleTranslateCode: 'km', flag: '🇰🇭', nativeName: 'ភាសាខ្មែរ', thaiName: 'ภาษาเขมร (ភាសាខ្មែរ - km)', displayLabel: 'ខ្មែរ (เขมร)' },
+  { code: 'ja', shortCode: 'JA', googleTranslateCode: 'ja', flag: '🇯🇵', nativeName: '日本語', thaiName: 'ภาษาญี่ปุ่น (日本語 - ja)', displayLabel: '日本語 (ญี่ปุ่น)' },
+  { code: 'es', shortCode: 'ES', googleTranslateCode: 'es', flag: '🇪🇸', nativeName: 'Español', thaiName: 'ภาษาสเปน (Español - es)', displayLabel: 'Español (สเปน)' },
+  { code: 'de', shortCode: 'DE', googleTranslateCode: 'de', flag: '🇩🇪', nativeName: 'Deutsch', thaiName: 'ภาษาเยอรมัน (Deutsch - de)', displayLabel: 'Deutsch (เยอรมัน)' },
+  { code: 'it', shortCode: 'IT', googleTranslateCode: 'it', flag: '🇮🇹', nativeName: 'Italiano', thaiName: 'ภาษาอิตาลี (Italiano - it)', displayLabel: 'Italiano (อิตาลี)' },
+  { code: 'ms-Arab', shortCode: 'MS', googleTranslateCode: 'ms', flag: '🇲🇾', nativeName: 'بهاس جاوي / Jawi', thaiName: 'ภาษายาวี (بهاس جاوي / Jawi - ms-Arab)', displayLabel: 'جاوي (ยาวี)', isRtl: false },
+  { code: 'id', shortCode: 'ID', googleTranslateCode: 'id', flag: '🇮🇩', nativeName: 'Bahasa Indonesia', thaiName: 'ภาษาอินโดนีเซีย (Bahasa Indonesia - id)', displayLabel: 'Indonesia (อินโดนีเซีย)' },
+  { code: 'ko', shortCode: 'KO', googleTranslateCode: 'ko', flag: '🇰🇷', nativeName: '한국어', thaiName: 'ภาษาเกาหลี (한국어 - ko)', displayLabel: '한국어 (เกาหลี)' },
 ];
 
 export const TRCT_LANGUAGE_CHANGED_EVENT = 'trct:language-changed';
@@ -820,8 +822,10 @@ export const LanguageSelector: React.FC<LanguageSelectorProps> = ({
     if (!q) return SUPPORTED_LANGUAGES;
     return SUPPORTED_LANGUAGES.filter(
       (l) =>
+        l.displayLabel.toLowerCase().includes(q) ||
         l.thaiName.toLowerCase().includes(q) ||
         l.nativeName.toLowerCase().includes(q) ||
+        l.shortCode.toLowerCase().includes(q) ||
         l.code.toLowerCase().includes(q)
     );
   }, [searchQuery]);
@@ -915,7 +919,7 @@ export const LanguageSelector: React.FC<LanguageSelectorProps> = ({
     return () => window.clearInterval(timer);
   }, [selectedLang]);
 
-  // Close dropdown on outside click
+  // Close dropdown on outside click or Escape key
   useEffect(() => {
     if (!isOpen) return;
     const handleOutside = (e: MouseEvent) => {
@@ -923,8 +927,17 @@ export const LanguageSelector: React.FC<LanguageSelectorProps> = ({
         setIsOpen(false);
       }
     };
+    const handleEscape = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setIsOpen(false);
+      }
+    };
     document.addEventListener('mousedown', handleOutside);
-    return () => document.removeEventListener('mousedown', handleOutside);
+    document.addEventListener('keydown', handleEscape);
+    return () => {
+      document.removeEventListener('mousedown', handleOutside);
+      document.removeEventListener('keydown', handleEscape);
+    };
   }, [isOpen]);
 
   const handleSelectLanguage = (option: LanguageOption) => {
@@ -979,89 +992,105 @@ export const LanguageSelector: React.FC<LanguageSelectorProps> = ({
         id="btn-language-selector"
         type="button"
         onClick={() => setIsOpen((prev) => !prev)}
-        className="flex items-center justify-center gap-1.5 h-9 px-2 sm:px-2.5 text-xs font-bold rounded-xl bg-slate-50 hover:bg-sky-50 text-slate-800 border border-slate-200 hover:border-sky-300 shadow-2xs transition whitespace-nowrap cursor-pointer"
-        title="เปลี่ยนภาษาของแอปพลิเคชัน (14 ภาษา)"
+        className={`flex items-center justify-center gap-1.5 h-9 px-2.5 sm:px-3 text-xs font-extrabold rounded-xl border shadow-xs transition whitespace-nowrap cursor-pointer ${
+          isOpen
+            ? 'bg-sky-50 text-[#0F2C59] border-[#0F2C59] ring-2 ring-[#0F2C59]/15'
+            : 'bg-white hover:bg-sky-50/70 text-slate-900 border-slate-300 hover:border-sky-400'
+        }`}
+        title={`เปลี่ยนภาษา: ${currentOption.displayLabel} (14 ภาษา)`}
         aria-label="เปลี่ยนภาษาของแอปพลิเคชัน"
         aria-expanded={isOpen}
+        aria-haspopup="listbox"
       >
-        <span className="text-base leading-none">{currentOption.flag}</span>
-        <Globe className="w-3.5 h-3.5 text-sky-600 hidden sm:inline shrink-0" />
-        <span className="hidden xl:inline max-w-[110px] truncate">
-          {currentOption.nativeName}
+        <span className="text-base leading-none shrink-0">{currentOption.flag}</span>
+        <span className="text-xs font-extrabold tracking-wide text-slate-900 uppercase">
+          {currentOption.shortCode}
         </span>
         <ChevronDown
-          className={`w-3.5 h-3.5 text-slate-400 transition-transform ${
-            isOpen ? 'rotate-180' : ''
+          className={`w-3.5 h-3.5 text-slate-500 shrink-0 transition-transform duration-150 ${
+            isOpen ? 'rotate-180 text-[#0F2C59]' : ''
           }`}
         />
       </button>
 
       {isOpen && (
-        <div className="absolute right-0 mt-2 w-80 sm:w-96 rounded-2xl bg-white border border-slate-200 shadow-xl z-50 overflow-hidden">
-          <div className="px-4 py-3 bg-slate-50 border-b border-slate-200">
+        <div
+          role="listbox"
+          aria-label="รายการเลือกภาษา 14 ภาษา"
+          className="fixed inset-x-3 top-[3.75rem] sm:inset-x-auto sm:top-auto sm:absolute sm:right-0 sm:mt-2 w-auto sm:w-80 rounded-2xl bg-white border border-slate-200 shadow-2xl z-50 overflow-hidden"
+        >
+          <div className="px-3.5 py-2.5 bg-slate-50 border-b border-slate-200">
             <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <Globe className="w-4 h-4 text-[#0F2C59]" />
+              <div className="flex items-center gap-1.5">
+                <Globe className="w-4 h-4 text-[#0F2C59] shrink-0" />
                 <span className="text-xs font-extrabold text-[#0F2C59]">
-                  เลือกภาษาของระบบ (14 ภาษา)
+                  เลือกภาษา (14 ภาษา)
                 </span>
               </div>
-              <span className="px-2 py-0.5 rounded-md bg-emerald-50 border border-emerald-200 text-[10px] font-bold text-emerald-700 flex items-center gap-1">
+              <span className="px-2 py-0.5 rounded-md bg-emerald-50 border border-emerald-200 text-[10px] font-bold text-emerald-700 flex items-center gap-1 shrink-0">
                 <ShieldCheck className="w-3 h-3" />
                 Proper-Noun Safe
               </span>
             </div>
 
-            <div className="relative mt-2.5">
+            <div className="relative mt-2">
               <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
               <input
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="ค้นหาภาษา เช่น English, 中文, ไทย..."
+                placeholder="ค้นหาภาษา เช่น Thai, English, 中文..."
                 className="w-full pl-8 pr-3 py-1.5 rounded-xl border border-slate-200 bg-white text-xs focus:outline-none focus:ring-2 focus:ring-sky-500"
               />
             </div>
           </div>
 
-          <div className="max-h-80 overflow-y-auto divide-y divide-slate-100 p-1.5">
-            {filteredLanguages.map((opt, idx) => {
+          <div className="max-h-80 overflow-y-auto p-1.5 space-y-0.5">
+            {filteredLanguages.map((opt) => {
               const isSelected = opt.code === selectedLang;
               return (
                 <button
                   key={opt.code}
                   type="button"
+                  role="option"
+                  aria-selected={isSelected}
                   onClick={() => handleSelectLanguage(opt)}
-                  className={`w-full flex items-center justify-between gap-2.5 px-3 py-2 rounded-xl text-left transition cursor-pointer ${
+                  className={`w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl text-left transition cursor-pointer ${
                     isSelected
-                      ? 'bg-sky-50 text-[#0F2C59] border border-sky-200'
-                      : 'hover:bg-slate-50 text-slate-800 border border-transparent'
+                      ? 'bg-sky-50 text-[#0F2C59] border border-sky-200 font-extrabold'
+                      : 'hover:bg-slate-50 text-slate-800 border border-transparent font-semibold'
                   }`}
                 >
-                  <div className="flex items-center gap-2.5 min-w-0">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <span className="w-4 flex items-center justify-center shrink-0">
+                      {isSelected && (
+                        <Check className="w-4 h-4 text-emerald-600 stroke-[2.75]" />
+                      )}
+                    </span>
                     <span className="text-lg leading-none shrink-0">{opt.flag}</span>
-                    <div className="min-w-0">
-                      <div className="text-xs font-bold text-slate-900 truncate flex items-center gap-1.5">
-                        <span>{opt.nativeName}</span>
-                        {opt.isDefault && (
-                          <span className="px-1.5 py-0.2 rounded bg-amber-100 text-amber-800 text-[10px] font-bold">
-                            ค่าเริ่มต้น
-                          </span>
-                        )}
-                      </div>
-                      <div className="text-[11px] text-slate-500 truncate">
-                        {idx + 1}. {opt.thaiName}
-                      </div>
-                    </div>
+                    <span className="text-xs truncate">{opt.displayLabel}</span>
                   </div>
-                  {isSelected && <Check className="w-4 h-4 text-sky-600 shrink-0" />}
+                  <span
+                    className={`px-1.5 py-0.5 rounded-md text-[10px] font-extrabold tracking-wide shrink-0 ${
+                      isSelected
+                        ? 'bg-[#0F2C59] text-white'
+                        : 'bg-slate-100 text-slate-600'
+                    }`}
+                  >
+                    {opt.shortCode}
+                  </span>
                 </button>
               );
             })}
+            {filteredLanguages.length === 0 && (
+              <div className="py-6 text-center text-xs text-slate-500">
+                ไม่พบภาษาที่ค้นหา
+              </div>
+            )}
           </div>
 
-          <div className="px-3.5 py-2.5 bg-slate-50 border-t border-slate-200 text-[11px] text-slate-600 leading-snug">
-            ระบบสงวนชื่อ-นามสกุลบุคคล ตำแหน่งทางราชการ รหัสประจำตัว และชื่อสถานศึกษาไว้ตามต้นฉบับ (<code className="font-mono text-[10px] bg-slate-200 px-1 rounded">notranslate</code>) เพื่อป้องกันความหมายเพี้ยน
+          <div className="px-3.5 py-2 bg-slate-50 border-t border-slate-200 text-[11px] text-slate-600 leading-snug">
+            สงวนชื่อบุคคล ตำแหน่ง รหัส และชื่อสถาบันด้วย <code className="font-mono text-[10px] bg-slate-200 px-1 rounded">notranslate</code> อัตโนมัติ
           </div>
         </div>
       )}

@@ -9,6 +9,10 @@ import {
   Check,
   X,
 } from 'lucide-react';
+import {
+  readStoredLanguage,
+  TRCT_LANGUAGE_CHANGED_EVENT,
+} from './LanguageSelector.tsx';
 
 export type VoiceLangCode = 'th-TH' | 'en-US';
 
@@ -401,7 +405,9 @@ export const FloatingVoiceMic: React.FC<FloatingVoiceMicProps> = ({
   docked = false
 }) => {
   // Strictly place all React Hooks at the top of the component
-  const [lang, setLang] = useState<VoiceLangCode>('th-TH');
+  const [lang, setLang] = useState<VoiceLangCode>(() =>
+    readStoredLanguage() === 'en-US' ? 'en-US' : 'th-TH'
+  );
   const [isListening, setIsListening] = useState<boolean>(false);
   const [interimText, setInterimText] = useState<string>('');
   const [lastBufferText, setLastBufferText] = useState<string>('');
@@ -413,6 +419,17 @@ export const FloatingVoiceMic: React.FC<FloatingVoiceMicProps> = ({
   const lastFocusedTargetRef = useRef<
     HTMLInputElement | HTMLTextAreaElement | HTMLElement | null
   >(null);
+
+  useEffect(() => {
+    const syncVoiceLangWithApp = () => {
+      if (isListening) return;
+      setLang(readStoredLanguage() === 'en-US' ? 'en-US' : 'th-TH');
+    };
+    window.addEventListener(TRCT_LANGUAGE_CHANGED_EVENT, syncVoiceLangWithApp);
+    return () => {
+      window.removeEventListener(TRCT_LANGUAGE_CHANGED_EVENT, syncVoiceLangWithApp);
+    };
+  }, [isListening]);
 
   useEffect(() => {
     const handleFocusIn = (e: FocusEvent) => {
@@ -621,19 +638,33 @@ export const FloatingVoiceMic: React.FC<FloatingVoiceMicProps> = ({
               )}
             </div>
 
-            <button
-              type="button"
-              onMouseDown={(e) => e.preventDefault()}
-              onClick={() => {
-                if (isListening) stopListening();
-                setErrorBanner(null);
-                setLastBufferText('');
-              }}
-              className="w-6 h-6 rounded-lg hover:bg-slate-100 text-slate-500 flex items-center justify-center cursor-pointer"
-              aria-label="ปิดหน้าต่างเสียงพูด"
-            >
-              <X className="w-3.5 h-3.5" />
-            </button>
+            <div className="flex items-center gap-1 shrink-0">
+              <button
+                type="button"
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={handleToggleLanguage}
+                disabled={isListening}
+                title="สลับภาษาพิมพ์ด้วยเสียง (th-TH / en-US)"
+                className="px-2 py-0.5 rounded-lg bg-slate-100 hover:bg-sky-50 text-slate-700 border border-slate-200 text-[11px] font-extrabold flex items-center gap-1 disabled:opacity-50 cursor-pointer"
+              >
+                <Languages className="w-3 h-3 text-sky-600" />
+                <span>{lang === 'th-TH' ? 'TH' : 'EN'}</span>
+              </button>
+
+              <button
+                type="button"
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => {
+                  if (isListening) stopListening();
+                  setErrorBanner(null);
+                  setLastBufferText('');
+                }}
+                className="w-6 h-6 rounded-lg hover:bg-slate-100 text-slate-500 flex items-center justify-center cursor-pointer"
+                aria-label="ปิดหน้าต่างเสียงพูด"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
           </div>
 
           {isListening && (
@@ -679,50 +710,35 @@ export const FloatingVoiceMic: React.FC<FloatingVoiceMicProps> = ({
         </div>
       )}
 
-      {/* Floating Voice Mic Pill Controls (Stacked Vertically for Clean Docked Column) */}
-      <div className="flex flex-col items-end gap-2">
-        <button
-          type="button"
-          onMouseDown={(e) => e.preventDefault()}
-          onClick={handleToggleLanguage}
-          disabled={isListening}
-          title="สลับภาษาพิมพ์ด้วยเสียง (ภาษาไทย th-TH / ภาษาอังกฤษ en-US)"
-          aria-label="สลับภาษาพิมพ์ด้วยเสียง"
-          className="h-9 px-2.5 rounded-xl bg-white hover:bg-slate-50 text-slate-800 border border-slate-300 shadow-lg text-xs font-extrabold flex items-center gap-1.5 transition disabled:opacity-60 cursor-pointer whitespace-nowrap"
-        >
-          <Languages className="w-3.5 h-3.5 text-sky-600 shrink-0" />
-          <span>{lang === 'th-TH' ? 'TH' : 'EN'}</span>
-        </button>
-
-        <button
-          type="button"
-          onMouseDown={(e) => e.preventDefault()}
-          onClick={handleToggleMic}
-          title={
-            isListening
-              ? 'กำลังฟังเสียงพูด... (คลิกเพื่อหยุด)'
-              : 'กรอกข้อมูลด้วยเสียง (Floating Voice Mic)'
-          }
-          aria-label={isListening ? 'กำลังฟังเสียงพูด คลิกเพื่อหยุด' : 'เปิดไมโครโฟนกรอกข้อมูลด้วยเสียง'}
-          className={`h-10 px-3.5 rounded-xl shadow-xl border text-xs sm:text-sm font-extrabold flex items-center gap-2 transition cursor-pointer whitespace-nowrap ${
-            isListening
-              ? 'bg-rose-600 hover:bg-rose-700 text-white border-rose-400 animate-pulse'
-              : 'bg-emerald-600 hover:bg-emerald-700 text-white border-emerald-400/40'
-          }`}
-        >
-          {isListening ? (
-            <>
-              <MicOff className="w-4 h-4 shrink-0" />
-              <span>กำลังฟังเสียงพูด...</span>
-            </>
-          ) : (
-            <>
-              <Mic className="w-4 h-4 shrink-0" />
-              <span className="hidden sm:inline">พิมพ์ด้วยเสียง</span>
-            </>
-          )}
-        </button>
-      </div>
+      {/* Floating Voice Mic Pill Control */}
+      <button
+        type="button"
+        onMouseDown={(e) => e.preventDefault()}
+        onClick={handleToggleMic}
+        title={
+          isListening
+            ? 'กำลังฟังเสียงพูด... (คลิกเพื่อหยุด)'
+            : 'กรอกข้อมูลด้วยเสียง (Floating Voice Mic)'
+        }
+        aria-label={isListening ? 'กำลังฟังเสียงพูด คลิกเพื่อหยุด' : 'เปิดไมโครโฟนกรอกข้อมูลด้วยเสียง'}
+        className={`h-10 px-3.5 rounded-xl shadow-xl border text-xs sm:text-sm font-extrabold flex items-center gap-2 transition cursor-pointer whitespace-nowrap ${
+          isListening
+            ? 'bg-rose-600 hover:bg-rose-700 text-white border-rose-400 animate-pulse'
+            : 'bg-emerald-600 hover:bg-emerald-700 text-white border-emerald-400/40'
+        }`}
+      >
+        {isListening ? (
+          <>
+            <MicOff className="w-4 h-4 shrink-0" />
+            <span>กำลังฟังเสียงพูด...</span>
+          </>
+        ) : (
+          <>
+            <Mic className="w-4 h-4 shrink-0" />
+            <span className="hidden sm:inline">พิมพ์ด้วยเสียง</span>
+          </>
+        )}
+      </button>
     </div>
   );
 
