@@ -74,6 +74,7 @@ const ALL_SIDEBAR_TABS: {
   { id: 'direct_chat', label: 'ศูนย์สนทนาและประสานงาน (Direct Chat)', shortLabel: 'ศูนย์สนทนาและประสานงาน (Direct Chat)', group: 'ปฏิบัติการหลัก', icon: MessageSquare },
   { id: 'trct_edusmart', label: 'TRCT EduSmart (ควบคุมการเรียนการสอน)', shortLabel: 'TRCT EduSmart (ควบคุมการเรียนการสอน)', group: 'ปฏิบัติการหลัก', icon: BookOpenCheck },
   { id: 'executive_dashboard', label: 'แดชบอร์ดผู้บริหาร (MIS)', shortLabel: 'แดชบอร์ดผู้บริหาร', group: 'ปฏิบัติการหลัก', icon: BarChart3 },
+  { id: 'executive_workload', label: 'วิเคราะห์ภาระงานและมอบหมายงาน (Executive Workload)', shortLabel: 'วิเคราะห์ภาระงาน (Workload)', group: 'ปฏิบัติการหลัก', icon: BarChart3 },
   { id: 'provincial_executive_dashboard', label: 'Executive Dashboard สำหรับต้นสังกัด (กองการศึกษาฯ / สำนักยุทธศาสตร์ฯ)', shortLabel: 'Executive Dashboard สำหรับต้นสังกัด', group: 'ปฏิบัติการหลัก', icon: Landmark },
   { id: 'operations', label: 'ระบบงานกลุ่มงาน', shortLabel: 'ระบบงานกลุ่มงาน', group: 'ปฏิบัติการหลัก', icon: FolderKanban },
   { id: 'org_chart', label: 'ผังโครงสร้างองค์กร', shortLabel: 'ผังโครงสร้างองค์กร', group: 'โครงสร้างและบุคลากร', icon: Network },

@@ -31,6 +31,7 @@ import { ApprovalWorkflowView } from './components/ApprovalWorkflowView.tsx';
 import { DynamicModuleBuilderModal } from './components/DynamicModuleBuilderModal.tsx';
 import { OperationsConsole } from './components/operations/OperationsConsole.tsx';
 import { ExecutiveDashboardView } from './components/executive/ExecutiveDashboardView.tsx';
+import { ExecutiveWorkloadDashboard } from './components/ExecutiveWorkloadDashboard.tsx';
 import { StudentParentPortalView } from './components/portal/StudentParentPortalView.tsx';
 import { CookieConsentBanner } from './components/CookieConsentBanner.tsx';
 import { AuthLoginView, EnrichedAuthUser } from './components/AuthLoginView.tsx';
@@ -147,6 +148,7 @@ export function getAllowedTabsForUser(
           (tabId !== 'user_analytics' &&
             tabId !== 'backup_recovery' &&
             tabId !== 'campus_management' &&
+            (tabId !== 'executive_workload' || role === 'DEPUTY_ADMIN') &&
             (tabId !== 'external_modules_manager' || role === 'DEPUTY_ADMIN'))
       )
     : [];
@@ -217,6 +219,7 @@ export function getAllowedTabsForUser(
         'direct_chat',
         'trct_edusmart',
         'executive_dashboard',
+        'executive_workload',
         'provincial_executive_dashboard',
         'operations',
         'org_chart',
@@ -281,6 +284,7 @@ export function getAllowedTabsForUser(
         'direct_chat',
         'trct_edusmart',
         'executive_dashboard',
+        'executive_workload',
         'provincial_executive_dashboard',
         'operations',
         'org_chart',
@@ -1212,6 +1216,15 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 onNavigateToWorkflow={() => setActiveTab('workflow')}
               />
             )}
+
+            {effectiveTab === 'executive_workload' &&
+              (effectiveUser.role_code === 'SUPER_ADMIN' ||
+                effectiveUser.role_code === 'DEPUTY_ADMIN') && (
+                <ExecutiveWorkloadDashboard
+                  currentUser={effectiveUser}
+                  onShowToast={showToast}
+                />
+              )}
 
             {effectiveTab === 'provincial_executive_dashboard' && (
               <ProvincialExecutiveDashboardView
