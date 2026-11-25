@@ -58,6 +58,7 @@ import { SmartMaintenanceView } from './components/resources/SmartMaintenanceVie
 import { StrategicBudgetPlanView } from './components/planning/StrategicBudgetPlanView.tsx';
 import { ProjectManagementPlanView } from './components/planning/ProjectManagementPlanView.tsx';
 import { ProjectManagementModule } from './components/ProjectManagementModule.tsx';
+import { IntramuralSportsModule } from './components/IntramuralSportsModule.tsx';
 import { QaDataCenterView } from './components/planning/QaDataCenterView.tsx';
 import { ItMisCenterView } from './components/services/ItMisCenterView.tsx';
 import { LineOaChannelsView } from './components/services/LineOaChannelsView.tsx';
@@ -259,6 +260,7 @@ export function getAllowedTabsForUser(
         'student_conduct_discipline',
         'smart_gate_reconciliation',
         'research_alumni_dormitory',
+        'intramural_sports',
         'multi_email_hub',
         'line_archive_complaints',
         'trct_heritage_timeline',
@@ -314,6 +316,7 @@ export function getAllowedTabsForUser(
         'student_conduct_discipline',
         'smart_gate_reconciliation',
         'research_alumni_dormitory',
+        'intramural_sports',
         'multi_email_hub',
         'line_archive_complaints',
         'trct_heritage_timeline',
@@ -390,6 +393,7 @@ export function getAllowedTabsForUser(
         'student_conduct_discipline',
         'smart_gate_reconciliation',
         'research_alumni_dormitory',
+        'intramural_sports',
         'trct_heritage_timeline',
         'annual_statistics_archive',
         'workflow',
@@ -437,6 +441,7 @@ export function getAllowedTabsForUser(
       'student_conduct_discipline',
       'smart_gate_reconciliation',
       'research_alumni_dormitory',
+      'intramural_sports',
       'trct_heritage_timeline',
       'annual_statistics_archive',
       'it_mis_center',
@@ -1363,6 +1368,10 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
             {effectiveTab === 'research_alumni_dormitory' && (
               <ResearchAlumniDormitoryView currentUser={effectiveUser} onShowToast={showToast} />
+            )}
+
+            {effectiveTab === 'intramural_sports' && (
+              <IntramuralSportsModule currentUser={effectiveUser} onShowToast={showToast} />
             )}
 
             {effectiveTab === 'e_recruitment' && (

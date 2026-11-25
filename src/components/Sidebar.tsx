@@ -47,6 +47,7 @@ import {
   CreditCard,
   Lightbulb,
   Globe,
+  Trophy,
 } from 'lucide-react';
 import { TabType } from './Header';
 import type { ExternalAppModuleItem } from './external/ExternalModulesManagerView';
@@ -106,6 +107,7 @@ const ALL_SIDEBAR_TABS: {
   { id: 'student_conduct_discipline', label: 'ระบบงานปกครองและคะแนนความประพฤติ (Student Conduct & Discipline)', shortLabel: 'ระบบงานปกครองและคะแนนความประพฤติ', group: 'กลุ่มงานพัฒนานักเรียน นักศึกษา', icon: ShieldCheck },
   { id: 'smart_gate_reconciliation', label: 'ระบบกระทบยอดเวลาสแกนประตูและเข้าห้องเรียน (Smart-Gate Reconciliation)', shortLabel: 'กระทบยอดสแกนประตู & ห้องเรียน (Smart-Gate)', group: 'กลุ่มงานพัฒนานักเรียน นักศึกษา', icon: Radar },
   { id: 'research_alumni_dormitory', label: 'คลังงานวิจัย สิ่งประดิษฐ์ และระบบศิษย์เก่า/หอพัก (Research, Alumni & Dormitory)', shortLabel: 'คลังงานวิจัย สิ่งประดิษฐ์ & ศิษย์เก่า/หอพัก', group: 'กลุ่มงานพัฒนานักเรียน นักศึกษา', icon: Lightbulb },
+  { id: 'intramural_sports', label: 'ระบบบริหารจัดการกีฬาสีและกีฬาภายใน (Intramural Sports & PR)', shortLabel: 'บริหารจัดการกีฬาสี & PR', group: 'กลุ่มงานพัฒนานักเรียน นักศึกษา', icon: Trophy },
   { id: 'gps_tracking', label: 'ติดตามพิกัด GPS & SOS', shortLabel: 'ติดตามพิกัด GPS & SOS', group: 'ดูแลผู้เรียนและความปลอดภัย', icon: Radar },
   { id: 'student_registry', label: 'ทะเบียนนักเรียน ศธ.02', shortLabel: 'ทะเบียนนักเรียน ศธ.02', group: 'ดูแลผู้เรียนและความปลอดภัย', icon: GraduationCap },
   { id: 'std02_sync', label: 'เชื่อมต่อระบบ ศธ.02 (STD02 Sync)', shortLabel: 'เชื่อมต่อระบบ ศธ.02 (STD02 Sync)', group: 'ดูแลผู้เรียนและความปลอดภัย', icon: RefreshCw },

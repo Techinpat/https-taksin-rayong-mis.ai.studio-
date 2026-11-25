@@ -142,6 +142,7 @@ import { createGuideAssistantRouter } from './src/routes/guideAssistantRoutes.ts
 import { createProjectLifecycleRouter } from './src/routes/projectLifecycleRoutes.ts';
 import { createExecutiveWorkloadRouter } from './src/routes/executiveWorkloadRoutes.ts';
 import { createUserThemeRouter } from './src/routes/userThemeRoutes.ts';
+import { createIntramuralSportsRouter } from './src/routes/intramuralSportsRoutes.ts';
 import {
   firewallConfig as defaultFirewallConfig,
   securityRuntimeFlags,
@@ -1934,6 +1935,13 @@ const userThemeRouter = createUserThemeRouter({
   getAuthUser: (req) => (req as AuthedRequest).authUser || null
 });
 app.use('/api', userThemeRouter);
+
+const intramuralSportsRouter = createIntramuralSportsRouter({
+  getAuthUser: (req) => (req as AuthedRequest).authUser || null,
+  addAuditLog: dbAddAuditLog,
+  addNotification: dbAddNotification
+});
+app.use('/api', intramuralSportsRouter);
 
 // -----------------------------------------------------------------------------
 // Core Decoupled Architecture & RBAC Endpoints (100% PostgreSQL)
