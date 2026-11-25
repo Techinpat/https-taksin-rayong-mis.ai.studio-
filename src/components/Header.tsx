@@ -16,7 +16,8 @@ import {
   Palette,
   Printer,
   Wrench,
-  ChevronDown
+  ChevronDown,
+  Send
 } from 'lucide-react';
 import { DatabaseStats, User, SystemConfig } from '../types/schema.ts';
 import {
@@ -28,9 +29,17 @@ import {
   handlePaoLogoError
 } from '../constants/brandingAssets.ts';
 import { AvatarImage } from './AvatarImage.tsx';
-import { SmartNotificationBell } from './notifications/SmartNotificationBell.tsx';
+import {
+  SmartNotificationBell,
+  SMART_NOTIFICATIONS_UPDATED_EVENT
+} from './notifications/SmartNotificationBell.tsx';
 import { InteractiveRoleTourModal } from './guide/InteractiveRoleTourModal.tsx';
 import { ThemeSettingsModal } from './ThemeSettingsModal.tsx';
+import {
+  TelegramBotHubModal,
+  OPEN_TELEGRAM_BOT_HUB_EVENT,
+  type OpenTelegramHubDetail
+} from './TelegramBotHubModal.tsx';
 import {
   UniversalReportExporter,
   OPEN_UNIVERSAL_EXPORTER_EVENT
@@ -87,14 +96,29 @@ export const Header: React.FC<HeaderProps> = ({
   const [isRoleTourOpen, setIsRoleTourOpen] = useState<boolean>(false);
   const [isThemeModalOpen, setIsThemeModalOpen] = useState<boolean>(false);
   const [isReportExporterOpen, setIsReportExporterOpen] = useState<boolean>(false);
+  const [isTelegramHubOpen, setIsTelegramHubOpen] = useState<boolean>(false);
+  const [telegramHubOptions, setTelegramHubOptions] = useState<OpenTelegramHubDetail>({
+    initialDepartmentId: 'ALL',
+    showQuickSendReport: false
+  });
   const [isToolsMenuOpen, setIsToolsMenuOpen] = useState<boolean>(false);
   const toolsMenuRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     const handleOpenExporter = () => setIsReportExporterOpen(true);
+    const handleOpenTelegramHub = (event: Event) => {
+      const custom = event as CustomEvent<OpenTelegramHubDetail | null>;
+      setTelegramHubOptions({
+        initialDepartmentId: custom.detail?.initialDepartmentId || 'ALL',
+        showQuickSendReport: Boolean(custom.detail?.showQuickSendReport)
+      });
+      setIsTelegramHubOpen(true);
+    };
     window.addEventListener(OPEN_UNIVERSAL_EXPORTER_EVENT, handleOpenExporter);
+    window.addEventListener(OPEN_TELEGRAM_BOT_HUB_EVENT, handleOpenTelegramHub);
     return () => {
       window.removeEventListener(OPEN_UNIVERSAL_EXPORTER_EVENT, handleOpenExporter);
+      window.removeEventListener(OPEN_TELEGRAM_BOT_HUB_EVENT, handleOpenTelegramHub);
     };
   }, []);
 
@@ -291,7 +315,7 @@ export const Header: React.FC<HeaderProps> = ({
                   <span className="text-[11px] font-extrabold text-slate-500 uppercase tracking-wide">
                     เครื่องมือระบบ (System Tools)
                   </span>
-                  <span className="text-[10px] font-bold text-slate-400">5 รายการ</span>
+                  <span className="text-[10px] font-bold text-slate-400">6 รายการ</span>
                 </div>
 
                 {/* 1. Interactive Tour */}
@@ -368,6 +392,33 @@ export const Header: React.FC<HeaderProps> = ({
                     </div>
                     <div className="text-[11px] font-normal text-slate-500 truncate">
                       พิมพ์และส่งออกเอกสารมาตรฐานราชการ
+                    </div>
+                  </div>
+                </button>
+
+                {/* 4. Telegram Bot Hub */}
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setIsToolsMenuOpen(false);
+                    setTelegramHubOptions({
+                      initialDepartmentId: currentUser?.department_id || 'ALL',
+                      showQuickSendReport: true
+                    });
+                    setIsTelegramHubOpen(true);
+                  }}
+                  className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-left text-xs font-bold text-slate-800 hover:bg-sky-50 hover:text-[#0F2C59] transition cursor-pointer"
+                >
+                  <span className="w-8 h-8 rounded-lg bg-sky-100 text-sky-700 flex items-center justify-center shrink-0">
+                    <Send className="w-4 h-4" />
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <div className="truncate">
+                      เชื่อมต่อแจ้งเตือน Telegram (Telegram Bot Hub)
+                    </div>
+                    <div className="text-[11px] font-normal text-slate-500 truncate">
+                      ตั้งค่า Bot Token, Chat ID กลุ่มงาน และ Test Connection
                     </div>
                   </div>
                 </button>
@@ -500,6 +551,18 @@ export const Header: React.FC<HeaderProps> = ({
       activeTab={activeTab}
       currentUser={currentUser}
       onShowToast={onShowToast}
+    />
+
+    <TelegramBotHubModal
+      isOpen={isTelegramHubOpen}
+      onClose={() => setIsTelegramHubOpen(false)}
+      currentUser={currentUser}
+      initialDepartmentId={telegramHubOptions.initialDepartmentId}
+      showQuickSendReport={telegramHubOptions.showQuickSendReport}
+      onShowToast={onShowToast}
+      onConfigSaved={() => {
+        window.dispatchEvent(new CustomEvent(SMART_NOTIFICATIONS_UPDATED_EVENT));
+      }}
     />
     </>
   );

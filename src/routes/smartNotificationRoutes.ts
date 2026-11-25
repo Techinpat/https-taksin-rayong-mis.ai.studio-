@@ -100,9 +100,38 @@ export interface SmartNotificationRouterDeps {
 }
 
 const TASKS_SETTING_KEY = 'smart_notification_tasks_v1';
+const TELEGRAM_HUB_SETTING_KEY = 'telegram_bot_hub_config_v1';
 const EXPORT_DOMAIN = 'smart_notifications';
 const EXPORT_ENTRY_TYPE = 'external_export';
 const COMPLETION_ENTRY_TYPE = 'completion_report';
+
+export interface TelegramBotHubConfig {
+  bot_token: string;
+  bot_username: string;
+  enabled: boolean;
+  department_chat_ids: Record<string, string>;
+  updated_at: string;
+  updated_by: string;
+  last_test_at: string | null;
+  last_test_status: 'SUCCESS' | 'FAILED' | null;
+  last_test_detail: string | null;
+}
+
+const DEFAULT_TELEGRAM_CHAT_IDS: Record<string, string> = {
+  ALL: '',
+  'dept-acad': '',
+  'dept-resource': '',
+  'dept-plan': '',
+  'dept-student': '',
+  'dept-strategy': ''
+};
+
+function maskTelegramToken(token: string): string {
+  const clean = String(token || '').trim();
+  if (!clean) return '';
+  if (clean.length <= 12) return `${clean.slice(0, 3)}***${clean.slice(-2)}`;
+  return `${clean.slice(0, 9)}••••••${clean.slice(-5)}`;
+}
 
 const SUPER_ADMIN_NAME = 'นายเตชินทร์พัฒน์ แสงประจักร';
 
@@ -681,6 +710,55 @@ export function createSmartNotificationRouter(deps: SmartNotificationRouterDeps)
     await dbSetSetting(TASKS_SETTING_KEY, tasks);
   };
 
+  const loadTelegramHubConfig = async (): Promise<TelegramBotHubConfig> => {
+    const raw = await dbGetSetting<Partial<TelegramBotHubConfig> | null>(
+      TELEGRAM_HUB_SETTING_KEY,
+      null
+    ).catch(() => null);
+    const deptIds: Record<string, string> = { ...DEFAULT_TELEGRAM_CHAT_IDS };
+    if (raw && raw.department_chat_ids && typeof raw.department_chat_ids === 'object') {
+      for (const key of Object.keys(DEFAULT_TELEGRAM_CHAT_IDS)) {
+        const val = raw.department_chat_ids[key];
+        if (typeof val === 'string') {
+          deptIds[key] = val.trim();
+        }
+      }
+    }
+    return {
+      bot_token: typeof raw?.bot_token === 'string' ? raw.bot_token.trim() : '',
+      bot_username: typeof raw?.bot_username === 'string' ? raw.bot_username.trim() : '',
+      enabled: raw?.enabled !== false,
+      department_chat_ids: deptIds,
+      updated_at: typeof raw?.updated_at === 'string' ? raw.updated_at : '',
+      updated_by: typeof raw?.updated_by === 'string' ? raw.updated_by : '',
+      last_test_at: typeof raw?.last_test_at === 'string' ? raw.last_test_at : null,
+      last_test_status:
+        raw?.last_test_status === 'SUCCESS' || raw?.last_test_status === 'FAILED'
+          ? raw.last_test_status
+          : null,
+      last_test_detail: typeof raw?.last_test_detail === 'string' ? raw.last_test_detail : null
+    };
+  };
+
+  const resolveTelegramCredentials = (
+    cfg: TelegramBotHubConfig,
+    departmentId?: string,
+    overrideToken?: string,
+    overrideChatId?: string
+  ): { token: string; chatId: string } => {
+    const token =
+      String(overrideToken || '').trim() ||
+      cfg.bot_token ||
+      String(process.env.TELEGRAM_BOT_TOKEN || '').trim();
+    const deptKey = String(departmentId || 'ALL').trim() || 'ALL';
+    const chatId =
+      String(overrideChatId || '').trim() ||
+      cfg.department_chat_ids[deptKey] ||
+      cfg.department_chat_ids.ALL ||
+      String(process.env.TELEGRAM_CHAT_ID || '').trim();
+    return { token, chatId };
+  };
+
   const requireStaff = (req: Request, res: Response): EnrichedUser | null => {
     const caller = deps.getAuthUser(req);
     if (!caller) {
@@ -790,12 +868,17 @@ export function createSmartNotificationRouter(deps: SmartNotificationRouterDeps)
         .sort((a, b) => new Date(b.sent_at).getTime() - new Date(a.sent_at).getTime())
         .slice(0, 20);
 
+      const tgHubCfg = await loadTelegramHubConfig();
+      const hasAnyHubChatId = Object.values(tgHubCfg.department_chat_ids).some(
+        (v) => v.trim().length > 0
+      );
       const lineConfigured = Boolean(
         (process.env.LINE_CHANNEL_ACCESS_TOKEN && process.env.LINE_TARGET_ID) ||
           process.env.LINE_NOTIFY_TOKEN
       );
       const telegramConfigured = Boolean(
-        process.env.TELEGRAM_BOT_TOKEN && process.env.TELEGRAM_CHAT_ID
+        (tgHubCfg.bot_token || process.env.TELEGRAM_BOT_TOKEN) &&
+          (hasAnyHubChatId || process.env.TELEGRAM_CHAT_ID)
       );
 
       return res.json({
@@ -1266,18 +1349,26 @@ export function createSmartNotificationRouter(deps: SmartNotificationRouterDeps)
           }
         }
       } else if (channel === 'TELEGRAM') {
-        const tgBotToken = process.env.TELEGRAM_BOT_TOKEN;
-        const tgChatId = process.env.TELEGRAM_CHAT_ID;
+        const tgHubCfg = await loadTelegramHubConfig();
+        const { token: tgBotToken, chatId: tgChatId } = resolveTelegramCredentials(
+          tgHubCfg,
+          departmentId,
+          typeof req.body?.bot_token === 'string' ? req.body.bot_token : undefined,
+          typeof req.body?.chat_id === 'string' ? req.body.chat_id : undefined
+        );
         if (tgBotToken && tgChatId) {
           try {
-            const tgRes = await fetch(`https://api.telegram.org/bot${tgBotToken}/sendMessage`, {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({
-                chat_id: tgChatId,
-                text: formattedMessage.slice(0, 4000)
-              })
-            });
+            const tgRes = await fetch(
+              `https://api.telegram.org/bot${encodeURIComponent(tgBotToken)}/sendMessage`,
+              {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                  chat_id: tgChatId,
+                  text: formattedMessage.slice(0, 4000)
+                })
+              }
+            );
             if (tgRes.ok) deliveryMode = 'API_SENT';
           } catch {
             // Fall back to ready-to-share payload cleanly
@@ -1357,6 +1448,303 @@ export function createSmartNotificationRouter(deps: SmartNotificationRouterDeps)
       return res.status(500).json({
         success: false,
         error: err?.message || 'ไม่สามารถส่งออกสรุปรายงานแจ้งเตือนได้'
+      });
+    }
+  });
+
+  // GET /api/smart-notifications/telegram-config
+  router.get('/smart-notifications/telegram-config', async (req: Request, res: Response) => {
+    const caller = requireStaff(req, res);
+    if (!caller) return;
+
+    try {
+      const cfg = await loadTelegramHubConfig();
+      const envToken = String(process.env.TELEGRAM_BOT_TOKEN || '').trim();
+      const envChatId = String(process.env.TELEGRAM_CHAT_ID || '').trim();
+      const effectiveToken = cfg.bot_token || envToken;
+
+      return res.json({
+        success: true,
+        data: {
+          has_bot_token: Boolean(effectiveToken),
+          has_saved_bot_token: Boolean(cfg.bot_token),
+          has_env_bot_token: Boolean(envToken),
+          bot_token_masked: effectiveToken ? maskTelegramToken(effectiveToken) : '',
+          bot_username: cfg.bot_username,
+          enabled: cfg.enabled,
+          department_chat_ids: {
+            ...cfg.department_chat_ids,
+            ALL: cfg.department_chat_ids.ALL || envChatId
+          },
+          updated_at: cfg.updated_at,
+          updated_by: cfg.updated_by,
+          last_test_at: cfg.last_test_at,
+          last_test_status: cfg.last_test_status,
+          last_test_detail: cfg.last_test_detail,
+          can_export_external: canExportExternalReports(caller)
+        }
+      });
+    } catch (err: any) {
+      return res.status(500).json({
+        success: false,
+        error: err?.message || 'ไม่สามารถโหลดการตั้งค่า Telegram Bot Hub ได้'
+      });
+    }
+  });
+
+  // PUT /api/smart-notifications/telegram-config
+  router.put('/smart-notifications/telegram-config', async (req: Request, res: Response) => {
+    const caller = requireStaff(req, res);
+    if (!caller) return;
+
+    try {
+      const existing = await loadTelegramHubConfig();
+      const incomingToken = String(req.body?.bot_token ?? '').trim();
+      const clearBotToken = Boolean(req.body?.clear_bot_token);
+      const nextToken = clearBotToken ? '' : incomingToken || existing.bot_token;
+
+      const nextChatIds: Record<string, string> = { ...existing.department_chat_ids };
+      if (req.body?.department_chat_ids && typeof req.body.department_chat_ids === 'object') {
+        for (const key of Object.keys(DEFAULT_TELEGRAM_CHAT_IDS)) {
+          if (key in req.body.department_chat_ids) {
+            nextChatIds[key] = String(req.body.department_chat_ids[key] ?? '').trim();
+          }
+        }
+      }
+
+      let detectedBotUsername = existing.bot_username;
+      if (incomingToken) {
+        try {
+          const meRes = await fetch(
+            `https://api.telegram.org/bot${encodeURIComponent(incomingToken)}/getMe`
+          );
+          if (meRes.ok) {
+            const meJson = (await meRes.json()) as { ok?: boolean; result?: { username?: string } };
+            if (meJson.ok && meJson.result?.username) {
+              detectedBotUsername = meJson.result.username;
+            }
+          }
+        } catch {
+          // Non-fatal if offline or network blocked; still persist config
+        }
+      }
+
+      const now = new Date().toISOString();
+      const updated: TelegramBotHubConfig = {
+        bot_token: nextToken,
+        bot_username: clearBotToken ? '' : detectedBotUsername,
+        enabled: req.body?.enabled !== false,
+        department_chat_ids: nextChatIds,
+        updated_at: now,
+        updated_by: caller.full_name,
+        last_test_at: existing.last_test_at,
+        last_test_status: existing.last_test_status,
+        last_test_detail: existing.last_test_detail
+      };
+
+      await dbSetSetting(TELEGRAM_HUB_SETTING_KEY, updated);
+
+      await deps.addAuditLog({
+        id: `log-tg-cfg-${Date.now()}`,
+        user_id: caller.id,
+        user_name: caller.full_name,
+        user_role: caller.role_code,
+        action: 'TELEGRAM_BOT_HUB_CONFIG_SAVED',
+        target_type: 'CONFIG_UPDATE',
+        target_id: TELEGRAM_HUB_SETTING_KEY,
+        details: {
+          has_bot_token: Boolean(updated.bot_token),
+          configured_departments: Object.entries(updated.department_chat_ids)
+            .filter(([, val]) => Boolean(val))
+            .map(([k]) => k)
+        },
+        ip_address: req.ip || '127.0.0.1',
+        user_agent: req.headers['user-agent'] || 'Web-Client',
+        severity: 'INFO',
+        is_immutable: true,
+        created_at: now
+      });
+
+      const envToken = String(process.env.TELEGRAM_BOT_TOKEN || '').trim();
+      const effectiveToken = updated.bot_token || envToken;
+
+      return res.json({
+        success: true,
+        message: 'บันทึกการตั้งค่า Telegram Bot Token และ Chat ID กลุ่มงานลงฐานข้อมูลสำเร็จ',
+        data: {
+          has_bot_token: Boolean(effectiveToken),
+          has_saved_bot_token: Boolean(updated.bot_token),
+          has_env_bot_token: Boolean(envToken),
+          bot_token_masked: effectiveToken ? maskTelegramToken(effectiveToken) : '',
+          bot_username: updated.bot_username,
+          enabled: updated.enabled,
+          department_chat_ids: updated.department_chat_ids,
+          updated_at: updated.updated_at,
+          updated_by: updated.updated_by,
+          last_test_at: updated.last_test_at,
+          last_test_status: updated.last_test_status,
+          last_test_detail: updated.last_test_detail,
+          can_export_external: canExportExternalReports(caller)
+        }
+      });
+    } catch (err: any) {
+      return res.status(500).json({
+        success: false,
+        error: err?.message || 'ไม่สามารถบันทึกการตั้งค่า Telegram Bot Hub ได้'
+      });
+    }
+  });
+
+  // POST /api/smart-notifications/telegram-test
+  router.post('/smart-notifications/telegram-test', async (req: Request, res: Response) => {
+    const caller = requireStaff(req, res);
+    if (!caller) return;
+
+    try {
+      const existing = await loadTelegramHubConfig();
+      const departmentId = String(req.body?.department_id || 'ALL').trim() || 'ALL';
+      const overrideToken = String(req.body?.bot_token ?? '').trim();
+      const overrideChatId = String(req.body?.chat_id ?? '').trim();
+
+      // Persist latest Chat IDs / Token if passed in the test payload
+      const nextChatIds: Record<string, string> = { ...existing.department_chat_ids };
+      if (req.body?.department_chat_ids && typeof req.body.department_chat_ids === 'object') {
+        for (const key of Object.keys(DEFAULT_TELEGRAM_CHAT_IDS)) {
+          if (key in req.body.department_chat_ids) {
+            nextChatIds[key] = String(req.body.department_chat_ids[key] ?? '').trim();
+          }
+        }
+      }
+      if (overrideChatId) {
+        nextChatIds[departmentId] = overrideChatId;
+      }
+
+      const tokenToUse =
+        overrideToken || existing.bot_token || String(process.env.TELEGRAM_BOT_TOKEN || '').trim();
+      const chatIdToUse =
+        overrideChatId ||
+        nextChatIds[departmentId] ||
+        nextChatIds.ALL ||
+        String(process.env.TELEGRAM_CHAT_ID || '').trim();
+
+      if (!tokenToUse) {
+        return res.status(400).json({
+          success: false,
+          error: 'กรุณากรอก Telegram Bot Token จาก @BotFather ก่อนทดสอบส่งข้อความ'
+        });
+      }
+      if (!chatIdToUse) {
+        return res.status(400).json({
+          success: false,
+          error: 'กรุณากรอก Chat ID ของกลุ่มงานที่ต้องการทดสอบก่อนส่งข้อความ'
+        });
+      }
+
+      const scopeLabel =
+        departmentId !== 'ALL' && DEPARTMENT_DIRECTORY[departmentId]
+          ? DEPARTMENT_DIRECTORY[departmentId].name_th
+          : 'ห้องรวมผู้บริหาร / ทุกกลุ่มงาน';
+
+      const customMsg = String(req.body?.message || '').trim();
+      const testText =
+        customMsg ||
+        [
+          '🔔 ทดสอบการเชื่อมต่อ Telegram Bot Hub (Test Connection)',
+          'วิทยาลัยเทคโนโลยีและอาชีวศึกษาตากสินระยอง',
+          `กลุ่มงานเป้าหมาย: ${scopeLabel}`,
+          `Chat ID: ${chatIdToUse}`,
+          `ผู้ทดสอบ: ${caller.full_name}`,
+          `เวลา: ${formatThaiDateTime(new Date().toISOString())} น.`
+        ].join('\n');
+
+      let botUsername = existing.bot_username;
+      try {
+        const meRes = await fetch(
+          `https://api.telegram.org/bot${encodeURIComponent(tokenToUse)}/getMe`
+        );
+        if (meRes.ok) {
+          const meJson = (await meRes.json()) as { ok?: boolean; result?: { username?: string } };
+          if (meJson.ok && meJson.result?.username) {
+            botUsername = meJson.result.username;
+          }
+        }
+      } catch {
+        // Continue to sendMessage check
+      }
+
+      const tgRes = await fetch(
+        `https://api.telegram.org/bot${encodeURIComponent(tokenToUse)}/sendMessage`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            chat_id: chatIdToUse,
+            text: testText.slice(0, 4000)
+          })
+        }
+      );
+      const tgJson = (await tgRes.json().catch(() => ({}))) as {
+        ok?: boolean;
+        description?: string;
+        result?: {
+          message_id?: number;
+          chat?: { title?: string; username?: string; id?: number | string };
+        };
+      };
+
+      const now = new Date().toISOString();
+      const isOk = Boolean(tgRes.ok && tgJson.ok);
+      const chatTitle =
+        tgJson.result?.chat?.title ||
+        tgJson.result?.chat?.username ||
+        String(tgJson.result?.chat?.id || chatIdToUse);
+      const detailMsg = isOk
+        ? `ส่งข้อความเข้า "${chatTitle}" สำเร็จ (Message ID: ${tgJson.result?.message_id ?? '-'})`
+        : tgJson.description || `Telegram Bot API ตอบกลับ HTTP ${tgRes.status}`;
+
+      const updated: TelegramBotHubConfig = {
+        ...existing,
+        bot_token: overrideToken || existing.bot_token,
+        bot_username: botUsername,
+        department_chat_ids: nextChatIds,
+        updated_at: now,
+        updated_by: caller.full_name,
+        last_test_at: now,
+        last_test_status: isOk ? 'SUCCESS' : 'FAILED',
+        last_test_detail: detailMsg
+      };
+      await dbSetSetting(TELEGRAM_HUB_SETTING_KEY, updated).catch(() => {});
+
+      if (!isOk) {
+        return res.status(400).json({
+          success: false,
+          error: `เชื่อมต่อ Telegram ไม่สำเร็จ: ${detailMsg}`,
+          data: {
+            ok: false,
+            chat_id: chatIdToUse,
+            bot_username: botUsername,
+            error_description: detailMsg
+          }
+        });
+      }
+
+      return res.json({
+        success: true,
+        message: `ทดสอบส่งข้อความเข้า Telegram สำเร็จ (${chatTitle})`,
+        data: {
+          ok: true,
+          message_id: tgJson.result?.message_id ?? null,
+          chat_title: chatTitle,
+          chat_id: chatIdToUse,
+          bot_username: botUsername,
+          detail: detailMsg,
+          tested_at: now
+        }
+      });
+    } catch (err: any) {
+      return res.status(500).json({
+        success: false,
+        error: err?.message || 'ไม่สามารถเชื่อมต่อ Telegram Bot API ได้ในขณะนี้'
       });
     }
   });

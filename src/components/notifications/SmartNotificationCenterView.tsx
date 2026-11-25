@@ -36,6 +36,7 @@ import {
 import { EnrichedAuthUser } from '../AuthLoginView.tsx';
 import { AUTH_TOKEN_STORAGE_KEY } from '../../main.tsx';
 import { SMART_NOTIFICATIONS_UPDATED_EVENT } from './SmartNotificationBell.tsx';
+import { triggerTelegramBotHubModal } from '../TelegramBotHubModal.tsx';
 
 type SmartTaskCategory =
   | 'TEACHER_CHECKIN'
@@ -501,7 +502,17 @@ export const SmartNotificationCenterView: React.FC<SmartNotificationCenterViewPr
               </button>
               <button
                 type="button"
-                onClick={() => openExportModal('TELEGRAM')}
+                onClick={() =>
+                  triggerTelegramBotHubModal({
+                    initialDepartmentId:
+                      currentUser.role_code === 'DEPARTMENT_ADMIN' && currentUser.department_id
+                        ? currentUser.department_id
+                        : selectedDept !== 'ALL'
+                        ? selectedDept
+                        : 'ALL',
+                    showQuickSendReport: true
+                  })
+                }
                 className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg bg-sky-600 hover:bg-sky-700 text-white text-sm font-semibold transition whitespace-nowrap cursor-pointer"
               >
                 <Send className="w-4 h-4" />
@@ -1221,6 +1232,27 @@ export const SmartNotificationCenterView: React.FC<SmartNotificationCenterViewPr
                   </select>
                 </div>
               </div>
+
+              {exportChannel === 'TELEGRAM' && (
+                <div className="px-3.5 py-2.5 rounded-xl bg-sky-50 border border-sky-200 flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <span className="text-sky-900 font-semibold">
+                    ต้องการกรอก Bot Token, Chat ID ของกลุ่มงาน หรือทดสอบส่งข้อความ?
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setExportModalOpen(false);
+                      triggerTelegramBotHubModal({
+                        initialDepartmentId: exportDeptId,
+                        showQuickSendReport: true
+                      });
+                    }}
+                    className="px-3 py-1.5 rounded-lg bg-[#0F2C59] hover:bg-[#163B75] text-white font-bold cursor-pointer shrink-0"
+                  >
+                    เปิดหน้าต่าง Telegram Bot Hub
+                  </button>
+                </div>
+              )}
 
               {exportResult ? (
                 <div className="space-y-3">
