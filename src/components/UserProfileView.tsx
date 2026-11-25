@@ -23,6 +23,7 @@ import {
 } from 'lucide-react';
 import { AVATAR_FILE_ACCEPT, uploadAvatarDirect } from '../utils/avatarUpload.ts';
 import { AvatarImage } from './AvatarImage.tsx';
+import { NoTranslate } from './LanguageSelector.tsx';
 
 interface UserProfileViewProps {
   currentUser: EnrichedAuthUser;
@@ -190,19 +191,19 @@ export const UserProfileView: React.FC<UserProfileViewProps> = ({ currentUser, o
             <div>
               <h2 className="text-xl font-bold text-slate-900">โปรไฟล์ส่วนตัว (My Profile)</h2>
               <div className="flex items-center gap-2 flex-wrap mt-1">
-                <span className="text-xs font-bold px-2.5 py-0.5 rounded bg-sky-50 text-sky-800 border border-sky-200">
+                <NoTranslate className="text-xs font-bold px-2.5 py-0.5 rounded bg-sky-50 text-sky-800 border border-sky-200">
                   {currentUser.role?.name_th || currentUser.role_code}
-                </span>
+                </NoTranslate>
                 {currentUser.department && (
-                  <span className="text-xs font-semibold px-2.5 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200 flex items-center gap-1">
+                  <NoTranslate className="text-xs font-semibold px-2.5 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200 flex items-center gap-1">
                     <Building2 className="w-3.5 h-3.5" />
                     {currentUser.department.name_th}
-                  </span>
+                  </NoTranslate>
                 )}
                 {currentUser.student_code && (
-                  <span className="text-xs font-mono font-bold px-2.5 py-0.5 rounded bg-emerald-50 text-emerald-800 border border-emerald-200">
+                  <NoTranslate className="text-xs font-mono font-bold px-2.5 py-0.5 rounded bg-emerald-50 text-emerald-800 border border-emerald-200">
                     รหัสนักเรียน: {currentUser.student_code}
-                  </span>
+                  </NoTranslate>
                 )}
               </div>
               <p className="text-[11px] text-slate-500 mt-1.5">

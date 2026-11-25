@@ -34,6 +34,12 @@ import {
   UniversalReportExporter,
   OPEN_UNIVERSAL_EXPORTER_EVENT
 } from './UniversalReportExporter.tsx';
+import {
+  LanguageSelector,
+  NoTranslate,
+  useAppLanguage,
+  translateUiTerm
+} from './LanguageSelector.tsx';
 
 export type TabType = string;
 export type FontScaleMode = 'normal' | 'large' | 'xlarge';
@@ -76,6 +82,7 @@ export const Header: React.FC<HeaderProps> = ({
   onShowToast
 }) => {
   // Strictly place all React Hooks at the top of the component
+  const appLanguage = useAppLanguage(currentUser?.id);
   const [isRoleTourOpen, setIsRoleTourOpen] = useState<boolean>(false);
   const [isThemeModalOpen, setIsThemeModalOpen] = useState<boolean>(false);
   const [isReportExporterOpen, setIsReportExporterOpen] = useState<boolean>(false);
@@ -196,14 +203,14 @@ export const Header: React.FC<HeaderProps> = ({
           </div>
 
           {/* Unobstructed College Name (hidden md:block on Mobile to prevent overlap) */}
-          <div className="hidden md:block min-w-0">
+          <NoTranslate as="div" className="hidden md:block min-w-0">
             <h1 className="text-[clamp(0.95rem,1.8vw,1.35rem)] font-extrabold text-slate-900 tracking-tight leading-snug truncate">
               วิทยาลัยเทคโนโลยีและอาชีวศึกษาตากสินระยอง
             </h1>
             <p className="text-[11px] text-amber-800 font-bold tracking-wide truncate">
               สังกัด องค์การบริหารส่วนจังหวัดระยอง
             </p>
-          </div>
+          </NoTranslate>
         </div>
 
         {/* Right Side: Interactive Tour + Smart Notification Bell + Compact Profile Avatar + (Desktop Sync/Font) + Logout */}
@@ -217,8 +224,18 @@ export const Header: React.FC<HeaderProps> = ({
             aria-label="คู่มือแนะนำการใช้งาน (Interactive Tour)"
           >
             <Compass className="w-4 h-4 text-amber-600 shrink-0" />
-            <span className="hidden sm:inline xl:hidden">คู่มือแนะนำการใช้งาน</span>
-            <span className="hidden xl:inline">คู่มือแนะนำการใช้งาน (Interactive Tour)</span>
+            <span className="hidden sm:inline xl:hidden">
+              {(() => {
+                const tr = translateUiTerm('คู่มือแนะนำการใช้งาน', appLanguage);
+                return tr.isDictionaryHit ? <NoTranslate>{tr.text}</NoTranslate> : tr.text;
+              })()}
+            </span>
+            <span className="hidden xl:inline">
+              {(() => {
+                const tr = translateUiTerm('คู่มือแนะนำการใช้งาน', appLanguage);
+                return tr.isDictionaryHit ? <NoTranslate>{tr.text}</NoTranslate> : 'คู่มือแนะนำการใช้งาน (Interactive Tour)';
+              })()}
+            </span>
           </button>
 
           {/* Smart Notification Center Bell Popover */}
@@ -237,6 +254,9 @@ export const Header: React.FC<HeaderProps> = ({
             />
           )}
 
+          {/* Multi-Language Switcher (14 Languages + Proper-Noun Shield) */}
+          <LanguageSelector userId={currentUser?.id} onShowToast={onShowToast} />
+
           {/* Personal Theme & Custom Wallpaper Settings Button */}
           <button
             type="button"
@@ -246,7 +266,12 @@ export const Header: React.FC<HeaderProps> = ({
             aria-label="ตั้งค่าธีม (Theme)"
           >
             <Palette className="w-4 h-4 text-sky-600 shrink-0" />
-            <span className="hidden 2xl:inline">ตั้งค่าธีม</span>
+            <span className="hidden 2xl:inline">
+              {(() => {
+                const tr = translateUiTerm('ตั้งค่าธีม', appLanguage);
+                return tr.isDictionaryHit ? <NoTranslate>{tr.text}</NoTranslate> : tr.text;
+              })()}
+            </span>
           </button>
 
           {/* Universal Official Report Preview & Multi-Format Export Button */}
@@ -258,8 +283,18 @@ export const Header: React.FC<HeaderProps> = ({
             aria-label="พรีวิวและส่งออกเอกสาร (Report & Export)"
           >
             <Printer className="w-4 h-4 text-emerald-700 shrink-0" />
-            <span className="hidden xl:inline 2xl:hidden">ส่งออกเอกสาร</span>
-            <span className="hidden 2xl:inline">พรีวิวและส่งออกเอกสาร (Report &amp; Export)</span>
+            <span className="hidden xl:inline 2xl:hidden">
+              {(() => {
+                const tr = translateUiTerm('ส่งออกเอกสาร', appLanguage);
+                return tr.isDictionaryHit ? <NoTranslate>{tr.text}</NoTranslate> : tr.text;
+              })()}
+            </span>
+            <span className="hidden 2xl:inline">
+              {(() => {
+                const tr = translateUiTerm('พรีวิวและส่งออกเอกสาร (Report & Export)', appLanguage);
+                return tr.isDictionaryHit ? <NoTranslate>{tr.text}</NoTranslate> : tr.text;
+              })()}
+            </span>
           </button>
 
           {/* 1. Logged-in User Info (Compact Avatar on Mobile, Full Name & Position hidden md:block) */}
@@ -279,7 +314,7 @@ export const Header: React.FC<HeaderProps> = ({
                   fallbackClassName="w-full h-full flex items-center justify-center text-xs font-bold text-white"
                 />
               </div>
-              <div className="hidden md:block">
+              <NoTranslate as="div" className="hidden md:block">
                 <div className="text-xs font-bold text-slate-900 leading-tight whitespace-nowrap">
                   {currentUser.full_name}
                 </div>
@@ -288,7 +323,7 @@ export const Header: React.FC<HeaderProps> = ({
                     {currentUser.position_title || currentUser.role?.name_th || currentUser.role_code}
                   </span>
                 </div>
-              </div>
+              </NoTranslate>
             </button>
           )}
 
@@ -301,7 +336,12 @@ export const Header: React.FC<HeaderProps> = ({
             title="ซิงค์ข้อมูลล่าสุดจากฐานข้อมูล"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${isSyncing ? 'animate-spin' : ''}`} />
-            <span className="hidden lg:inline">ซิงค์ข้อมูล</span>
+            <span className="hidden lg:inline">
+              {(() => {
+                const tr = translateUiTerm('ซิงค์ข้อมูล', appLanguage);
+                return tr.isDictionaryHit ? <NoTranslate>{tr.text}</NoTranslate> : tr.text;
+              })()}
+            </span>
           </button>
 
           {/* 3. Font Size Adjuster Button (Desktop md+ only) */}
@@ -326,7 +366,12 @@ export const Header: React.FC<HeaderProps> = ({
             aria-label="ออกจากระบบ"
           >
             <LogOut className="w-4 h-4 md:w-3.5 md:h-3.5" />
-            <span className="hidden md:inline">ออกจากระบบ</span>
+            <span className="hidden md:inline">
+              {(() => {
+                const tr = translateUiTerm('ออกจากระบบ', appLanguage);
+                return tr.isDictionaryHit ? <NoTranslate>{tr.text}</NoTranslate> : tr.text;
+              })()}
+            </span>
           </button>
         </div>
       </div>

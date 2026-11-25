@@ -51,6 +51,7 @@ import {
 } from 'lucide-react';
 import { TabType } from './Header';
 import type { ExternalAppModuleItem } from './external/ExternalModulesManagerView';
+import { NoTranslate, useAppLanguage, translateUiTerm } from './LanguageSelector.tsx';
 
 interface SidebarProps {
   activeTab: TabType;
@@ -141,6 +142,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   onCloseMobile,
   dynamicExternalModules = [],
 }) => {
+  const appLanguage = useAppLanguage();
   const combinedTabs = React.useMemo(() => {
     const base = [...ALL_SIDEBAR_TABS];
     for (const ext of dynamicExternalModules) {
@@ -197,7 +199,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
             <div className="flex items-center gap-2 min-w-0">
               <span className="w-2 h-2 rounded-full bg-emerald-600 shrink-0" />
               <span className="text-xs font-extrabold uppercase tracking-wider text-slate-600 truncate">
-                เมนูระบบบริหารงานวิทยาลัย
+                {(() => {
+                  const tr = translateUiTerm('เมนูระบบบริหารงานวิทยาลัย', appLanguage);
+                  return tr.isDictionaryHit ? <NoTranslate>{tr.text}</NoTranslate> : tr.text;
+                })()}
               </span>
             </div>
           )}
@@ -237,7 +242,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
               <div key={groupName} className="space-y-1">
                 {!isCollapsed && (
                   <div className="px-2.5 py-1 text-[11px] font-bold text-slate-400 uppercase tracking-wider">
-                    {groupName}
+                    {(() => {
+                      const tr = translateUiTerm(groupName, appLanguage);
+                      return tr.isDictionaryHit ? <NoTranslate>{tr.text}</NoTranslate> : tr.text;
+                    })()}
                   </div>
                 )}
                 {groupItems.map((tab) => {
@@ -278,7 +286,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
                         />
                         {!isCollapsed && (
                           <span className="truncate text-left leading-snug">
-                            {tab.shortLabel}
+                            {(() => {
+                              const tr = translateUiTerm(tab.shortLabel, appLanguage);
+                              return tr.isDictionaryHit ? <NoTranslate>{tr.text}</NoTranslate> : tr.text;
+                            })()}
                           </span>
                         )}
                       </div>
