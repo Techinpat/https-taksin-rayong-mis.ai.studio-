@@ -12,7 +12,8 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   Type,
-  Compass
+  Compass,
+  Palette
 } from 'lucide-react';
 import { DatabaseStats, User, SystemConfig } from '../types/schema.ts';
 import {
@@ -26,6 +27,8 @@ import {
 import { AvatarImage } from './AvatarImage.tsx';
 import { SmartNotificationBell } from './notifications/SmartNotificationBell.tsx';
 import { InteractiveRoleTourModal } from './guide/InteractiveRoleTourModal.tsx';
+import { ThemeSettingsModal } from './ThemeSettingsModal.tsx';
+import { FloatingVoiceMic } from './VoiceInputAssistant.tsx';
 
 export type TabType = string;
 export type FontScaleMode = 'normal' | 'large' | 'xlarge';
@@ -68,6 +71,7 @@ export const Header: React.FC<HeaderProps> = ({
 }) => {
   // Strictly place all React Hooks at the top of the component
   const [isRoleTourOpen, setIsRoleTourOpen] = useState<boolean>(false);
+  const [isThemeModalOpen, setIsThemeModalOpen] = useState<boolean>(false);
 
   const getTierColor = (roleCode?: string) => {
     switch (roleCode) {
@@ -218,6 +222,18 @@ export const Header: React.FC<HeaderProps> = ({
             />
           )}
 
+          {/* Personal Theme & Custom Wallpaper Settings Button */}
+          <button
+            type="button"
+            onClick={() => setIsThemeModalOpen(true)}
+            className="flex items-center justify-center gap-1.5 w-9 h-9 2xl:w-auto 2xl:h-auto 2xl:px-2.5 2xl:py-2 text-xs font-bold rounded-xl bg-sky-50 hover:bg-sky-100 text-sky-800 border border-sky-200 shadow-2xs transition whitespace-nowrap cursor-pointer shrink-0"
+            title="ตั้งค่าธีม (Theme)"
+            aria-label="ตั้งค่าธีม (Theme)"
+          >
+            <Palette className="w-4 h-4 text-sky-600 shrink-0" />
+            <span className="hidden 2xl:inline">ตั้งค่าธีม</span>
+          </button>
+
           {/* 1. Logged-in User Info (Compact Avatar on Mobile, Full Name & Position hidden md:block) */}
           {currentUser && (
             <button
@@ -296,6 +312,16 @@ export const Header: React.FC<HeaderProps> = ({
       allowedTabs={allowedTabs}
       onNavigateToTab={(tabId) => setActiveTab(tabId)}
     />
+
+    <ThemeSettingsModal
+      isOpen={isThemeModalOpen}
+      onClose={() => setIsThemeModalOpen(false)}
+      userId={currentUser?.id}
+      userName={currentUser?.full_name}
+      onShowToast={onShowToast}
+    />
+
+    <FloatingVoiceMic onShowToast={onShowToast} />
     </>
   );
 };

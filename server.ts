@@ -141,6 +141,7 @@ import { createProvincialAndCampusRouter } from './src/routes/provincialAndCampu
 import { createGuideAssistantRouter } from './src/routes/guideAssistantRoutes.ts';
 import { createProjectLifecycleRouter } from './src/routes/projectLifecycleRoutes.ts';
 import { createExecutiveWorkloadRouter } from './src/routes/executiveWorkloadRoutes.ts';
+import { createUserThemeRouter } from './src/routes/userThemeRoutes.ts';
 import {
   firewallConfig as defaultFirewallConfig,
   securityRuntimeFlags,
@@ -1928,6 +1929,11 @@ const executiveWorkloadRouter = createExecutiveWorkloadRouter({
   addNotification: dbAddNotification
 });
 app.use('/api', executiveWorkloadRouter);
+
+const userThemeRouter = createUserThemeRouter({
+  getAuthUser: (req) => (req as AuthedRequest).authUser || null
+});
+app.use('/api', userThemeRouter);
 
 // -----------------------------------------------------------------------------
 // Core Decoupled Architecture & RBAC Endpoints (100% PostgreSQL)
