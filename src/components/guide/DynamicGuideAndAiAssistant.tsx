@@ -1,6 +1,7 @@
 import React, { useState, useCallback } from 'react';
 import { AutoDiscoveryInteractiveTour } from './AutoDiscoveryInteractiveTour.tsx';
 import { FloatingAiHelpChatbot } from './FloatingAiHelpChatbot.tsx';
+import { FloatingVoiceMic } from '../VoiceInputAssistant.tsx';
 import type { DynamicExternalModuleInput } from '../../config/manualRegistry.js';
 
 export interface DynamicGuideAndAiAssistantProps {
@@ -8,6 +9,7 @@ export interface DynamicGuideAndAiAssistantProps {
   userRole?: string;
   userName?: string;
   dynamicExternalModules?: DynamicExternalModuleInput[];
+  onShowToast?: (message: string, type?: 'success' | 'error') => void;
 }
 
 /**
@@ -21,6 +23,7 @@ export const DynamicGuideAndAiAssistant: React.FC<
   userRole = 'USER',
   userName = 'ผู้ใช้งาน',
   dynamicExternalModules = [],
+  onShowToast,
 }) => {
   // Strictly place all React Hooks at the top of the component
   const [isChatOpen, setIsChatOpen] = useState<boolean>(false);
@@ -44,16 +47,25 @@ export const DynamicGuideAndAiAssistant: React.FC<
         dynamicExternalModules={dynamicExternalModules}
         onAskAiAssistant={handleAskAiAssistant}
       />
-      <FloatingAiHelpChatbot
-        activeModuleId={activeModuleId}
-        userRole={userRole}
-        userName={userName}
-        dynamicExternalModules={dynamicExternalModules}
-        isOpen={isChatOpen}
-        onOpenChange={setIsChatOpen}
-        externalTriggerPrompt={pendingPrompt}
-        onExternalTriggerConsumed={handleExternalTriggerConsumed}
-      />
+
+      {/* Unified Bottom-Right Floating Stack: Voice Language + Voice Mic + AI Guide Assistant */}
+      <div
+        data-guide-internal-ui="true"
+        className="fixed bottom-3 right-3 sm:bottom-5 sm:right-5 z-40 flex flex-col items-end gap-2 print:hidden"
+      >
+        <FloatingVoiceMic onShowToast={onShowToast} docked />
+        <FloatingAiHelpChatbot
+          activeModuleId={activeModuleId}
+          userRole={userRole}
+          userName={userName}
+          dynamicExternalModules={dynamicExternalModules}
+          isOpen={isChatOpen}
+          onOpenChange={setIsChatOpen}
+          externalTriggerPrompt={pendingPrompt}
+          onExternalTriggerConsumed={handleExternalTriggerConsumed}
+          docked
+        />
+      </div>
     </>
   );
 };

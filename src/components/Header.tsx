@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   RefreshCw,
   AlertTriangle,
@@ -14,7 +14,9 @@ import {
   Type,
   Compass,
   Palette,
-  Printer
+  Printer,
+  Wrench,
+  ChevronDown
 } from 'lucide-react';
 import { DatabaseStats, User, SystemConfig } from '../types/schema.ts';
 import {
@@ -29,7 +31,6 @@ import { AvatarImage } from './AvatarImage.tsx';
 import { SmartNotificationBell } from './notifications/SmartNotificationBell.tsx';
 import { InteractiveRoleTourModal } from './guide/InteractiveRoleTourModal.tsx';
 import { ThemeSettingsModal } from './ThemeSettingsModal.tsx';
-import { FloatingVoiceMic } from './VoiceInputAssistant.tsx';
 import {
   UniversalReportExporter,
   OPEN_UNIVERSAL_EXPORTER_EVENT
@@ -86,6 +87,8 @@ export const Header: React.FC<HeaderProps> = ({
   const [isRoleTourOpen, setIsRoleTourOpen] = useState<boolean>(false);
   const [isThemeModalOpen, setIsThemeModalOpen] = useState<boolean>(false);
   const [isReportExporterOpen, setIsReportExporterOpen] = useState<boolean>(false);
+  const [isToolsMenuOpen, setIsToolsMenuOpen] = useState<boolean>(false);
+  const toolsMenuRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     const handleOpenExporter = () => setIsReportExporterOpen(true);
@@ -94,6 +97,26 @@ export const Header: React.FC<HeaderProps> = ({
       window.removeEventListener(OPEN_UNIVERSAL_EXPORTER_EVENT, handleOpenExporter);
     };
   }, []);
+
+  useEffect(() => {
+    if (!isToolsMenuOpen) return;
+    const handleOutsideClick = (event: MouseEvent) => {
+      if (toolsMenuRef.current && !toolsMenuRef.current.contains(event.target as Node)) {
+        setIsToolsMenuOpen(false);
+      }
+    };
+    const handleEscapeKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setIsToolsMenuOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleOutsideClick);
+    document.addEventListener('keydown', handleEscapeKey);
+    return () => {
+      document.removeEventListener('mousedown', handleOutsideClick);
+      document.removeEventListener('keydown', handleEscapeKey);
+    };
+  }, [isToolsMenuOpen]);
 
   const getTierColor = (roleCode?: string) => {
     switch (roleCode) {
@@ -149,10 +172,10 @@ export const Header: React.FC<HeaderProps> = ({
         </div>
       )}
 
-      {/* Clean Single-Row Top Header: Mobile = Hamburger + College Logo | Bell + Compact Profile + Logout; Desktop = Full Title + Controls */}
-      <div className="w-full max-w-full px-2.5 sm:px-5 py-2 sm:py-2.5 flex items-center justify-between gap-2">
-        {/* Left Side: Sidebar Toggle + Logos + Institution Name (Desktop) */}
-        <div className="flex items-center gap-2 sm:gap-3 min-w-0">
+      {/* Clean Single-Row Top Header: Mobile = Hamburger + College Logo | Bell + Language + Tools + Profile + Logout */}
+      <div className="w-full max-w-full px-2.5 sm:px-5 py-2 sm:py-2.5 flex items-center justify-between gap-2 sm:gap-3">
+        {/* Left Side: Sidebar Toggle + Logos + Unobstructed Institution Name */}
+        <div className="flex items-center gap-2 sm:gap-3 flex-1 min-w-0">
           {/* Mobile Menu Trigger */}
           {onOpenMobileSidebar && (
             <button
@@ -203,8 +226,8 @@ export const Header: React.FC<HeaderProps> = ({
           </div>
 
           {/* Unobstructed College Name (hidden md:block on Mobile to prevent overlap) */}
-          <NoTranslate as="div" className="hidden md:block min-w-0">
-            <h1 className="text-[clamp(0.95rem,1.8vw,1.35rem)] font-extrabold text-slate-900 tracking-tight leading-snug truncate">
+          <NoTranslate as="div" className="hidden md:block flex-1 min-w-0 pr-2">
+            <h1 className="text-[clamp(0.95rem,1.55vw,1.3rem)] font-extrabold text-slate-900 tracking-tight leading-snug truncate">
               วิทยาลัยเทคโนโลยีและอาชีวศึกษาตากสินระยอง
             </h1>
             <p className="text-[11px] text-amber-800 font-bold tracking-wide truncate">
@@ -213,31 +236,8 @@ export const Header: React.FC<HeaderProps> = ({
           </NoTranslate>
         </div>
 
-        {/* Right Side: Interactive Tour + Smart Notification Bell + Compact Profile Avatar + (Desktop Sync/Font) + Logout */}
+        {/* Right Side: Smart Notification Bell + Language Switcher + Consolidated Tools Dropdown + Profile + Logout */}
         <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-          {/* Interactive Tour Button (Step-by-step Role Guide) */}
-          <button
-            type="button"
-            onClick={() => setIsRoleTourOpen(true)}
-            className="flex items-center justify-center gap-1.5 w-9 h-9 sm:w-auto sm:h-auto sm:px-2.5 sm:py-2 text-xs font-bold rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 shadow-2xs transition whitespace-nowrap cursor-pointer shrink-0"
-            title="คู่มือแนะนำการใช้งาน (Interactive Tour)"
-            aria-label="คู่มือแนะนำการใช้งาน (Interactive Tour)"
-          >
-            <Compass className="w-4 h-4 text-amber-600 shrink-0" />
-            <span className="hidden sm:inline xl:hidden">
-              {(() => {
-                const tr = translateUiTerm('คู่มือแนะนำการใช้งาน', appLanguage);
-                return tr.isDictionaryHit ? <NoTranslate>{tr.text}</NoTranslate> : tr.text;
-              })()}
-            </span>
-            <span className="hidden xl:inline">
-              {(() => {
-                const tr = translateUiTerm('คู่มือแนะนำการใช้งาน', appLanguage);
-                return tr.isDictionaryHit ? <NoTranslate>{tr.text}</NoTranslate> : 'คู่มือแนะนำการใช้งาน (Interactive Tour)';
-              })()}
-            </span>
-          </button>
-
           {/* Smart Notification Center Bell Popover */}
           {currentUser && (
             <SmartNotificationBell
@@ -257,45 +257,175 @@ export const Header: React.FC<HeaderProps> = ({
           {/* Multi-Language Switcher (14 Languages + Proper-Noun Shield) */}
           <LanguageSelector userId={currentUser?.id} onShowToast={onShowToast} />
 
-          {/* Personal Theme & Custom Wallpaper Settings Button */}
-          <button
-            type="button"
-            onClick={() => setIsThemeModalOpen(true)}
-            className="flex items-center justify-center gap-1.5 w-9 h-9 2xl:w-auto 2xl:h-auto 2xl:px-2.5 2xl:py-2 text-xs font-bold rounded-xl bg-sky-50 hover:bg-sky-100 text-sky-800 border border-sky-200 shadow-2xs transition whitespace-nowrap cursor-pointer shrink-0"
-            title="ตั้งค่าธีม (Theme)"
-            aria-label="ตั้งค่าธีม (Theme)"
-          >
-            <Palette className="w-4 h-4 text-sky-600 shrink-0" />
-            <span className="hidden 2xl:inline">
-              {(() => {
-                const tr = translateUiTerm('ตั้งค่าธีม', appLanguage);
-                return tr.isDictionaryHit ? <NoTranslate>{tr.text}</NoTranslate> : tr.text;
-              })()}
-            </span>
-          </button>
+          {/* Consolidated System Tools Dropdown (Tour / Theme / Export / Sync DB / Font Scale) */}
+          <div ref={toolsMenuRef} className="relative shrink-0">
+            <button
+              type="button"
+              onClick={() => setIsToolsMenuOpen((prev) => !prev)}
+              aria-expanded={isToolsMenuOpen}
+              aria-haspopup="menu"
+              title="เครื่องมือระบบ (Tools)"
+              aria-label="เครื่องมือระบบ (Tools)"
+              className={`flex items-center justify-center gap-1.5 h-9 px-2.5 sm:px-3 text-xs font-bold rounded-xl border shadow-2xs transition whitespace-nowrap cursor-pointer ${
+                isToolsMenuOpen
+                  ? 'bg-[#0F2C59] text-white border-[#0F2C59]'
+                  : 'bg-slate-50 hover:bg-slate-100 text-slate-800 border-slate-200'
+              }`}
+            >
+              <Wrench className={`w-4 h-4 shrink-0 ${isToolsMenuOpen ? 'text-amber-300' : 'text-sky-700'}`} />
+              <span className="hidden sm:inline">เครื่องมือระบบ (Tools)</span>
+              <ChevronDown
+                className={`w-3.5 h-3.5 shrink-0 transition-transform ${
+                  isToolsMenuOpen ? 'rotate-180' : ''
+                }`}
+              />
+            </button>
 
-          {/* Universal Official Report Preview & Multi-Format Export Button */}
-          <button
-            type="button"
-            onClick={() => setIsReportExporterOpen(true)}
-            className="flex items-center justify-center gap-1.5 w-9 h-9 xl:w-auto xl:h-auto xl:px-2.5 xl:py-2 text-xs font-bold rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 shadow-2xs transition whitespace-nowrap cursor-pointer shrink-0"
-            title="พรีวิวและส่งออกเอกสาร (Report & Export)"
-            aria-label="พรีวิวและส่งออกเอกสาร (Report & Export)"
-          >
-            <Printer className="w-4 h-4 text-emerald-700 shrink-0" />
-            <span className="hidden xl:inline 2xl:hidden">
-              {(() => {
-                const tr = translateUiTerm('ส่งออกเอกสาร', appLanguage);
-                return tr.isDictionaryHit ? <NoTranslate>{tr.text}</NoTranslate> : tr.text;
-              })()}
-            </span>
-            <span className="hidden 2xl:inline">
-              {(() => {
-                const tr = translateUiTerm('พรีวิวและส่งออกเอกสาร (Report & Export)', appLanguage);
-                return tr.isDictionaryHit ? <NoTranslate>{tr.text}</NoTranslate> : tr.text;
-              })()}
-            </span>
-          </button>
+            {isToolsMenuOpen && (
+              <div
+                role="menu"
+                aria-label="เมนูเครื่องมือระบบ"
+                className="absolute right-0 mt-2 w-72 sm:w-80 bg-white rounded-2xl border border-slate-200 shadow-2xl p-2 z-50 space-y-1"
+              >
+                <div className="px-3 py-1.5 border-b border-slate-100 mb-1 flex items-center justify-between">
+                  <span className="text-[11px] font-extrabold text-slate-500 uppercase tracking-wide">
+                    เครื่องมือระบบ (System Tools)
+                  </span>
+                  <span className="text-[10px] font-bold text-slate-400">5 รายการ</span>
+                </div>
+
+                {/* 1. Interactive Tour */}
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setIsToolsMenuOpen(false);
+                    setIsRoleTourOpen(true);
+                  }}
+                  className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-left text-xs font-bold text-slate-800 hover:bg-amber-50 hover:text-amber-900 transition cursor-pointer"
+                >
+                  <span className="w-8 h-8 rounded-lg bg-amber-100 text-amber-700 flex items-center justify-center shrink-0">
+                    <Compass className="w-4 h-4" />
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <div className="truncate">
+                      {(() => {
+                        const tr = translateUiTerm('คู่มือแนะนำการใช้งาน', appLanguage);
+                        return tr.isDictionaryHit ? <NoTranslate>{tr.text}</NoTranslate> : 'คู่มือแนะนำการใช้งาน (Interactive Tour)';
+                      })()}
+                    </div>
+                    <div className="text-[11px] font-normal text-slate-500 truncate">
+                      แนะนำการใช้งานทีละขั้นตอนตามบทบาท
+                    </div>
+                  </div>
+                </button>
+
+                {/* 2. Theme Settings */}
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setIsToolsMenuOpen(false);
+                    setIsThemeModalOpen(true);
+                  }}
+                  className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-left text-xs font-bold text-slate-800 hover:bg-sky-50 hover:text-sky-900 transition cursor-pointer"
+                >
+                  <span className="w-8 h-8 rounded-lg bg-sky-100 text-sky-700 flex items-center justify-center shrink-0">
+                    <Palette className="w-4 h-4" />
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <div className="truncate">
+                      {(() => {
+                        const tr = translateUiTerm('ตั้งค่าธีม', appLanguage);
+                        return tr.isDictionaryHit ? <NoTranslate>{tr.text}</NoTranslate> : 'ตั้งค่าธีม (Theme Settings)';
+                      })()}
+                    </div>
+                    <div className="text-[11px] font-normal text-slate-500 truncate">
+                      ปรับสีธีมและภาพพื้นหลังส่วนตัว
+                    </div>
+                  </div>
+                </button>
+
+                {/* 3. Report & Export */}
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setIsToolsMenuOpen(false);
+                    setIsReportExporterOpen(true);
+                  }}
+                  className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-left text-xs font-bold text-slate-800 hover:bg-emerald-50 hover:text-emerald-900 transition cursor-pointer"
+                >
+                  <span className="w-8 h-8 rounded-lg bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0">
+                    <Printer className="w-4 h-4" />
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <div className="truncate">
+                      {(() => {
+                        const tr = translateUiTerm('พรีวิวและส่งออกเอกสาร (Report & Export)', appLanguage);
+                        return tr.isDictionaryHit ? <NoTranslate>{tr.text}</NoTranslate> : tr.text;
+                      })()}
+                    </div>
+                    <div className="text-[11px] font-normal text-slate-500 truncate">
+                      พิมพ์และส่งออกเอกสารมาตรฐานราชการ
+                    </div>
+                  </div>
+                </button>
+
+                {/* 4. Sync DB */}
+                <button
+                  type="button"
+                  role="menuitem"
+                  disabled={isSyncing}
+                  onClick={() => {
+                    setIsToolsMenuOpen(false);
+                    onSyncDb();
+                  }}
+                  className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-left text-xs font-bold text-slate-800 hover:bg-sky-50 hover:text-sky-900 transition disabled:opacity-50 cursor-pointer"
+                >
+                  <span className="w-8 h-8 rounded-lg bg-sky-600 text-white flex items-center justify-center shrink-0">
+                    <RefreshCw className={`w-4 h-4 ${isSyncing ? 'animate-spin' : ''}`} />
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <div className="truncate">
+                      {(() => {
+                        const tr = translateUiTerm('ซิงค์ข้อมูล', appLanguage);
+                        return tr.isDictionaryHit ? <NoTranslate>{tr.text}</NoTranslate> : 'ซิงค์ข้อมูล (Sync DB)';
+                      })()}
+                    </div>
+                    <div className="text-[11px] font-normal text-slate-500 truncate">
+                      {isSyncing ? 'กำลังซิงค์ข้อมูลล่าสุด...' : 'ดึงข้อมูลล่าสุดจากฐานข้อมูล'}
+                    </div>
+                  </div>
+                </button>
+
+                {/* 5. Font Size Scale */}
+                {onCycleFontScale && (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      onCycleFontScale();
+                    }}
+                    className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-left text-xs font-bold text-slate-800 hover:bg-slate-100 transition cursor-pointer"
+                  >
+                    <span className="w-8 h-8 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-700 flex items-center justify-center shrink-0">
+                      <Type className="w-4 h-4" />
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <div className="truncate">ปรับขนาดตัวอักษร</div>
+                      <div className="text-[11px] font-normal text-slate-500 truncate">
+                        คลิกเพื่อสลับ ปกติ / ใหญ่ / ใหญ่มาก
+                      </div>
+                    </div>
+                    <span className="px-2 py-0.5 rounded-md bg-slate-100 border border-slate-200 text-[11px] font-extrabold text-emerald-800 shrink-0">
+                      {fontScaleLabel}
+                    </span>
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
 
           {/* 1. Logged-in User Info (Compact Avatar on Mobile, Full Name & Position hidden md:block) */}
           {currentUser && (
@@ -324,36 +454,6 @@ export const Header: React.FC<HeaderProps> = ({
                   </span>
                 </div>
               </NoTranslate>
-            </button>
-          )}
-
-          {/* 2. Sync DB Button (Desktop md+ only to keep Mobile Header strictly clean) */}
-          <button
-            type="button"
-            onClick={onSyncDb}
-            disabled={isSyncing}
-            className="hidden md:flex items-center gap-1.5 px-3 py-2 text-xs font-bold rounded-xl bg-sky-600 hover:bg-sky-700 text-white shadow-2xs transition disabled:opacity-50 whitespace-nowrap cursor-pointer"
-            title="ซิงค์ข้อมูลล่าสุดจากฐานข้อมูล"
-          >
-            <RefreshCw className={`w-3.5 h-3.5 ${isSyncing ? 'animate-spin' : ''}`} />
-            <span className="hidden lg:inline">
-              {(() => {
-                const tr = translateUiTerm('ซิงค์ข้อมูล', appLanguage);
-                return tr.isDictionaryHit ? <NoTranslate>{tr.text}</NoTranslate> : tr.text;
-              })()}
-            </span>
-          </button>
-
-          {/* 3. Font Size Adjuster Button (Desktop md+ only) */}
-          {onCycleFontScale && (
-            <button
-              type="button"
-              onClick={onCycleFontScale}
-              className="hidden md:flex items-center gap-1.5 px-3 py-2 text-xs font-bold rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 transition whitespace-nowrap cursor-pointer"
-              title="ปรับขนาดตัวอักษรของระบบ (ปกติ / ใหญ่ / ใหญ่มาก)"
-            >
-              <Type className="w-3.5 h-3.5 text-emerald-700" />
-              <span className="hidden lg:inline">{fontScaleLabel}</span>
             </button>
           )}
 
@@ -393,8 +493,6 @@ export const Header: React.FC<HeaderProps> = ({
       userName={currentUser?.full_name}
       onShowToast={onShowToast}
     />
-
-    <FloatingVoiceMic onShowToast={onShowToast} />
 
     <UniversalReportExporter
       isOpen={isReportExporterOpen}

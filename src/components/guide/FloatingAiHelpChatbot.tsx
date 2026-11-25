@@ -30,6 +30,7 @@ export interface FloatingAiHelpChatbotProps {
   onOpenChange?: (open: boolean) => void;
   externalTriggerPrompt?: string | null;
   onExternalTriggerConsumed?: () => void;
+  docked?: boolean;
 }
 
 // Safe lightweight formatted text renderer (never uses dangerouslySetInnerHTML)
@@ -73,6 +74,7 @@ export const FloatingAiHelpChatbot: React.FC<FloatingAiHelpChatbotProps> = ({
   onOpenChange,
   externalTriggerPrompt = null,
   onExternalTriggerConsumed,
+  docked = false,
 }) => {
   // Strictly place all React Hooks at the top of the component
   const [internalIsOpen, setInternalIsOpen] = useState<boolean>(false);
@@ -219,7 +221,9 @@ export const FloatingAiHelpChatbot: React.FC<FloatingAiHelpChatbotProps> = ({
           onClick={() => setIsOpen(true)}
           aria-label="เปิดผู้ช่วย AI คู่มือการใช้งาน"
           title="ถามผู้ช่วย AI คู่มือระบบ (Gemini + Manual Registry)"
-          className="fixed bottom-4 right-4 sm:bottom-6 sm:right-6 z-40 flex items-center gap-2 px-4 py-2.5 rounded-2xl bg-[#0F2C59] hover:bg-[#163B75] text-white shadow-xl border border-sky-400/30 text-xs sm:text-sm font-extrabold transition-all cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
+          className={`${
+            docked ? '' : 'fixed bottom-4 right-4 sm:bottom-6 sm:right-6 z-40 '
+          }flex items-center gap-2 px-4 py-2.5 rounded-2xl bg-[#0F2C59] hover:bg-[#163B75] text-white shadow-xl border border-sky-400/30 text-xs sm:text-sm font-extrabold transition-all cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400`}
         >
           <MessageCircleQuestion className="w-4 h-4 text-amber-300 shrink-0" />
           <span>ผู้ช่วย AI คู่มือระบบ</span>

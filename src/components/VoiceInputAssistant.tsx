@@ -393,9 +393,13 @@ export const VoiceInput: React.FC<VoiceInputProps> = ({
 // -----------------------------------------------------------------------------
 export interface FloatingVoiceMicProps {
   onShowToast?: (message: string, type?: 'success' | 'error') => void;
+  docked?: boolean;
 }
 
-export const FloatingVoiceMic: React.FC<FloatingVoiceMicProps> = ({ onShowToast }) => {
+export const FloatingVoiceMic: React.FC<FloatingVoiceMicProps> = ({
+  onShowToast,
+  docked = false
+}) => {
   // Strictly place all React Hooks at the top of the component
   const [lang, setLang] = useState<VoiceLangCode>('th-TH');
   const [isListening, setIsListening] = useState<boolean>(false);
@@ -591,10 +595,14 @@ export const FloatingVoiceMic: React.FC<FloatingVoiceMicProps> = ({ onShowToast 
     return null;
   }
 
-  return createPortal(
+  const micContent = (
     <div
       data-guide-internal-ui="true"
-      className="fixed bottom-[4.35rem] right-4 sm:bottom-[5.1rem] sm:right-6 z-40 flex flex-col items-end gap-2 print:hidden"
+      className={
+        docked
+          ? 'flex flex-col items-end gap-2 print:hidden'
+          : 'fixed bottom-4 right-4 sm:bottom-6 sm:right-6 z-40 flex flex-col items-end gap-2 print:hidden'
+      }
     >
       {/* Live Listening / Error / Unfocused Buffer Popover */}
       {(isListening || errorBanner || lastBufferText) && (
@@ -671,8 +679,8 @@ export const FloatingVoiceMic: React.FC<FloatingVoiceMicProps> = ({ onShowToast 
         </div>
       )}
 
-      {/* Floating Voice Mic Pill Controls */}
-      <div className="flex items-center gap-1.5">
+      {/* Floating Voice Mic Pill Controls (Stacked Vertically for Clean Docked Column) */}
+      <div className="flex flex-col items-end gap-2">
         <button
           type="button"
           onMouseDown={(e) => e.preventDefault()}
@@ -680,9 +688,9 @@ export const FloatingVoiceMic: React.FC<FloatingVoiceMicProps> = ({ onShowToast 
           disabled={isListening}
           title="สลับภาษาพิมพ์ด้วยเสียง (ภาษาไทย th-TH / ภาษาอังกฤษ en-US)"
           aria-label="สลับภาษาพิมพ์ด้วยเสียง"
-          className="h-10 px-2.5 rounded-xl bg-white hover:bg-slate-50 text-slate-800 border border-slate-300 shadow-lg text-xs font-extrabold flex items-center gap-1 transition disabled:opacity-60 cursor-pointer"
+          className="h-9 px-2.5 rounded-xl bg-white hover:bg-slate-50 text-slate-800 border border-slate-300 shadow-lg text-xs font-extrabold flex items-center gap-1.5 transition disabled:opacity-60 cursor-pointer whitespace-nowrap"
         >
-          <Languages className="w-3.5 h-3.5 text-sky-600" />
+          <Languages className="w-3.5 h-3.5 text-sky-600 shrink-0" />
           <span>{lang === 'th-TH' ? 'TH' : 'EN'}</span>
         </button>
 
@@ -715,7 +723,12 @@ export const FloatingVoiceMic: React.FC<FloatingVoiceMicProps> = ({ onShowToast 
           )}
         </button>
       </div>
-    </div>,
-    document.body
+    </div>
   );
+
+  if (docked) {
+    return micContent;
+  }
+
+  return createPortal(micContent, document.body);
 };

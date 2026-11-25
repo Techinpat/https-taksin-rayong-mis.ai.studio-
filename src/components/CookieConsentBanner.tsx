@@ -122,21 +122,22 @@ export const CookieConsentBanner: React.FC<CookieConsentBannerProps> = ({
 
   return (
     <>
-      {/* Floating Re-open Button when banner is closed */}
+      {/* Floating Re-open Button when banner is closed (stacked cleanly above DbStatusBadge) */}
       {!isOpen && (
         <button
+          type="button"
           onClick={() => setShowPreferenceModal(true)}
-          className="fixed bottom-4 left-4 z-40 flex items-center gap-2 px-3.5 py-2 bg-white hover:bg-emerald-50 text-slate-700 hover:text-emerald-800 text-xs rounded-full border border-slate-200 hover:border-emerald-300 shadow-md transition-all group"
+          className="fixed bottom-12 left-2 sm:bottom-14 sm:left-4 z-40 flex items-center gap-2 px-3 py-1.5 bg-white hover:bg-emerald-50 text-slate-700 hover:text-emerald-800 text-xs rounded-full border border-slate-200 hover:border-emerald-300 shadow-md transition-all group cursor-pointer"
           title="ตั้งค่าคุกกี้และความเป็นส่วนตัว PDPA"
         >
-          <Cookie className="w-4 h-4 text-emerald-600 group-hover:rotate-12 transition-transform" />
+          <Cookie className="w-3.5 h-3.5 text-emerald-600 group-hover:rotate-12 transition-transform shrink-0" />
           <span className="font-semibold hidden sm:inline">การตั้งค่าคุกกี้ (PDPA)</span>
         </button>
       )}
 
       {/* Save Success Floating Toast */}
       {savedSuccess && (
-        <div className="fixed bottom-16 left-4 z-50 flex items-center gap-2 px-4 py-2.5 bg-white border border-emerald-300 text-emerald-800 text-xs font-semibold rounded-xl shadow-lg animate-fade-in">
+        <div className="fixed bottom-24 left-2 sm:bottom-28 sm:left-4 z-50 flex items-center gap-2 px-4 py-2.5 bg-white border border-emerald-300 text-emerald-800 text-xs font-semibold rounded-xl shadow-lg animate-fade-in">
           <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
           <span>บันทึกความยินยอมคุกกี้ตาม พ.ร.บ. PDPA เรียบร้อยแล้ว</span>
         </div>

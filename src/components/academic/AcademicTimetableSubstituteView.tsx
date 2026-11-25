@@ -700,70 +700,87 @@ export const AcademicTimetableSubstituteView: React.FC<
       )}
 
       {/* Main Module Section Switcher + 4-Role Switcher */}
-      <div className="bg-white border border-slate-200 rounded-2xl p-3 sm:p-4 shadow-2xs flex flex-col xl:flex-row xl:items-center justify-between gap-3">
+      <div className="bg-white border border-slate-200 rounded-2xl p-3 sm:p-4 shadow-2xs flex flex-col gap-3">
         {/* 3 Core Feature Tabs */}
-        <div className="flex items-center gap-2 overflow-x-auto whitespace-nowrap no-scrollbar">
+        <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
             onClick={() => setMainSection('timetable')}
-            className={`px-4 py-2.5 rounded-xl text-xs sm:text-sm font-extrabold flex items-center gap-2 transition cursor-pointer shrink-0 ${
+            className={`px-3.5 py-2 rounded-xl text-xs sm:text-sm font-extrabold flex items-center gap-2 transition cursor-pointer ${
               mainSection === 'timetable'
                 ? 'bg-[#0F2C59] text-white'
                 : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
             }`}
           >
-            <CalendarDays className="w-4 h-4" />
+            <CalendarDays className="w-4 h-4 shrink-0" />
             <span>1. ตารางเรียนและตารางสอนครบ 4 บทบาท</span>
           </button>
 
           <button
             type="button"
             onClick={() => setMainSection('dual_checkin')}
-            className={`px-4 py-2.5 rounded-xl text-xs sm:text-sm font-extrabold flex items-center gap-2 transition cursor-pointer shrink-0 ${
+            className={`px-3.5 py-2 rounded-xl text-xs sm:text-sm font-extrabold flex items-center gap-2 transition cursor-pointer ${
               mainSection === 'dual_checkin'
                 ? 'bg-emerald-700 text-white'
                 : 'bg-emerald-50 text-emerald-900 border border-emerald-200 hover:bg-emerald-100'
             }`}
           >
-            <KeyRound className="w-4 h-4" />
+            <KeyRound className="w-4 h-4 shrink-0" />
             <span>2. ระบบเช็คอิน 2 ทาง (ครูสุ่ม PIN 4 หลัก + นักเรียนเช็คอิน/ยื่นย้อนหลัง)</span>
           </button>
 
           <button
             type="button"
             onClick={() => setMainSection('substitute_center')}
-            className={`px-4 py-2.5 rounded-xl text-xs sm:text-sm font-extrabold flex items-center gap-2 transition cursor-pointer shrink-0 ${
+            className={`px-3.5 py-2 rounded-xl text-xs sm:text-sm font-extrabold flex items-center gap-2 transition cursor-pointer ${
               mainSection === 'substitute_center'
                 ? 'bg-amber-500 text-slate-950'
                 : 'bg-amber-50 text-amber-950 border border-amber-200 hover:bg-amber-100'
             }`}
           >
-            <ArrowRightLeft className="w-4 h-4" />
+            <ArrowRightLeft className="w-4 h-4 shrink-0" />
             <span>
-              3. ระบบมอบ-รับมอบการสอนแทน & พิมพ์บันทึกข้อความ A4 ({substituteRequests.length})
+              3. ระบบมอบ-รับมอบการสอนแทน &amp; พิมพ์บันทึกข้อความ A4 ({substituteRequests.length})
             </span>
           </button>
         </div>
 
         {/* 4-Role Perspective Selector */}
-        <div className="flex items-center gap-1.5 overflow-x-auto whitespace-nowrap no-scrollbar border-t xl:border-t-0 pt-2 xl:pt-0 border-slate-200">
-          <span className="text-xs font-extrabold text-slate-600 mr-1">มุมมอง 4 บทบาท:</span>
+        <div className="flex flex-wrap items-center gap-2 border-t border-slate-100 pt-2.5">
+          <span className="text-xs font-extrabold text-slate-600 mr-1 shrink-0">มุมมอง 4 บทบาท:</span>
           {(
             [
-              { id: 'TEACHER', label: '1. ครูผู้สอน (ตารางตัวเอง & แผนก)' },
-              { id: 'ADVISOR', label: '2. ครูที่ปรึกษา (ตารางห้องที่ปรึกษา)' },
-              { id: 'STUDENT', label: '3. นักเรียน (ตารางเรียน & ค้นตารางครู)' },
-              { id: 'PARENT', label: '4. ผู้ปกครอง (ตารางเรียนบุตรหลาน)' }
+              {
+                id: 'TEACHER',
+                label: '1. ครูผู้สอน',
+                title: '1. ครูผู้สอน (ตารางตัวเอง & แผนก)'
+              },
+              {
+                id: 'ADVISOR',
+                label: '2. ครูที่ปรึกษา',
+                title: '2. ครูที่ปรึกษา (ตารางห้องที่ปรึกษา)'
+              },
+              {
+                id: 'STUDENT',
+                label: '3. นักเรียน/นักศึกษา',
+                title: '3. นักเรียน/นักศึกษา (ตารางเรียน & ค้นตารางครู)'
+              },
+              {
+                id: 'PARENT',
+                label: '4. ผู้ปกครอง',
+                title: '4. ผู้ปกครอง (ตารางเรียนบุตรหลาน)'
+              }
             ] as const
           ).map((r) => (
             <button
               key={r.id}
               type="button"
+              title={r.title}
               onClick={() => {
                 setRoleView(r.id);
                 setMainSection('timetable');
               }}
-              className={`px-3 py-1.5 rounded-xl text-xs font-extrabold border transition cursor-pointer shrink-0 ${
+              className={`px-3 py-1.5 rounded-xl text-xs font-extrabold border transition cursor-pointer whitespace-nowrap ${
                 roleView === r.id
                   ? 'bg-[#0F2C59] text-white border-[#0F2C59]'
                   : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
