@@ -139,6 +139,7 @@ import { createAcademicTimetableSubRouter } from './src/routes/academicTimetable
 import { createExternalModulesRouter } from './src/routes/externalModulesRoutes.ts';
 import { createProvincialAndCampusRouter } from './src/routes/provincialAndCampusRoutes.ts';
 import { createGuideAssistantRouter } from './src/routes/guideAssistantRoutes.ts';
+import { createProjectLifecycleRouter } from './src/routes/projectLifecycleRoutes.ts';
 import {
   firewallConfig as defaultFirewallConfig,
   securityRuntimeFlags,
@@ -1912,6 +1913,13 @@ const guideAssistantRouter = createGuideAssistantRouter({
   getAuthUser: (req) => (req as AuthedRequest).authUser || null
 });
 app.use('/api', guideAssistantRouter);
+
+const projectLifecycleRouter = createProjectLifecycleRouter({
+  getAuthUser: (req) => (req as AuthedRequest).authUser || null,
+  addAuditLog: dbAddAuditLog,
+  addNotification: dbAddNotification
+});
+app.use('/api', projectLifecycleRouter);
 
 // -----------------------------------------------------------------------------
 // Core Decoupled Architecture & RBAC Endpoints (100% PostgreSQL)

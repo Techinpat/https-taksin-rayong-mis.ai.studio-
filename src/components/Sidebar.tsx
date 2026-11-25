@@ -92,6 +92,7 @@ const ALL_SIDEBAR_TABS: {
   { id: 'hr_self_service', label: 'ระบบอัปเดตข้อมูลทะเบียนประวัติและบัญชีเงินเดือน (HR Self-Service)', shortLabel: 'ระบบอัปเดตข้อมูลทะเบียนประวัติและบัญชีเงินเดือน (HR Self-Service)', group: 'กลุ่มงานบริหารทรัพยากร / งานบุคคล', icon: UserCog },
   { id: 'strategic_budget_plan', label: 'ระบบบริหารแผนยุทธศาสตร์และงบประมาณ', shortLabel: 'ระบบบริหารแผนยุทธศาสตร์และงบประมาณ', group: 'กลุ่มงานแผนงานและงบประมาณ', icon: Landmark },
   { id: 'project_management_plan', label: 'ระบบบริหารจัดการโครงการ (Project Management)', shortLabel: 'ระบบบริหารจัดการโครงการ (Project Management)', group: 'กลุ่มงานแผนงานและงบประมาณ', icon: ClipboardCheck },
+  { id: 'project_lifecycle_budget', label: 'ระบบบริหารจัดการโครงการครบวงจร (Project Lifecycle & Budget)', shortLabel: 'บริหารจัดการโครงการครบวงจร (Project Lifecycle)', group: 'กลุ่มงานแผนงานและงบประมาณ', icon: ClipboardCheck },
   { id: 'qa_data_center', label: 'ระบบฐานข้อมูลประกันคุณภาพการศึกษา (QA Data Center)', shortLabel: 'ระบบฐานข้อมูลประกันคุณภาพการศึกษา (QA Data Center)', group: 'กลุ่มงานแผนงานและงบประมาณ', icon: Award },
   { id: 'smart_library', label: 'ระบบบริหารจัดการห้องสมุด (TRCT Smart Library)', shortLabel: 'ระบบบริหารจัดการห้องสมุด (TRCT Smart Library)', group: 'กลุ่มงานวิชาการ', icon: BookOpen },
   { id: 'subject_classroom', label: 'ระบบจัดการชั้นเรียนรายวิชาออนไลน์ (Subject Classroom)', shortLabel: 'ระบบจัดการชั้นเรียนรายวิชาออนไลน์ (Subject Classroom)', group: 'กลุ่มงานวิชาการ', icon: GraduationCap },

@@ -56,6 +56,7 @@ import { EquipmentBorrowingView } from './components/resources/EquipmentBorrowin
 import { SmartMaintenanceView } from './components/resources/SmartMaintenanceView.tsx';
 import { StrategicBudgetPlanView } from './components/planning/StrategicBudgetPlanView.tsx';
 import { ProjectManagementPlanView } from './components/planning/ProjectManagementPlanView.tsx';
+import { ProjectManagementModule } from './components/ProjectManagementModule.tsx';
 import { QaDataCenterView } from './components/planning/QaDataCenterView.tsx';
 import { ItMisCenterView } from './components/services/ItMisCenterView.tsx';
 import { LineOaChannelsView } from './components/services/LineOaChannelsView.tsx';
@@ -197,6 +198,7 @@ export function getAllowedTabsForUser(
         'executive_dashboard',
         'strategic_budget_plan',
         'project_management_plan',
+        'project_lifecycle_budget',
         'qa_data_center',
         'annual_statistics_archive',
         'trct_heritage_timeline',
@@ -231,6 +233,7 @@ export function getAllowedTabsForUser(
         'hr_self_service',
         'strategic_budget_plan',
         'project_management_plan',
+        'project_lifecycle_budget',
         'qa_data_center',
         'smart_library',
         'subject_classroom',
@@ -294,6 +297,7 @@ export function getAllowedTabsForUser(
         'hr_self_service',
         'strategic_budget_plan',
         'project_management_plan',
+        'project_lifecycle_budget',
         'qa_data_center',
         'smart_library',
         'subject_classroom',
@@ -364,6 +368,7 @@ export function getAllowedTabsForUser(
         'hr_self_service',
         'strategic_budget_plan',
         'project_management_plan',
+        'project_lifecycle_budget',
         'qa_data_center',
         'smart_library',
         'subject_classroom',
@@ -415,6 +420,7 @@ export function getAllowedTabsForUser(
       'hr_self_service',
       'strategic_budget_plan',
       'project_management_plan',
+      'project_lifecycle_budget',
       'qa_data_center',
       'smart_library',
       'subject_classroom',
@@ -1284,6 +1290,10 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
             {effectiveTab === 'project_management_plan' && (
               <ProjectManagementPlanView currentUser={effectiveUser} onShowToast={showToast} />
+            )}
+
+            {effectiveTab === 'project_lifecycle_budget' && (
+              <ProjectManagementModule currentUser={effectiveUser} onShowToast={showToast} />
             )}
 
             {effectiveTab === 'qa_data_center' && (
