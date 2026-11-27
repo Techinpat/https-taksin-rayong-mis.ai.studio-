@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useCallback } from 'react';
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import {
   Building2,
   GraduationCap,
@@ -37,6 +37,7 @@ import {
   handleCollegeLogoError,
   handlePaoLogoError,
 } from '../../constants/brandingAssets';
+import { useAcademicFiscalCalendar } from '../../utils/academicFiscalCalendar.ts';
 
 export interface CampusNetworkNode {
   id: string;
@@ -726,9 +727,17 @@ export const ProvincialExecutiveDashboardView: React.FC<
   const [activeAgencyTab, setActiveAgencyTab] = useState<
     'EDUCATION_DIVISION' | 'STRATEGY_BUREAU'
   >(initialAgencyTab);
-  const [fiscalYear, setFiscalYear] = useState<number>(2568);
+  const { fiscalYears, currentFiscalYear } = useAcademicFiscalCalendar();
+  const [fiscalYear, setFiscalYear] = useState<number>(() => currentFiscalYear);
+  const [hasUserChangedFiscalYear, setHasUserChangedFiscalYear] = useState<boolean>(false);
   const [selectedQuarter, setSelectedQuarter] = useState<'ALL' | 'Q1' | 'Q2' | 'Q3' | 'Q4'>('ALL');
   const [isPrintModalOpen, setIsPrintModalOpen] = useState<boolean>(false);
+
+  useEffect(() => {
+    if (!hasUserChangedFiscalYear) {
+      setFiscalYear(currentFiscalYear);
+    }
+  }, [currentFiscalYear, hasUserChangedFiscalYear]);
 
   const selectedCampusObj = useMemo(() => {
     if (selectedCampusId === 'ALL_CONSOLIDATED') return null;
@@ -996,18 +1005,17 @@ export const ProvincialExecutiveDashboardView: React.FC<
             <span>ปีงบประมาณ:</span>
             <select
               value={fiscalYear}
-              onChange={(e) => setFiscalYear(Number(e.target.value))}
-              className="px-2.5 py-1.5 rounded-lg bg-white/15 text-white font-bold border border-white/25 focus:outline-none cursor-pointer"
+              onChange={(e) => {
+                setHasUserChangedFiscalYear(true);
+                setFiscalYear(Number(e.target.value));
+              }}
+              className="px-2.5 py-1.5 rounded-lg bg-white/15 text-white font-bold border border-white/25 focus:outline-none cursor-pointer tabular-nums"
             >
-              <option value={2568} className="text-slate-900">
-                พ.ศ. 2568 (ปัจจุบัน)
-              </option>
-              <option value={2567} className="text-slate-900">
-                พ.ศ. 2567
-              </option>
-              <option value={2566} className="text-slate-900">
-                พ.ศ. 2566
-              </option>
+              {fiscalYears.map((fy) => (
+                <option key={fy} value={fy} className="text-slate-900">
+                  พ.ศ. {fy} {fy === currentFiscalYear ? '(ปัจจุบัน)' : ''}
+                </option>
+              ))}
             </select>
           </div>
         </div>

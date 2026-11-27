@@ -153,6 +153,7 @@ const ALL_SIDEBAR_TABS: {
   { id: 'external_modules_manager', label: 'เพิ่ม/จัดการระบบงานภายนอก (External Modules)', shortLabel: 'เพิ่ม/จัดการระบบงานภายนอก (External Modules)', group: 'ระบบและบัญชีผู้ใช้', icon: Globe },
   { id: 'user_analytics', label: 'สถิติและประวัติการเข้าใช้งานระบบ (User Analytics)', shortLabel: 'สถิติและประวัติการเข้าใช้งานระบบ (User Analytics)', group: 'ระบบและบัญชีผู้ใช้', icon: Activity },
   { id: 'backup_recovery', label: 'ระบบสำรองและกู้คืนข้อมูล (Backup & Recovery)', shortLabel: 'ระบบสำรองและกู้คืนข้อมูล (Backup & Recovery)', group: 'ระบบและบัญชีผู้ใช้', icon: Database },
+  { id: 'academic_fiscal_calendar', label: 'ปฏิทินการศึกษา ปีงบประมาณ และประกาศเปิด-ปิดภาคเรียน', shortLabel: 'ปฏิทินการศึกษา ปีงบประมาณ และประกาศเปิด-ปิดภาคเรียน', group: 'กลุ่มงานบริหารทั่วไป / ตั้งค่าระบบกลาง', icon: CalendarDays },
   { id: 'role_task_delegation', label: 'มอบหมายงานและจัดการสิทธิ์ผู้ใช้', shortLabel: 'มอบหมายงานและจัดการสิทธิ์ผู้ใช้', group: 'ระบบและบัญชีผู้ใช้', icon: ShieldCheck },
   { id: 'users', label: 'จัดการผู้ใช้งาน (RBAC)', shortLabel: 'จัดการผู้ใช้งาน', group: 'ระบบและบัญชีผู้ใช้', icon: Users },
   { id: 'profile', label: 'โปรไฟล์ส่วนตัว', shortLabel: 'โปรไฟล์ส่วนตัว', group: 'ระบบและบัญชีผู้ใช้', icon: UserCircle2 },

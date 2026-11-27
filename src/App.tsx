@@ -110,6 +110,7 @@ import { ESarabanAuditTrailView } from './components/saraban/ESarabanAuditTrailV
 import { FeeBillingManagementView } from './components/finance/FeeBillingManagementView.tsx';
 import { ResearchAlumniDormitoryView } from './components/research-alumni/ResearchAlumniDormitoryView.tsx';
 import { AcademicTimetableSubstituteView } from './components/academic/AcademicTimetableSubstituteView.tsx';
+import { AcademicFiscalCalendarModule } from './components/AcademicFiscalCalendarModule.tsx';
 import {
   ExternalAppIframeView,
   ExternalModulesManagerView,
@@ -326,6 +327,7 @@ export function getAllowedTabsForUser(
         'role_task_delegation',
         'users',
         'student_portal',
+        'academic_fiscal_calendar',
         'profile',
         'system_settings',
         ...dynamicExternalIdsForRole
@@ -414,6 +416,7 @@ export function getAllowedTabsForUser(
         'pr_oit_center',
         'help_center',
         'role_task_delegation',
+        'academic_fiscal_calendar',
         'users',
         'profile',
         ...dynamicExternalIdsForRole
@@ -505,6 +508,8 @@ export function getAllowedTabsForUser(
         'trct_heritage_timeline',
         'annual_statistics_archive',
         'workflow',
+        'academic_fiscal_calendar',
+        ...(isHrStaff ? ['departments'] : []),
         'role_task_delegation',
         'users',
         'profile',
@@ -584,8 +589,9 @@ export function getAllowedTabsForUser(
       'document_form_center',
       'pr_oit_center',
       'help_center',
+      'academic_fiscal_calendar',
       ...(canAccessDelegationMenu ? ['role_task_delegation'] : []),
-      ...(isHrStaff ? ['users'] : []),
+      ...(isHrStaff ? ['users', 'departments'] : []),
       'profile',
       ...dynamicExternalIdsForRole,
       ...delegatedTabs
@@ -1410,6 +1416,7 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 currentUser={effectiveUser}
                 departments={departments}
                 users={users}
+                onDepartmentsChanged={onRefreshData}
                 onShowToast={showToast}
               />
             )}
@@ -1712,8 +1719,18 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 departments={departments}
                 modules={modules}
                 assignments={assignments}
+                currentUser={effectiveUser}
+                onRefreshData={onRefreshData}
+                onShowToast={showToast}
                 onOpenTransferModal={onOpenTransferModal}
                 onSelectModule={onSelectModule}
+              />
+            )}
+
+            {effectiveTab === 'academic_fiscal_calendar' && (
+              <AcademicFiscalCalendarModule
+                currentUser={effectiveUser}
+                onShowToast={showToast}
               />
             )}
 
@@ -2033,6 +2050,18 @@ export default function App() {
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  useEffect(() => {
+    const handleDepartmentsUpdated = () => {
+      if (currentUserRef.current) {
+        void fetchProtectedData(currentUserRef.current);
+      }
+    };
+    window.addEventListener('trct:departments-updated', handleDepartmentsUpdated);
+    return () => {
+      window.removeEventListener('trct:departments-updated', handleDepartmentsUpdated);
+    };
+  }, [fetchProtectedData]);
 
   const handleAuthenticated = async (user: EnrichedAuthUser) => {
     setAdminPreviewMode('ADMIN');

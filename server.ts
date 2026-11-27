@@ -143,6 +143,7 @@ import { createProjectLifecycleRouter } from './src/routes/projectLifecycleRoute
 import { createExecutiveWorkloadRouter } from './src/routes/executiveWorkloadRoutes.ts';
 import { createUserThemeRouter } from './src/routes/userThemeRoutes.ts';
 import { createIntramuralSportsRouter } from './src/routes/intramuralSportsRoutes.ts';
+import { createAcademicCalendarAndDeptRouter } from './src/routes/academicCalendarAndDeptRoutes.ts';
 import {
   firewallConfig as defaultFirewallConfig,
   securityRuntimeFlags,
@@ -1982,6 +1983,12 @@ const intramuralSportsRouter = createIntramuralSportsRouter({
 });
 app.use('/api', intramuralSportsRouter);
 
+const academicCalendarAndDeptRouter = createAcademicCalendarAndDeptRouter({
+  getAuthUser: (req) => (req as AuthedRequest).authUser || null,
+  addAuditLog: dbAddAuditLog
+});
+app.use('/api', academicCalendarAndDeptRouter);
+
 // -----------------------------------------------------------------------------
 // Core Decoupled Architecture & RBAC Endpoints (100% PostgreSQL)
 // -----------------------------------------------------------------------------
@@ -2024,10 +2031,14 @@ app.get('/api/module-assignments', async (_req: Request, res: Response) => {
 app.post('/api/module-assignments/transfer', async (req: Request, res: Response) => {
   try {
     const caller = (req as AuthedRequest).authUser!;
-    if ((caller.role?.tier_level ?? 4) > 2) {
+    const isHrOrResourceManager =
+      caller.department_id === 'dept-resource' &&
+      (['DEPARTMENT_ADMIN', 'MODULE_LEAD'].includes(caller.role_code) ||
+        /บุคลากร|บุคคล|ทรัพยากร|hr/i.test(`${caller.position_title || ''} ${caller.username || ''}`));
+    if ((caller.role?.tier_level ?? 4) > 2 && !isHrOrResourceManager) {
       return res.status(403).json({
         success: false,
-        error: 'สิทธิ์ไม่เพียงพอ: เฉพาะ Super Admin หรือ Deputy Admin เท่านั้นที่สามารถย้ายโมดูลข้ามกลุ่มงาน'
+        error: 'สิทธิ์ไม่เพียงพอ: เฉพาะ Super Admin, Deputy Admin หรือเจ้าหน้าที่งานบุคลากรเท่านั้นที่สามารถย้ายโมดูลข้ามกลุ่มงาน'
       });
     }
 

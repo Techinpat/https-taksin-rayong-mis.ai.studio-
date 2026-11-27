@@ -101,6 +101,318 @@ export async function dbListDepartments(): Promise<Department[]> {
   }));
 }
 
+export async function dbCreateDepartment(params: {
+  code?: string;
+  name_th: string;
+  name_en?: string;
+  description?: string;
+  head_title?: string;
+  color?: string;
+  icon?: string;
+  sort_order?: number;
+  leader_name?: string;
+  leader_position?: string;
+  updated_by?: string;
+}): Promise<{ department: Department; orgNodeId: string }> {
+  const pool = requirePgPool();
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const maxSortRes = await client.query(`SELECT COALESCE(MAX(sort_order), 0)::int AS max_sort FROM departments`);
+    const nextSort = params.sort_order && params.sort_order > 0 ? params.sort_order : (maxSortRes.rows[0]?.max_sort || 0) + 1;
+    const deptId = `dept-custom-${Date.now()}`;
+    const rawCode = String(params.code || '')
+      .trim()
+      .toUpperCase()
+      .replace(/[^A-Z0-9_-]/g, '');
+    const deptCode = rawCode || `DEPT-${String(nextSort).padStart(2, '0')}-${String(Date.now()).slice(-3)}`;
+    const nameTh = String(params.name_th).trim();
+    const nameEn = String(params.name_en || nameTh).trim();
+    const headTitle = String(params.head_title || `หัวหน้า${nameTh}`).trim();
+    const description = String(params.description || '').trim();
+    const color = String(params.color || '#2563eb').trim();
+    const icon = String(params.icon || 'Layers').trim();
+
+    const insertDeptRes = await client.query(
+      `INSERT INTO departments (id, code, name_th, name_en, description, head_title, color, icon, sort_order)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+       RETURNING *`,
+      [deptId, deptCode, nameTh, nameEn, description, headTitle, color, icon, nextSort]
+    );
+    const deptRow = insertDeptRes.rows[0];
+
+    const orgNodeId = `org-${deptId}`;
+    await client.query(
+      `INSERT INTO org_chart_nodes (
+         id, parent_id, node_tier, department_id, module_id,
+         title_th, subtitle_th, color_theme, sort_order,
+         leader_name, leader_position, leader_phone, staff_members, updated_by
+       )
+       VALUES ($1, 'org-top-exec', 'DEPARTMENT', $2, NULL, $3, $4, 'BLUE', $5, $6, $7, '', '[]'::jsonb, $8)
+       ON CONFLICT (id) DO NOTHING`,
+      [
+        orgNodeId,
+        deptId,
+        nameTh,
+        nameEn,
+        nextSort,
+        String(params.leader_name || 'รอระบุหัวหน้ากลุ่มงาน').trim(),
+        String(params.leader_position || headTitle).trim(),
+        String(params.updated_by || 'System Admin')
+      ]
+    );
+
+    await client.query('COMMIT');
+    return {
+      department: {
+        ...deptRow,
+        created_at: new Date(deptRow.created_at).toISOString(),
+        updated_at: new Date(deptRow.updated_at).toISOString()
+      },
+      orgNodeId
+    };
+  } catch (err) {
+    await client.query('ROLLBACK').catch(() => {});
+    throw err;
+  } finally {
+    client.release();
+  }
+}
+
+export async function dbUpdateDepartment(
+  id: string,
+  params: {
+    code?: string;
+    name_th?: string;
+    name_en?: string;
+    description?: string;
+    head_title?: string;
+    color?: string;
+    icon?: string;
+    sort_order?: number;
+    leader_name?: string;
+    leader_position?: string;
+    updated_by?: string;
+  }
+): Promise<Department | null> {
+  const pool = requirePgPool();
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const existingRes = await client.query(`SELECT * FROM departments WHERE id = $1 LIMIT 1`, [id]);
+    if (existingRes.rows.length === 0) {
+      await client.query('ROLLBACK');
+      return null;
+    }
+
+    const updatedRes = await client.query(
+      `UPDATE departments
+       SET code = COALESCE($1, code),
+           name_th = COALESCE($2, name_th),
+           name_en = COALESCE($3, name_en),
+           description = COALESCE($4, description),
+           head_title = COALESCE($5, head_title),
+           color = COALESCE($6, color),
+           icon = COALESCE($7, icon),
+           sort_order = COALESCE($8, sort_order),
+           updated_at = CURRENT_TIMESTAMP
+       WHERE id = $9
+       RETURNING *`,
+      [
+        params.code !== undefined ? String(params.code).trim().toUpperCase() : null,
+        params.name_th !== undefined ? String(params.name_th).trim() : null,
+        params.name_en !== undefined ? String(params.name_en).trim() : null,
+        params.description !== undefined ? String(params.description).trim() : null,
+        params.head_title !== undefined ? String(params.head_title).trim() : null,
+        params.color !== undefined ? String(params.color).trim() : null,
+        params.icon !== undefined ? String(params.icon).trim() : null,
+        params.sort_order !== undefined ? Number(params.sort_order) : null,
+        id
+      ]
+    );
+    const deptRow = updatedRes.rows[0];
+
+    await client.query(
+      `UPDATE org_chart_nodes
+       SET title_th = COALESCE($1, title_th),
+           subtitle_th = COALESCE($2, subtitle_th),
+           sort_order = COALESCE($3, sort_order),
+           leader_name = COALESCE($4, leader_name),
+           leader_position = COALESCE($5, leader_position),
+           updated_by = COALESCE($6, updated_by),
+           updated_at = CURRENT_TIMESTAMP
+       WHERE department_id = $7 AND node_tier = 'DEPARTMENT'`,
+      [
+        params.name_th !== undefined ? String(params.name_th).trim() : null,
+        params.name_en !== undefined ? String(params.name_en).trim() : null,
+        params.sort_order !== undefined ? Number(params.sort_order) : null,
+        params.leader_name !== undefined ? String(params.leader_name).trim() : null,
+        params.leader_position !== undefined ? String(params.leader_position).trim() : null,
+        params.updated_by || null,
+        id
+      ]
+    );
+
+    await client.query('COMMIT');
+    return {
+      ...deptRow,
+      created_at: new Date(deptRow.created_at).toISOString(),
+      updated_at: new Date(deptRow.updated_at).toISOString()
+    };
+  } catch (err) {
+    await client.query('ROLLBACK').catch(() => {});
+    throw err;
+  } finally {
+    client.release();
+  }
+}
+
+export async function dbDeleteOrDissolveDepartment(params: {
+  id: string;
+  reassignToDeptId?: string;
+  reason?: string;
+  adminUserId: string;
+}): Promise<{
+  deletedDepartment: Department;
+  reassignedTo: Department;
+  movedModulesCount: number;
+  movedSubUnitsCount: number;
+}> {
+  const pool = requirePgPool();
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+
+    const allDeptsRes = await client.query(`SELECT * FROM departments ORDER BY sort_order ASC, id ASC FOR UPDATE`);
+    if (allDeptsRes.rows.length <= 1) {
+      throw new Error('ไม่สามารถลบ/ยุบกลุ่มงานสุดท้ายขององค์กรได้ (ระบบต้องมีอย่างน้อย 1 กลุ่มงานหลัก)');
+    }
+
+    const oldDept = allDeptsRes.rows.find((d) => d.id === params.id);
+    if (!oldDept) {
+      throw new Error('ไม่พบกลุ่มงานหลักที่ต้องการลบ/ยุบในฐานข้อมูล');
+    }
+
+    const targetDept = params.reassignToDeptId
+      ? allDeptsRes.rows.find((d) => d.id === params.reassignToDeptId && d.id !== params.id)
+      : allDeptsRes.rows.find((d) => d.id !== params.id);
+
+    if (!targetDept) {
+      throw new Error('กรุณาระบุกลุ่มงานปลายทางสำหรับรองรับโมดูลและบุคลากรเดิม');
+    }
+
+    // 1. Move ACTIVE module_assignments to targetDept while recording HISTORICAL snapshot
+    const activeAsgnRes = await client.query(
+      `SELECT * FROM module_assignments WHERE department_id = $1 AND status = 'ACTIVE' FOR UPDATE`,
+      [oldDept.id]
+    );
+    const nowIso = new Date().toISOString();
+    const dissolveReason =
+      String(params.reason || '').trim() ||
+      `ยุบกลุ่มงาน "${oldDept.name_th}" และโอนย้ายงานไปยัง "${targetDept.name_th}"`;
+
+    for (const asgn of activeAsgnRes.rows) {
+      await client.query(
+        `UPDATE module_assignments
+         SET status = 'HISTORICAL',
+             expired_date = $1,
+             notes = COALESCE(notes || ' | ', '') || $2
+         WHERE id = $3`,
+        [nowIso, `โอนย้ายเมื่อยุบ ${oldDept.name_th} -> ${targetDept.name_th}`, asgn.id]
+      );
+      const newAsgnId = `asgn-dissolve-${Date.now()}-${Math.floor(Math.random() * 10000)}`;
+      await client.query(
+        `INSERT INTO module_assignments (
+           id, module_id, department_id, status, assigned_by_user_id,
+           transfer_reason, notes, effective_date, expired_date, created_at
+         )
+         VALUES ($1, $2, $3, 'ACTIVE', $4, $5, $6, $7, NULL, $7)`,
+        [
+          newAsgnId,
+          asgn.module_id,
+          targetDept.id,
+          params.adminUserId,
+          dissolveReason,
+          `โอนสังกัดจากการยุบกลุ่มงาน ${oldDept.name_th}`,
+          nowIso
+        ]
+      );
+    }
+
+    // Reassign remaining HISTORICAL FK references so ON DELETE RESTRICT succeeds cleanly
+    await client.query(
+      `UPDATE module_assignments
+       SET department_id = $1,
+           notes = COALESCE(notes || ' ', '') || $2
+       WHERE department_id = $3`,
+      [targetDept.id, `[เดิมสังกัด: ${oldDept.name_th}]`, oldDept.id]
+    );
+
+    // 2. Migrate org_chart_nodes (move SUB_UNIT / STAFF_UNIT to targetDept, remove DEPARTMENT box)
+    const oldOrgDeptRes = await client.query(
+      `SELECT id FROM org_chart_nodes WHERE department_id = $1 AND node_tier = 'DEPARTMENT'`,
+      [oldDept.id]
+    );
+    const oldOrgDeptIds = oldOrgDeptRes.rows.map((r) => String(r.id));
+
+    const targetOrgDeptRes = await client.query(
+      `SELECT id FROM org_chart_nodes WHERE department_id = $1 AND node_tier = 'DEPARTMENT' ORDER BY sort_order ASC LIMIT 1`,
+      [targetDept.id]
+    );
+    const targetOrgDeptNodeId = targetOrgDeptRes.rows[0]?.id || `org-${targetDept.id}`;
+
+    const movedSubRes = await client.query(
+      `UPDATE org_chart_nodes
+       SET department_id = $1,
+           parent_id = CASE WHEN node_tier = 'SUB_UNIT' THEN $2 ELSE parent_id END,
+           updated_at = CURRENT_TIMESTAMP
+       WHERE node_tier != 'DEPARTMENT'
+         AND (department_id = $3 OR parent_id = ANY($4::text[]))
+       RETURNING id`,
+      [targetDept.id, targetOrgDeptNodeId, oldDept.id, oldOrgDeptIds]
+    );
+
+    await client.query(
+      `DELETE FROM org_chart_nodes WHERE department_id = $1 AND node_tier = 'DEPARTMENT'`,
+      [oldDept.id]
+    );
+
+    // 3. Reassign users, tasks, documents, approval_workflows, org_chart_delegations
+    await client.query(`UPDATE users SET department_id = $1 WHERE department_id = $2`, [targetDept.id, oldDept.id]);
+    await client.query(`UPDATE tasks SET department_id = $1 WHERE department_id = $2`, [targetDept.id, oldDept.id]);
+    await client.query(`UPDATE documents SET department_id = $1 WHERE department_id = $2`, [targetDept.id, oldDept.id]);
+    await client.query(`UPDATE approval_workflows SET department_id = $1 WHERE department_id = $2`, [
+      targetDept.id,
+      oldDept.id
+    ]);
+    await client.query(`DELETE FROM org_chart_delegations WHERE department_id = $1`, [oldDept.id]);
+
+    // 4. Delete department
+    await client.query(`DELETE FROM departments WHERE id = $1`, [oldDept.id]);
+
+    await client.query('COMMIT');
+    return {
+      deletedDepartment: {
+        ...oldDept,
+        created_at: new Date(oldDept.created_at).toISOString(),
+        updated_at: new Date(oldDept.updated_at).toISOString()
+      },
+      reassignedTo: {
+        ...targetDept,
+        created_at: new Date(targetDept.created_at).toISOString(),
+        updated_at: new Date(targetDept.updated_at).toISOString()
+      },
+      movedModulesCount: activeAsgnRes.rows.length,
+      movedSubUnitsCount: movedSubRes.rowCount ?? 0
+    };
+  } catch (err) {
+    await client.query('ROLLBACK').catch(() => {});
+    throw err;
+  } finally {
+    client.release();
+  }
+}
+
 // ============================================================================
 // Users & Authentication
 // ============================================================================

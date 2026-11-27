@@ -25,6 +25,11 @@ import {
 } from 'lucide-react';
 import { ExecutiveKpiSummary } from '../../types/phase4Schema';
 import {
+  useAcademicFiscalCalendar,
+  getCurrentThaiAcademicYear,
+  getCurrentThaiSemester
+} from '../../utils/academicFiscalCalendar.ts';
+import {
   COLLEGE_LOGO_SRC,
   PAO_RAYONG_LOGO_SRC,
   SUPABASE_COLLEGE_LOGO_URL,
@@ -41,17 +46,27 @@ interface ExecutiveDashboardViewProps {
 export const ExecutiveDashboardView: React.FC<ExecutiveDashboardViewProps> = ({
   onNavigateToWorkflow
 }) => {
-  const [selectedYear, setSelectedYear] = useState<number>(2567);
-  const [selectedSemester, setSelectedSemester] = useState<string>('2');
+  // All React Hooks strictly at top of component
+  const { academicYears, currentAcademicYear, currentSemester } = useAcademicFiscalCalendar();
+  const [selectedYear, setSelectedYear] = useState<number>(() => getCurrentThaiAcademicYear());
+  const [selectedSemester, setSelectedSemester] = useState<string>(() => getCurrentThaiSemester());
+  const [hasUserChangedPeriod, setHasUserChangedPeriod] = useState<boolean>(false);
   const [selectedBranch, setSelectedBranch] = useState<string>('ALL');
   const [kpiData, setKpiData] = useState<ExecutiveKpiSummary | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
   const [isPdfModalOpen, setIsPdfModalOpen] = useState<boolean>(false);
 
-  const fetchKpi = async () => {
+  useEffect(() => {
+    if (!hasUserChangedPeriod) {
+      setSelectedYear(currentAcademicYear);
+      setSelectedSemester(currentSemester);
+    }
+  }, [currentAcademicYear, currentSemester, hasUserChangedPeriod]);
+
+  const fetchKpi = async (yr = selectedYear, sem = selectedSemester, br = selectedBranch) => {
     setLoading(true);
     try {
-      const res = await fetch(`/api/executive/analytics?year=${selectedYear}&semester=${selectedSemester}&branch=${selectedBranch}`);
+      const res = await fetch(`/api/executive/analytics?year=${yr}&semester=${sem}&branch=${br}`);
       const json = await res.json();
       if (json.success && json.data) {
         setKpiData(json.data);
@@ -64,7 +79,19 @@ export const ExecutiveDashboardView: React.FC<ExecutiveDashboardViewProps> = ({
   };
 
   useEffect(() => {
-    fetchKpi();
+    void fetchKpi(selectedYear, selectedSemester, selectedBranch);
+  }, [selectedYear, selectedSemester, selectedBranch]);
+
+  useEffect(() => {
+    const handleLiveRefresh = () => {
+      void fetchKpi(selectedYear, selectedSemester, selectedBranch);
+    };
+    window.addEventListener('trct:departments-updated', handleLiveRefresh);
+    window.addEventListener('trct:academic-calendar-updated', handleLiveRefresh);
+    return () => {
+      window.removeEventListener('trct:departments-updated', handleLiveRefresh);
+      window.removeEventListener('trct:academic-calendar-updated', handleLiveRefresh);
+    };
   }, [selectedYear, selectedSemester, selectedBranch]);
 
   if (loading && !kpiData) {
@@ -150,18 +177,23 @@ export const ExecutiveDashboardView: React.FC<ExecutiveDashboardViewProps> = ({
             <span className="font-semibold">ตัวกรองวิเคราะห์ข้อมูล:</span>
           </div>
 
-          {/* Year Filter */}
+          {/* Year Filter (Dynamic Real-Time Academic Year List) */}
           <div className="flex items-center gap-1.5 bg-white px-3 py-1.5 rounded-xl border border-slate-300 shadow-xs">
             <Calendar className="w-3.5 h-3.5 text-slate-500" />
             <span className="text-slate-600">ปีการศึกษา:</span>
             <select
               value={selectedYear}
-              onChange={(e) => setSelectedYear(Number(e.target.value))}
-              className="bg-transparent text-slate-900 font-bold focus:outline-none cursor-pointer"
+              onChange={(e) => {
+                setHasUserChangedPeriod(true);
+                setSelectedYear(Number(e.target.value));
+              }}
+              className="bg-transparent text-slate-900 font-bold focus:outline-none cursor-pointer tabular-nums"
             >
-              <option value={2567}>2567 (ปัจจุบัน)</option>
-              <option value={2566}>2566</option>
-              <option value={2565}>2565</option>
+              {academicYears.map((yr) => (
+                <option key={yr} value={yr}>
+                  {yr} {yr === currentAcademicYear ? '(ปัจจุบัน)' : ''}
+                </option>
+              ))}
             </select>
           </div>
 
@@ -170,11 +202,15 @@ export const ExecutiveDashboardView: React.FC<ExecutiveDashboardViewProps> = ({
             <span className="text-slate-600">ภาคเรียน:</span>
             <select
               value={selectedSemester}
-              onChange={(e) => setSelectedSemester(e.target.value)}
+              onChange={(e) => {
+                setHasUserChangedPeriod(true);
+                setSelectedSemester(e.target.value);
+              }}
               className="bg-transparent text-slate-900 font-bold focus:outline-none cursor-pointer"
             >
-              <option value="2">ภาคเรียนที่ 2</option>
               <option value="1">ภาคเรียนที่ 1</option>
+              <option value="2">ภาคเรียนที่ 2</option>
+              <option value="3">ภาคเรียนฤดูร้อน</option>
             </select>
           </div>
 
@@ -315,37 +351,77 @@ export const ExecutiveDashboardView: React.FC<ExecutiveDashboardViewProps> = ({
 
       {/* Main Grid: Budget by Department & Pending Matrix */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        {/* Section 1: Department Budget Disbursement Rates */}
+        {/* Section 1: Department Budget Disbursement Rates (Adapts dynamically to active department count) */}
         <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-sm">
           <div className="flex items-center justify-between mb-4">
             <div>
               <h3 className="font-bold text-slate-900 text-sm flex items-center gap-2">
                 <TrendingUp className="w-4 h-4 text-sky-600" />
-                อัตราการเบิกจ่ายงบประมาณแยกตาม 5 กลุ่มงานหลัก
+                <span>
+                  อัตราการเบิกจ่ายงบประมาณแยกตาม {kpi.budget_by_department.length} กลุ่มงานหลัก
+                </span>
               </h3>
               <p className="text-xs text-slate-500 mt-0.5">
                 เปรียบเทียบวงเงินจัดสรรและยอดเบิกจ่ายจริงประจำปีงบประมาณ {kpi.fiscal_year}
               </p>
             </div>
-            <span className="text-xs font-bold text-sky-700 bg-sky-50 px-2.5 py-1 rounded-lg border border-sky-200">
-              5 กลุ่มงาน
+            <span className="text-xs font-bold text-sky-700 bg-sky-50 px-2.5 py-1 rounded-lg border border-sky-200 tabular-nums">
+              {kpi.budget_by_department.length} กลุ่มงาน
             </span>
           </div>
+
+          {/* Dynamic Column Comparison Chart across all active departments */}
+          {kpi.budget_by_department.length > 0 && (
+            <div className="mb-4 p-3.5 bg-slate-50/80 border border-slate-200 rounded-xl">
+              <div className="text-[11px] font-semibold text-slate-600 mb-2">
+                กราฟเปรียบเทียบสัดส่วนเบิกจ่ายรายกลุ่มงาน (อัปเดตอัตโนมัติตามโครงสร้างองค์กรปัจจุบัน)
+              </div>
+              <div
+                className="grid gap-2 items-end h-28 pt-2"
+                style={{
+                  gridTemplateColumns: `repeat(${Math.max(1, kpi.budget_by_department.length)}, minmax(0, 1fr))`
+                }}
+              >
+                {kpi.budget_by_department.map((dept) => {
+                  const pct = Math.max(4, Math.min(100, Number(dept.percentage) || 0));
+                  return (
+                    <div key={`chart-${dept.dept_id}`} className="flex flex-col items-center h-full justify-end gap-1 min-w-0">
+                      <span className="text-[10px] font-bold text-sky-700 tabular-nums">
+                        {dept.percentage}%
+                      </span>
+                      <div className="w-full max-w-[42px] bg-slate-200 rounded-t-md h-16 flex items-end overflow-hidden">
+                        <div
+                          className="w-full bg-gradient-to-t from-[#0F2C59] to-sky-500 rounded-t-md transition-all duration-500"
+                          style={{ height: `${pct}%` }}
+                        />
+                      </div>
+                      <span
+                        className="text-[10px] text-slate-700 font-medium truncate w-full text-center"
+                        title={dept.dept_name}
+                      >
+                        {dept.dept_name.replace(/^\d+\.\s*/, '').replace('กลุ่มงาน', '')}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
 
           <div className="space-y-3.5">
             {kpi.budget_by_department.map((dept) => (
               <div key={dept.dept_id} className="p-3.5 bg-slate-50 rounded-xl border border-slate-200">
                 <div className="flex items-center justify-between text-xs mb-1.5">
                   <span className="font-bold text-slate-800">{dept.dept_name}</span>
-                  <span className="font-bold text-sky-700">{dept.percentage}%</span>
+                  <span className="font-bold text-sky-700 tabular-nums">{dept.percentage}%</span>
                 </div>
                 <div className="w-full bg-slate-200 rounded-full h-2 overflow-hidden mb-1.5">
                   <div
-                    className="bg-gradient-to-r from-sky-500 to-indigo-600 h-2 rounded-full"
-                    style={{ width: `${dept.percentage}%` }}
+                    className="bg-gradient-to-r from-sky-500 to-indigo-600 h-2 rounded-full transition-all duration-500"
+                    style={{ width: `${Math.min(100, dept.percentage)}%` }}
                   />
                 </div>
-                <div className="flex items-center justify-between text-[11px] text-slate-600 font-medium">
+                <div className="flex items-center justify-between text-[11px] text-slate-600 font-medium tabular-nums">
                   <span>เบิกจ่าย: {(dept.disbursed_thb / 1000000).toFixed(2)} ล้านบาท</span>
                   <span>จัดสรร: {(dept.allocated_thb / 1000000).toFixed(2)} ล้านบาท</span>
                 </div>

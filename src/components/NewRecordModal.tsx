@@ -3,8 +3,9 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { SystemModule, Department, RecordType } from '../types/schema.ts';
+import { useAcademicFiscalCalendar } from '../utils/academicFiscalCalendar.ts';
 import { X, Plus, Sparkles, AlertCircle } from 'lucide-react';
 
 interface NewRecordModalProps {
@@ -20,14 +21,20 @@ export const NewRecordModal: React.FC<NewRecordModalProps> = ({
   modules,
   onRecordCreated
 }) => {
+  // All React Hooks strictly at top of component (above early return)
+  const { fiscalYears, currentFiscalYear } = useAcademicFiscalCalendar();
   const [selectedModuleId, setSelectedModuleId] = useState<string>(modules[0]?.id || '');
   const [recordType, setRecordType] = useState<RecordType>('PROJECT');
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [amount, setAmount] = useState<string>('0');
-  const [fiscalYear, setFiscalYear] = useState<number>(2567);
+  const [fiscalYear, setFiscalYear] = useState<number>(() => currentFiscalYear);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    setFiscalYear(currentFiscalYear);
+  }, [currentFiscalYear]);
 
   if (!isOpen) return null;
 
@@ -181,12 +188,17 @@ export const NewRecordModal: React.FC<NewRecordModalProps> = ({
               <label className="block text-xs font-semibold text-slate-700 mb-1.5">
                 ปีงบประมาณ / การศึกษา
               </label>
-              <input
-                type="number"
+              <select
                 value={fiscalYear}
                 onChange={(e) => setFiscalYear(parseInt(e.target.value, 10))}
                 className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs text-slate-900 focus:outline-none focus:border-sky-500 focus:bg-white font-mono"
-              />
+              >
+                {fiscalYears.map((fy) => (
+                  <option key={fy} value={fy}>
+                    พ.ศ. {fy} {fy === currentFiscalYear ? '(ปัจจุบัน)' : ''}
+                  </option>
+                ))}
+              </select>
             </div>
           </div>
 

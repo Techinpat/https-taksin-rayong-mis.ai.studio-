@@ -658,6 +658,7 @@ interface OfficialOrgChartViewProps {
   departments: Department[];
   users: User[];
   onShowToast: (msg: string, type?: 'success' | 'error') => void;
+  onDepartmentsChanged?: () => Promise<void> | void;
 }
 
 /**
@@ -710,9 +711,10 @@ export const OfficialOrgChartView: React.FC<OfficialOrgChartViewProps> = ({
   currentUser,
   departments,
   users,
-  onShowToast
+  onShowToast,
+  onDepartmentsChanged
 }) => {
-  // Immediately initialize with the 35-node Default Structure so the chart is NEVER blank!
+  // Immediately initialize with the Default Structure so the chart is NEVER blank!
   const [nodes, setNodes] = useState<OrgChartNode[]>(DEFAULT_ORG_CHART_NODES);
   const [delegations, setDelegations] = useState<OrgChartDelegation[]>([]);
   const [canManageDelegations, setCanManageDelegations] = useState<boolean>(
@@ -734,6 +736,8 @@ export const OfficialOrgChartView: React.FC<OfficialOrgChartViewProps> = ({
   const [editLeaderPosition, setEditLeaderPosition] = useState('');
   const [editLeaderPhoto, setEditLeaderPhoto] = useState('');
   const [editStaffList, setEditStaffList] = useState<OrgStaffMember[]>([]);
+  const [editParentId, setEditParentId] = useState<string>('');
+  const [editDepartmentId, setEditDepartmentId] = useState<string>('');
   const [savingNode, setSavingNode] = useState(false);
 
   // Add New Sub-Unit Modal State
@@ -742,6 +746,20 @@ export const OfficialOrgChartView: React.FC<OfficialOrgChartViewProps> = ({
   const [newSubUnitLeader, setNewSubUnitLeader] = useState('');
   const [newSubUnitPosition, setNewSubUnitPosition] = useState('หัวหน้างาน');
   const [creatingSubUnit, setCreatingSubUnit] = useState(false);
+
+  // Dynamic Department Manager Modal States (Add / Dissolve Department)
+  const [isAddDeptModalOpen, setIsAddDeptModalOpen] = useState(false);
+  const [newDeptCode, setNewDeptCode] = useState('');
+  const [newDeptNameTh, setNewDeptNameTh] = useState('');
+  const [newDeptNameEn, setNewDeptNameEn] = useState('');
+  const [newDeptHeadTitle, setNewDeptHeadTitle] = useState('');
+  const [newDeptLeaderName, setNewDeptLeaderName] = useState('');
+  const [creatingDept, setCreatingDept] = useState(false);
+
+  const [dissolveDeptNode, setDissolveDeptNode] = useState<OrgChartNode | null>(null);
+  const [dissolveReassignDeptId, setDissolveReassignDeptId] = useState<string>('');
+  const [dissolveReasonText, setDissolveReasonText] = useState('ปรับปรุงโครงสร้างการบริหารงานวิทยาลัยฯ');
+  const [dissolvingDeptLoading, setDissolvingDeptLoading] = useState(false);
 
   // Delegated Permissions Modal State
   const [isDelegationModalOpen, setIsDelegationModalOpen] = useState(false);
@@ -762,6 +780,13 @@ export const OfficialOrgChartView: React.FC<OfficialOrgChartViewProps> = ({
   const [quickPhotoTargetNode, setQuickPhotoTargetNode] = useState<OrgChartNode | null>(null);
   const [quickPhotoTargetStaffId, setQuickPhotoTargetStaffId] = useState<string | undefined>(undefined);
   const [uploadingPhotoNodeId, setUploadingPhotoNodeId] = useState<string | null>(null);
+
+  const canManageGlobalDepartments =
+    currentUser.role_code === 'SUPER_ADMIN' ||
+    currentUser.role_code === 'DEPUTY_ADMIN' ||
+    (currentUser.department_id === 'dept-resource' &&
+      (['DEPARTMENT_ADMIN', 'MODULE_LEAD'].includes(currentUser.role_code) ||
+        /บุคลากร|บุคคล|ทรัพยากร|hr/i.test(`${currentUser.position_title || ''} ${currentUser.username || ''}`)));
 
   const normalizeAndMergeDbNodes = useCallback((dbRows: Array<Record<string, any>>): OrgChartNode[] => {
     if (!Array.isArray(dbRows) || dbRows.length === 0) {
@@ -824,12 +849,10 @@ export const OfficialOrgChartView: React.FC<OfficialOrgChartViewProps> = ({
       };
     });
 
-    // Ensure all 5 core departments and top exec exist even if DB had partial rows
+    // Respect DB deletions/restructuring: when DB already has nodes, only ensure top exec exists
     const existingIds = new Set(normalizedFromDb.map((n) => n.id));
-    for (const defNode of DEFAULT_ORG_CHART_NODES) {
-      if (!existingIds.has(defNode.id)) {
-        normalizedFromDb.push(defNode);
-      }
+    if (!existingIds.has('org-top-exec')) {
+      normalizedFromDb.unshift(DEFAULT_ORG_CHART_NODES[0]);
     }
 
     return normalizedFromDb;
@@ -961,6 +984,8 @@ export const OfficialOrgChartView: React.FC<OfficialOrgChartViewProps> = ({
     setEditLeaderPosition(node.leader_position || '');
     setEditLeaderPhoto(node.leader_photo_url || '');
     setEditStaffList(Array.isArray(node.staff_members) ? [...node.staff_members] : []);
+    setEditParentId(node.parent_id || '');
+    setEditDepartmentId(node.department_id || '');
   };
 
   const handleSaveNode = async (e: React.FormEvent) => {
@@ -968,8 +993,19 @@ export const OfficialOrgChartView: React.FC<OfficialOrgChartViewProps> = ({
     if (!editingNode) return;
     setSavingNode(true);
 
+    const resolvedParentId =
+      editingNode.node_type === 'SUB_UNIT' && editParentId
+        ? editParentId
+        : editingNode.parent_id;
+    const resolvedDeptId =
+      editingNode.node_type === 'SUB_UNIT' && editDepartmentId
+        ? editDepartmentId
+        : editingNode.department_id;
+
     const updatedLocalNode: OrgChartNode = {
       ...editingNode,
+      parent_id: resolvedParentId,
+      department_id: resolvedDeptId,
       title_th: editTitle.trim(),
       subtitle_th: editSubtitle.trim(),
       leader_name: editLeaderName.trim(),
@@ -988,8 +1024,8 @@ export const OfficialOrgChartView: React.FC<OfficialOrgChartViewProps> = ({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           node_type: editingNode.node_type,
-          parent_id: editingNode.parent_id,
-          department_id: editingNode.department_id,
+          parent_id: resolvedParentId,
+          department_id: resolvedDeptId,
           color_theme: editingNode.color_theme,
           sort_order: editingNode.sort_order,
           title_th: updatedLocalNode.title_th,
@@ -1006,6 +1042,23 @@ export const OfficialOrgChartView: React.FC<OfficialOrgChartViewProps> = ({
       if (!res.ok || !json.success) {
         throw new Error(json.error || 'บันทึกข้อมูลผังองค์กรไม่สำเร็จ');
       }
+
+      // Sync department name/leader back to departments table when editing a DEPARTMENT node
+      if (editingNode.node_type === 'DEPARTMENT' && editingNode.department_id) {
+        await fetch(`/api/departments/${editingNode.department_id}`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            name_th: updatedLocalNode.title_th,
+            head_title: updatedLocalNode.leader_position || `หัวหน้า${updatedLocalNode.title_th}`,
+            leader_name: updatedLocalNode.leader_name,
+            leader_position: updatedLocalNode.leader_position
+          })
+        }).catch(() => {});
+        await onDepartmentsChanged?.();
+        window.dispatchEvent(new CustomEvent('trct:departments-updated'));
+      }
+
       onShowToast(`บันทึกข้อมูล "${updatedLocalNode.title_th}" ลงฐานข้อมูล PostgreSQL สำเร็จ`);
       setEditingNode(null);
     } catch (err) {
@@ -1013,6 +1066,74 @@ export const OfficialOrgChartView: React.FC<OfficialOrgChartViewProps> = ({
       setEditingNode(null);
     } finally {
       setSavingNode(false);
+    }
+  };
+
+  const handleCreateDepartment = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newDeptNameTh.trim()) return;
+    setCreatingDept(true);
+    try {
+      const res = await fetch('/api/departments', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          code: newDeptCode.trim() || undefined,
+          name_th: newDeptNameTh.trim(),
+          name_en: newDeptNameEn.trim() || newDeptNameTh.trim(),
+          head_title: newDeptHeadTitle.trim() || `หัวหน้า${newDeptNameTh.trim()}`,
+          leader_name: newDeptLeaderName.trim() || 'รอระบุหัวหน้ากลุ่มงาน',
+          leader_position: newDeptHeadTitle.trim() || `หัวหน้า${newDeptNameTh.trim()}`
+        })
+      });
+      const json = await res.json();
+      if (!res.ok || !json?.success) {
+        throw new Error(json?.error || 'ไม่สามารถเพิ่มกลุ่มงานหลักได้');
+      }
+      setIsAddDeptModalOpen(false);
+      setNewDeptCode('');
+      setNewDeptNameTh('');
+      setNewDeptNameEn('');
+      setNewDeptHeadTitle('');
+      setNewDeptLeaderName('');
+      await fetchOrgChart();
+      await onDepartmentsChanged?.();
+      window.dispatchEvent(new CustomEvent('trct:departments-updated'));
+      onShowToast(json.message || 'เพิ่มกลุ่มงานหลักในผังโครงสร้างสำเร็จ');
+    } catch (err) {
+      onShowToast(err instanceof Error ? err.message : 'ไม่สามารถเพิ่มกลุ่มงานหลักได้', 'error');
+    } finally {
+      setCreatingDept(false);
+    }
+  };
+
+  const handleConfirmDissolveDepartment = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!dissolveDeptNode?.department_id || !dissolveReassignDeptId) return;
+    setDissolvingDeptLoading(true);
+    try {
+      const res = await fetch(`/api/departments/${dissolveDeptNode.department_id}`, {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          reassign_to_dept_id: dissolveReassignDeptId,
+          reason: dissolveReasonText.trim()
+        })
+      });
+      const json = await res.json();
+      if (!res.ok || !json?.success) {
+        throw new Error(json?.error || 'ไม่สามารถยุบกลุ่มงานได้');
+      }
+      setDissolveDeptNode(null);
+      setEditingNode(null);
+      await fetchOrgChart();
+      await onDepartmentsChanged?.();
+      window.dispatchEvent(new CustomEvent('trct:departments-updated'));
+      onShowToast(json.message || 'ยุบกลุ่มงานและโอนย้ายงานย่อยเรียบร้อยแล้ว');
+    } catch (err) {
+      onShowToast(err instanceof Error ? err.message : 'ไม่สามารถยุบกลุ่มงานได้', 'error');
+    } finally {
+      setDissolvingDeptLoading(false);
     }
   };
 
@@ -1367,7 +1488,7 @@ export const OfficialOrgChartView: React.FC<OfficialOrgChartViewProps> = ({
         <div>
           <div className="flex items-center gap-2 flex-wrap">
             <span className="px-2.5 py-0.5 rounded-md bg-emerald-50 text-emerald-800 border border-emerald-200 text-xs font-bold">
-              MOD-RESC-08 • ผังโครงสร้าง 5 กลุ่มงานหลัก
+              MOD-RESC-08 • ผังโครงสร้าง {departmentNodes.length} กลุ่มงานหลัก
             </span>
             <span className="px-2.5 py-0.5 rounded-md bg-sky-50 text-sky-800 border border-sky-200 text-xs font-bold">
               แสดงผลครบ {nodes.length} กล่องงาน
@@ -1442,6 +1563,26 @@ export const OfficialOrgChartView: React.FC<OfficialOrgChartViewProps> = ({
                 <span>กรอบวงกลม</span>
               </button>
             </div>
+          )}
+
+          {/* Add Main Department Button (Admin / HR) */}
+          {canManageGlobalDepartments && (
+            <button
+              type="button"
+              onClick={() => {
+                setNewDeptCode(`DEPT-${String(departmentNodes.length + 1).padStart(2, '0')}`);
+                setNewDeptNameTh('');
+                setNewDeptNameEn('');
+                setNewDeptHeadTitle('');
+                setNewDeptLeaderName('');
+                setIsAddDeptModalOpen(true);
+              }}
+              className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#0F2C59] hover:bg-[#8B1E1E] text-white text-xs font-bold shadow-xs transition cursor-pointer"
+              title="เพิ่มกลุ่มงานหลักใหม่ในผังโครงสร้างองค์กร"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              <span>เพิ่มกลุ่มงานหลัก</span>
+            </button>
           )}
 
           {/* Save All to PostgreSQL Button */}
@@ -1704,11 +1845,16 @@ export const OfficialOrgChartView: React.FC<OfficialOrgChartViewProps> = ({
           )}
 
           {/* =====================================================================
-              LEVEL 3 & 4: 5 DEPARTMENTS (BLUE) + VERTICAL SUB-UNIT LISTS (GOLD)
+              LEVEL 3 & 4: DYNAMIC DEPARTMENTS (BLUE) + VERTICAL SUB-UNIT LISTS (GOLD)
               Connected via Orthogonal Horizontal Bus Line & Left-Side Vertical Trunks
              ===================================================================== */}
           <div className="w-full pt-0">
-            <div className="grid grid-cols-5 gap-4 items-start relative">
+            <div
+              className="grid gap-4 items-start relative w-full"
+              style={{
+                gridTemplateColumns: `repeat(${Math.max(1, departmentNodes.length)}, minmax(210px, 1fr))`
+              }}
+            >
               {departmentNodes.map((deptNode, deptIdx) => {
                 const subUnits = nodes
                   .filter(
@@ -2040,6 +2186,32 @@ export const OfficialOrgChartView: React.FC<OfficialOrgChartViewProps> = ({
                   </div>
                 )}
 
+                {editingNode.node_type === 'SUB_UNIT' && canManageGlobalDepartments && (
+                  <div className="sm:col-span-2">
+                    <label className="block text-xs font-bold text-slate-700 mb-1">
+                      ย้ายงานย่อยข้ามกลุ่มงาน (สังกัดกลุ่มงานหลัก)
+                    </label>
+                    <select
+                      value={editParentId}
+                      onChange={(e) => {
+                        const chosenParent = e.target.value;
+                        setEditParentId(chosenParent);
+                        const matchedDeptNode = departmentNodes.find((d) => d.id === chosenParent);
+                        if (matchedDeptNode?.department_id) {
+                          setEditDepartmentId(matchedDeptNode.department_id);
+                        }
+                      }}
+                      className="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm text-slate-900 bg-white focus:outline-none focus:border-sky-600"
+                    >
+                      {departmentNodes.map((dn) => (
+                        <option key={dn.id} value={dn.id}>
+                          {dn.title_th}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
+
                 <div>
                   <label className="block text-xs font-bold text-slate-700 mb-1">
                     ชื่อ-นามสกุล ผู้บริหาร / หัวหน้างาน
@@ -2272,7 +2444,8 @@ export const OfficialOrgChartView: React.FC<OfficialOrgChartViewProps> = ({
               <div className="flex items-center justify-between pt-3 border-t border-slate-200">
                 {editingNode.node_type === 'SUB_UNIT' &&
                 (currentUser.role_code === 'SUPER_ADMIN' ||
-                  currentUser.role_code === 'DEPUTY_ADMIN') ? (
+                  currentUser.role_code === 'DEPUTY_ADMIN' ||
+                  canManageGlobalDepartments) ? (
                   <button
                     type="button"
                     onClick={() => handleDeleteSubUnit(editingNode)}
@@ -2280,6 +2453,25 @@ export const OfficialOrgChartView: React.FC<OfficialOrgChartViewProps> = ({
                   >
                     <Trash2 className="w-3.5 h-3.5" />
                     <span>ลบกล่องงานนี้</span>
+                  </button>
+                ) : editingNode.node_type === 'DEPARTMENT' &&
+                  editingNode.department_id &&
+                  canManageGlobalDepartments &&
+                  departmentNodes.length > 1 ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const fallbackTarget = departments.find(
+                        (d) => d.id !== editingNode.department_id
+                      );
+                      setDissolveDeptNode(editingNode);
+                      setDissolveReassignDeptId(fallbackTarget?.id || '');
+                      setDissolveReasonText('ปรับปรุงโครงสร้างการบริหารงานวิทยาลัยฯ');
+                    }}
+                    className="px-3 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    <span>ลบ/ยุบกลุ่มงานหลักนี้</span>
                   </button>
                 ) : (
                   <div />
@@ -2554,6 +2746,185 @@ export const OfficialOrgChartView: React.FC<OfficialOrgChartViewProps> = ({
                 </div>
               )}
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* =====================================================================
+          MODAL 4: ADD NEW DEPARTMENT (Admin / HR)
+         ===================================================================== */}
+      {isAddDeptModalOpen && (
+        <div className="no-print fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white border border-slate-200 rounded-2xl max-w-md w-full p-6 shadow-2xl space-y-4">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <div>
+                <span className="text-xs font-bold text-sky-800 bg-sky-50 px-2.5 py-0.5 rounded-md border border-sky-200">
+                  ปรับโครงสร้างกลุ่มงานหลัก
+                </span>
+                <h3 className="text-base font-bold text-slate-900 mt-1">
+                  เพิ่มกลุ่มงานหลักใหม่ในผังองค์กร
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsAddDeptModalOpen(false)}
+                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <form onSubmit={handleCreateDepartment} className="space-y-3 text-xs">
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">รหัสกลุ่มงาน</label>
+                <input
+                  type="text"
+                  required
+                  value={newDeptCode}
+                  onChange={(e) => setNewDeptCode(e.target.value)}
+                  className="w-full px-3 py-2 border border-slate-300 rounded-xl font-mono text-slate-900"
+                />
+              </div>
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">
+                  ชื่อกลุ่มงานหลัก (ภาษาไทย)
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={newDeptNameTh}
+                  onChange={(e) => setNewDeptNameTh(e.target.value)}
+                  placeholder="เช่น 6. กลุ่มงานพัฒนาวิชาชีพและนวัตกรรม"
+                  className="w-full px-3 py-2 border border-slate-300 rounded-xl text-slate-900"
+                />
+              </div>
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">
+                  ชื่อภาษาอังกฤษ (ถ้ามี)
+                </label>
+                <input
+                  type="text"
+                  value={newDeptNameEn}
+                  onChange={(e) => setNewDeptNameEn(e.target.value)}
+                  className="w-full px-3 py-2 border border-slate-300 rounded-xl text-slate-900"
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">หัวหน้ากลุ่มงาน</label>
+                  <input
+                    type="text"
+                    value={newDeptLeaderName}
+                    onChange={(e) => setNewDeptLeaderName(e.target.value)}
+                    placeholder="ชื่อ-สกุล"
+                    className="w-full px-3 py-2 border border-slate-300 rounded-xl text-slate-900"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">ตำแหน่ง</label>
+                  <input
+                    type="text"
+                    value={newDeptHeadTitle}
+                    onChange={(e) => setNewDeptHeadTitle(e.target.value)}
+                    placeholder="หัวหน้ากลุ่มงาน..."
+                    className="w-full px-3 py-2 border border-slate-300 rounded-xl text-slate-900"
+                  />
+                </div>
+              </div>
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setIsAddDeptModalOpen(false)}
+                  className="px-4 py-2 rounded-xl bg-slate-100 text-slate-700 font-bold"
+                >
+                  ยกเลิก
+                </button>
+                <button
+                  type="submit"
+                  disabled={creatingDept}
+                  className="px-4 py-2 rounded-xl bg-[#0F2C59] hover:bg-[#8B1E1E] text-white font-bold"
+                >
+                  {creatingDept ? 'กำลังเพิ่ม...' : 'เพิ่มกลุ่มงานหลัก'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* =====================================================================
+          MODAL 5: DISSOLVE / DELETE DEPARTMENT & REASSIGN SUB-UNITS
+         ===================================================================== */}
+      {dissolveDeptNode && (
+        <div className="no-print fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white border border-rose-200 rounded-2xl max-w-md w-full p-6 shadow-2xl space-y-4">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <div>
+                <span className="text-xs font-bold text-rose-700 bg-rose-50 px-2.5 py-0.5 rounded-md border border-rose-200">
+                  ยุบ / ลบกลุ่มงานหลักอย่างปลอดภัย
+                </span>
+                <h3 className="text-base font-bold text-slate-900 mt-1">
+                  {dissolveDeptNode.title_th}
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setDissolveDeptNode(null)}
+                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <form onSubmit={handleConfirmDissolveDepartment} className="space-y-3 text-xs">
+              <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-900">
+                งานย่อยทั้งหมด โมดูลงาน และบุคลากรในกลุ่มงานนี้จะถูกโอนย้ายไปยังกลุ่มงานปลายทางที่เลือกทันทีโดยข้อมูลไม่สูญหาย
+              </div>
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">
+                  เลือกกลุ่มงานปลายทางที่รับโอนย้ายงานทั้งหมด
+                </label>
+                <select
+                  required
+                  value={dissolveReassignDeptId}
+                  onChange={(e) => setDissolveReassignDeptId(e.target.value)}
+                  className="w-full px-3 py-2 border border-slate-300 rounded-xl bg-white text-slate-900 font-semibold"
+                >
+                  {departments
+                    .filter((d) => d.id !== dissolveDeptNode.department_id)
+                    .map((d) => (
+                      <option key={d.id} value={d.id}>
+                        {d.code}: {d.name_th}
+                      </option>
+                    ))}
+                </select>
+              </div>
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">เหตุผล / คำสั่งปรับโครงสร้าง</label>
+                <input
+                  type="text"
+                  value={dissolveReasonText}
+                  onChange={(e) => setDissolveReasonText(e.target.value)}
+                  className="w-full px-3 py-2 border border-slate-300 rounded-xl text-slate-900"
+                />
+              </div>
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setDissolveDeptNode(null)}
+                  className="px-4 py-2 rounded-xl bg-slate-100 text-slate-700 font-bold"
+                >
+                  ยกเลิก
+                </button>
+                <button
+                  type="submit"
+                  disabled={dissolvingDeptLoading || !dissolveReassignDeptId}
+                  className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold"
+                >
+                  {dissolvingDeptLoading ? 'กำลังโอนย้าย...' : 'ยืนยันยุบกลุ่มงาน'}
+                </button>
+              </div>
+            </form>
           </div>
         </div>
       )}

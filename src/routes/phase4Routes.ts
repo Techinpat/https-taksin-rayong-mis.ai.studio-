@@ -47,6 +47,11 @@ import {
   dbListStudents
 } from '../db/pgRepository.ts';
 import { maskCitizenId } from '../services/pdpaService.ts';
+import {
+  getCurrentThaiAcademicYear,
+  getCurrentThaiSemester
+} from '../utils/academicFiscalCalendar.ts';
+import { getActiveAcademicFiscalCalendar } from './academicCalendarAndDeptRoutes.ts';
 
 export interface Phase4RouterDependencies {
   getDepartments: () => Promise<Department[]>;
@@ -183,8 +188,9 @@ export function createPhase4Router(deps: Phase4RouterDependencies) {
           error: 'สิทธิ์ไม่เพียงพอ: เฉพาะผู้บริหารระดับสูง (Super Admin / Deputy Admin) เท่านั้นที่เข้าถึงแดชบอร์ดผู้บริหารได้'
         });
       }
-      const year = Number(req.query.year) || 2567;
-      const semester = (req.query.semester as string) || '2';
+      const cal = await getActiveAcademicFiscalCalendar().catch(() => null);
+      const year = Number(req.query.year) || cal?.activeAcademicYearBe || getCurrentThaiAcademicYear();
+      const semester = (req.query.semester as string) || cal?.activeSemester || getCurrentThaiSemester();
       const kpiData = await computeLiveExecutiveKpi(year, semester);
       res.json({ success: true, data: kpiData });
     } catch (err) {
@@ -201,8 +207,9 @@ export function createPhase4Router(deps: Phase4RouterDependencies) {
           error: 'สิทธิ์ไม่เพียงพอ: เฉพาะผู้บริหารระดับสูงเท่านั้นที่ออกรายงานสรุปผู้บริหารได้'
         });
       }
-      const year = Number(req.query.year) || 2567;
-      const semester = (req.query.semester as string) || '2';
+      const cal = await getActiveAcademicFiscalCalendar().catch(() => null);
+      const year = Number(req.query.year) || cal?.activeAcademicYearBe || getCurrentThaiAcademicYear();
+      const semester = (req.query.semester as string) || cal?.activeSemester || getCurrentThaiSemester();
       const kpi = await computeLiveExecutiveKpi(year, semester);
       res.json({
         success: true,
