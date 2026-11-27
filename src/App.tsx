@@ -111,6 +111,7 @@ import { FeeBillingManagementView } from './components/finance/FeeBillingManagem
 import { ResearchAlumniDormitoryView } from './components/research-alumni/ResearchAlumniDormitoryView.tsx';
 import { AcademicTimetableSubstituteView } from './components/academic/AcademicTimetableSubstituteView.tsx';
 import { AcademicFiscalCalendarModule } from './components/AcademicFiscalCalendarModule.tsx';
+import { CentralVehicleManagementView } from './components/CentralVehicleManagementView.tsx';
 import {
   ExternalAppIframeView,
   ExternalModulesManagerView,
@@ -1257,11 +1258,14 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({
   onSelectCampus,
   showToast
 }) => {
+  const centralVehicleExternalMeta =
+    externalModules.find((m) => m.id === 'central_vehicle_management') ||
+    DEFAULT_EXTERNAL_MODULES_LIST[0];
+
   const activeExternalModule =
-    externalModules.find((m) => m.id === effectiveTab) ||
-    (effectiveTab === 'central_vehicle_management'
-      ? DEFAULT_EXTERNAL_MODULES_LIST[0]
-      : undefined);
+    effectiveTab === 'central_vehicle_management'
+      ? undefined
+      : externalModules.find((m) => m.id === effectiveTab);
 
   return (
   <>
@@ -1430,6 +1434,20 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
             {effectiveTab === 'meeting_room_booking' && (
               <MeetingRoomBookingView currentUser={effectiveUser} onShowToast={showToast} />
+            )}
+
+            {effectiveTab === 'central_vehicle_management' && (
+              <CentralVehicleManagementView
+                currentUser={effectiveUser}
+                departments={departments}
+                externalModule={centralVehicleExternalMeta}
+                onManageExternalModules={
+                  allowedTabs.includes('external_modules_manager')
+                    ? () => setActiveTab('external_modules_manager')
+                    : undefined
+                }
+                onShowToast={showToast}
+              />
             )}
 
             {effectiveTab === 'vehicle_booking' && (

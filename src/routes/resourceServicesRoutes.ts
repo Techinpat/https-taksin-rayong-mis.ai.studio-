@@ -92,6 +92,7 @@ export type VehicleBookingStatus = 'PENDING' | 'APPROVED' | 'IN_USE' | 'COMPLETE
 export interface VehicleBooking {
   id: string;
   booking_code: string;
+  request_type?: 'OFFICIAL_VEHICLE' | 'VIP_COURTESY_CAR';
   vehicle_id: string;
   vehicle_name: string;
   plate_number: string;
@@ -103,9 +104,13 @@ export interface VehicleBooking {
   departure_datetime: string; // ISO or YYYY-MM-DDTHH:mm
   return_datetime: string;
   passenger_count: number;
+  passenger_names?: string[];
   department_name: string;
   requester_id: string;
   requester_name: string;
+  requester_position?: string;
+  requester_email?: string;
+  requester_phone?: string;
   status: VehicleBookingStatus;
   approved_by?: string | null;
   approved_at?: string | null;
@@ -1138,68 +1143,122 @@ export function createResourceServicesRouter(deps: ResourceServicesRouterDeps) {
     if (!caller) return;
     try {
       const { vehicles, drivers, bookings } = await loadVehicleData();
-      const vehicleId = String(req.body?.vehicle_id || '').trim();
+      const rawVehicleId = String(req.body?.vehicle_id || 'AUTO_ASSIGN').trim() || 'AUTO_ASSIGN';
       const driverId = String(req.body?.driver_id || '').trim();
-      const permitDocNo = String(req.body?.permit_doc_no || '').trim();
+      const permitDocNo = String(req.body?.permit_doc_no || '').trim() || 'ขออนุญาตผ่านระบบ MIS';
       const destination = String(req.body?.destination || '').trim();
       const purpose = String(req.body?.purpose || '').trim();
       const departureDatetime = String(req.body?.departure_datetime || '').trim();
       const returnDatetime = String(req.body?.return_datetime || '').trim();
       const passengerCount = Math.max(1, Number(req.body?.passenger_count || 1));
+      const requestType: 'OFFICIAL_VEHICLE' | 'VIP_COURTESY_CAR' =
+        String(req.body?.request_type || '').toUpperCase() === 'VIP_COURTESY_CAR'
+          ? 'VIP_COURTESY_CAR'
+          : 'OFFICIAL_VEHICLE';
 
-      if (!vehicleId || !permitDocNo || !destination || !purpose || !departureDatetime || !returnDatetime) {
+      const requesterName = String(req.body?.requester_name || caller.full_name || '').trim() || caller.full_name;
+      const requesterPosition =
+        String(req.body?.requester_position || caller.position_title || caller.role?.name_th || '').trim() ||
+        'บุคลากรวิทยาลัย';
+      const departmentName =
+        String(req.body?.department_name || caller.department?.name_th || '').trim() ||
+        'กลุ่มงานบริหารทั่วไป';
+      const requesterEmail = String(req.body?.requester_email || caller.email || '').trim();
+      const requesterPhone = String(req.body?.requester_phone || caller.phone || '').trim();
+      const passengerNames: string[] = Array.isArray(req.body?.passenger_names)
+        ? req.body.passenger_names.map((n: unknown) => String(n || '').trim()).filter(Boolean)
+        : typeof req.body?.passenger_names === 'string'
+        ? req.body.passenger_names
+            .split(/\r?\n|,/)
+            .map((s: string) => s.trim())
+            .filter(Boolean)
+        : [];
+
+      if (!destination || !purpose || !departureDatetime || !returnDatetime) {
         return res.status(400).json({
           success: false,
-          error: 'กรุณากรอกข้อมูลรถ เลขที่หนังสือขออนุญาต จุดหมายปลายทาง วัตถุประสงค์ และวันเวลาไป-กลับให้ครบถ้วน'
+          error: 'กรุณากรอกสถานที่ไปราชการ วัตถุประสงค์ และวันเวลาไป-กลับให้ครบถ้วน'
         });
       }
       if (departureDatetime >= returnDatetime) {
         return res.status(400).json({ success: false, error: 'วันเวลากลับต้องมากกว่าวันเวลาออกเดินทาง' });
       }
 
-      const vehicle = vehicles.find((v) => v.id === vehicleId);
-      if (!vehicle) return res.status(404).json({ success: false, error: 'ไม่พบยานพาหนะที่เลือก' });
-
-      if (passengerCount > vehicle.seats) {
-        return res.status(400).json({
-          success: false,
-          error: `จำนวนผู้โดยสาร (${passengerCount} คน) เกินจำนวนที่นั่งของรถ (${vehicle.seats} ที่นั่ง)`
+      let vehicle: CollegeVehicleItem | undefined;
+      if (rawVehicleId === 'AUTO_ASSIGN') {
+        const preferredTypes =
+          requestType === 'VIP_COURTESY_CAR' ? ['SUV', 'VAN', 'PICKUP', 'BUS'] : ['VAN', 'SUV', 'PICKUP', 'BUS'];
+        const nonConflicting = vehicles.filter((v) => {
+          if (v.status === 'MAINTENANCE' || v.seats < passengerCount) return false;
+          const hasConflict = bookings.some(
+            (b) =>
+              b.vehicle_id === v.id &&
+              ['APPROVED', 'IN_USE', 'PENDING'].includes(b.status) &&
+              timeRangesOverlap(departureDatetime, returnDatetime, b.departure_datetime, b.return_datetime)
+          );
+          return !hasConflict;
         });
+        nonConflicting.sort(
+          (a, b) => preferredTypes.indexOf(a.vehicle_type) - preferredTypes.indexOf(b.vehicle_type)
+        );
+        vehicle = nonConflicting[0];
+      } else {
+        vehicle = vehicles.find((v) => v.id === rawVehicleId);
+        if (!vehicle) return res.status(404).json({ success: false, error: 'ไม่พบยานพาหนะที่เลือก' });
+
+        if (passengerCount > vehicle.seats) {
+          return res.status(400).json({
+            success: false,
+            error: `จำนวนผู้โดยสาร (${passengerCount} คน) เกินจำนวนที่นั่งของรถ (${vehicle.seats} ที่นั่ง)`
+          });
+        }
+
+        const conflict = bookings.find(
+          (b) =>
+            b.vehicle_id === vehicle!.id &&
+            ['APPROVED', 'IN_USE', 'PENDING'].includes(b.status) &&
+            timeRangesOverlap(departureDatetime, returnDatetime, b.departure_datetime, b.return_datetime)
+        );
+        if (conflict) {
+          return res.status(409).json({
+            success: false,
+            error: `รถทะเบียน ${vehicle.plate_number} มีคิวใช้งานทับซ้อนกับภารกิจ "${conflict.destination}" (${conflict.booking_code})`
+          });
+        }
       }
 
-      const driver = drivers.find((d) => d.id === (driverId || vehicle.default_driver_id)) || drivers[0];
+      const driver = vehicle
+        ? drivers.find((d) => d.id === (driverId || vehicle!.default_driver_id)) || drivers[0]
+        : null;
 
-      const conflict = bookings.find(
-        (b) =>
-          b.vehicle_id === vehicleId &&
-          ['APPROVED', 'IN_USE', 'PENDING'].includes(b.status) &&
-          timeRangesOverlap(departureDatetime, returnDatetime, b.departure_datetime, b.return_datetime)
-      );
-      if (conflict) {
-        return res.status(409).json({
-          success: false,
-          error: `รถทะเบียน ${vehicle.plate_number} มีคิวใช้งานทับซ้อนกับภารกิจ "${conflict.destination}" (${conflict.booking_code})`
-        });
-      }
-
+      const thaiYear = new Date().getFullYear() + 543;
       const now = new Date().toISOString();
       const newBooking: VehicleBooking = {
         id: `vb-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
-        booking_code: `VEH-2569-${String(bookings.length + 1).padStart(3, '0')}`,
-        vehicle_id: vehicle.id,
-        vehicle_name: vehicle.vehicle_name,
-        plate_number: vehicle.plate_number,
-        driver_id: driver.id,
-        driver_name: driver.full_name,
+        booking_code: `VEH-${thaiYear}-${String(bookings.length + 1).padStart(3, '0')}`,
+        request_type: requestType,
+        vehicle_id: vehicle ? vehicle.id : 'PENDING_ASSIGNMENT',
+        vehicle_name: vehicle
+          ? vehicle.vehicle_name
+          : requestType === 'VIP_COURTESY_CAR'
+          ? 'รถรับรอง (รอเจ้าหน้าที่จัดสรร)'
+          : 'รถยนต์ส่วนกลาง (รอเจ้าหน้าที่จัดสรร)',
+        plate_number: vehicle ? vehicle.plate_number : 'รอจัดสรรทะเบียน',
+        driver_id: driver ? driver.id : 'PENDING_DRIVER',
+        driver_name: driver ? driver.full_name : 'รอจัดสรรพนักงานขับรถ',
         permit_doc_no: permitDocNo,
         destination,
         purpose,
         departure_datetime: departureDatetime,
         return_datetime: returnDatetime,
         passenger_count: passengerCount,
-        department_name: caller.department?.name_th || 'กลุ่มงานวิชาการ',
+        passenger_names: passengerNames,
+        department_name: departmentName,
         requester_id: caller.id,
-        requester_name: caller.full_name,
+        requester_name: requesterName,
+        requester_position: requesterPosition,
+        requester_email: requesterEmail,
+        requester_phone: requesterPhone,
         status: 'PENDING',
         approved_by: null,
         approved_at: null,
@@ -1217,7 +1276,13 @@ export function createResourceServicesRouter(deps: ResourceServicesRouterDeps) {
         action: 'VEHICLE_BOOKING_REQUESTED',
         target_type: 'DATA_RECORD',
         target_id: newBooking.id,
-        details: { booking_code: newBooking.booking_code, plate: vehicle.plate_number, permit_doc_no: permitDocNo, destination },
+        details: {
+          booking_code: newBooking.booking_code,
+          request_type: requestType,
+          plate: newBooking.plate_number,
+          permit_doc_no: permitDocNo,
+          destination
+        },
         ip_address: req.ip || '127.0.0.1',
         user_agent: req.headers['user-agent'] || 'Web-Client',
         severity: 'INFO',
@@ -1227,7 +1292,9 @@ export function createResourceServicesRouter(deps: ResourceServicesRouterDeps) {
 
       return res.json({
         success: true,
-        message: `ยื่นคำขอใช้รถราชการ ${vehicle.plate_number} เรียบร้อยแล้ว (${newBooking.booking_code})`,
+        message: `ยื่นคำขออนุญาตใช้${
+          requestType === 'VIP_COURTESY_CAR' ? 'รถรับรอง' : 'รถยนต์ส่วนกลาง'
+        }เรียบร้อยแล้ว (${newBooking.booking_code})`,
         data: newBooking
       });
     } catch (err: any) {
@@ -1243,12 +1310,13 @@ export function createResourceServicesRouter(deps: ResourceServicesRouterDeps) {
       const nextStatus = String(req.body?.status || '').toUpperCase() as VehicleBookingStatus;
       const remark = String(req.body?.remark || '').trim();
       const assignedDriverId = req.body?.driver_id ? String(req.body.driver_id).trim() : null;
+      const assignedVehicleId = req.body?.vehicle_id ? String(req.body.vehicle_id).trim() : null;
 
       if (!['APPROVED', 'IN_USE', 'COMPLETED', 'REJECTED', 'CANCELLED'].includes(nextStatus)) {
         return res.status(400).json({ success: false, error: 'สถานะคำขอใช้รถไม่ถูกต้อง' });
       }
 
-      const { drivers, bookings } = await loadVehicleData();
+      const { vehicles, drivers, bookings } = await loadVehicleData();
       const idx = bookings.findIndex((b) => b.id === bookingId);
       if (idx === -1) return res.status(404).json({ success: false, error: 'ไม่พบคำขอใช้รถราชการ' });
 
@@ -1261,10 +1329,18 @@ export function createResourceServicesRouter(deps: ResourceServicesRouterDeps) {
         });
       }
 
-      const nextDriver = assignedDriverId ? drivers.find((d) => d.id === assignedDriverId) : null;
+      const nextVehicle = assignedVehicleId ? vehicles.find((v) => v.id === assignedVehicleId) : null;
+      const nextDriver = assignedDriverId
+        ? drivers.find((d) => d.id === assignedDriverId)
+        : nextVehicle
+        ? drivers.find((d) => d.id === nextVehicle.default_driver_id)
+        : null;
       const now = new Date().toISOString();
       const updated: VehicleBooking = {
         ...target,
+        vehicle_id: nextVehicle ? nextVehicle.id : target.vehicle_id,
+        vehicle_name: nextVehicle ? nextVehicle.vehicle_name : target.vehicle_name,
+        plate_number: nextVehicle ? nextVehicle.plate_number : target.plate_number,
         driver_id: nextDriver ? nextDriver.id : target.driver_id,
         driver_name: nextDriver ? nextDriver.full_name : target.driver_name,
         status: nextStatus,
