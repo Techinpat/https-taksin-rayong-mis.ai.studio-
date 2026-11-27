@@ -77,6 +77,33 @@ import { LineArchiveComplaintsView } from './components/line-archive/LineArchive
 import { SmartDressCodeCctvView } from './components/dress-code/SmartDressCodeCctvView.tsx';
 import { BackupRecoveryCenterView } from './components/backup/BackupRecoveryCenterView.tsx';
 import { SubjectClassroomModule } from './components/SubjectClassroomModule.tsx';
+import { AdmissionRecruitmentModule } from './components/AdmissionRecruitmentModule.tsx';
+import { SkillStandardTestingModule } from './components/SkillStandardTestingModule.tsx';
+import { TpqiQualificationModule } from './components/TpqiQualificationModule.tsx';
+import { VocationalStandardExamModule } from './components/VocationalStandardExamModule.tsx';
+import { IncubationCenterModule } from './components/IncubationCenterModule.tsx';
+import { InnovationManagementModule } from './components/InnovationManagementModule.tsx';
+import { InternshipManagementModule } from './components/InternshipManagementModule.tsx';
+import { EcertificateDiplomaModule } from './components/EcertificateDiplomaModule.tsx';
+import { RegistrarServiceRequestModule } from './components/RegistrarServiceRequestModule.tsx';
+import { FvtOrganizationModule } from './components/FvtOrganizationModule.tsx';
+import { StudentDisciplineModule } from './components/StudentDisciplineModule.tsx';
+import { RotcCadetsModule } from './components/RotcCadetsModule.tsx';
+import { ExternalCompetitionsModule } from './components/ExternalCompetitionsModule.tsx';
+import { GoodDeedsMeritModule } from './components/GoodDeedsMeritModule.tsx';
+import { QualityAssuranceModule } from './components/QualityAssuranceModule.tsx';
+import { NineStandardsVocationalModule } from './components/NineStandardsVocationalModule.tsx';
+import { NetworkSchoolsBridgeModule } from './components/NetworkSchoolsBridgeModule.tsx';
+import { RayongPaoNetworkModule } from './components/RayongPaoNetworkModule.tsx';
+import { RayongTeacherCoopModule } from './components/RayongTeacherCoopModule.tsx';
+import { VehicleGateAccessModule } from './components/VehicleGateAccessModule.tsx';
+import { CctvRequestModule } from './components/CctvRequestModule.tsx';
+import { CampusLayoutSimulationModule } from './components/CampusLayoutSimulationModule.tsx';
+import { FireSafetySystemModule } from './components/FireSafetySystemModule.tsx';
+import { OrganizationBehaviorScoreModule } from './components/OrganizationBehaviorScoreModule.tsx';
+import { Evaluation360Module } from './components/Evaluation360Module.tsx';
+import { ContractorProcurementModule } from './components/ContractorProcurementModule.tsx';
+import { ComplaintGrievanceModule } from './components/ComplaintGrievanceModule.tsx';
 import { StudentConductDisciplineView } from './components/student-affairs/StudentConductDisciplineView.tsx';
 import { SmartGateReconciliationView } from './components/student-affairs/SmartGateReconciliationView.tsx';
 import { ESarabanAuditTrailView } from './components/saraban/ESarabanAuditTrailView.tsx';
@@ -240,6 +267,33 @@ export function getAllowedTabsForUser(
         'project_lifecycle_budget',
         'qa_data_center',
         'smart_library',
+        'admission_recruitment',
+        'skill_standard_testing',
+        'tpqi_qualification',
+        'vocational_standard_exam',
+        'incubation_center',
+        'innovation_management',
+        'internship_management',
+        'ecertificate_diploma',
+        'registrar_service_request',
+        'fvt_organization',
+        'student_discipline',
+        'rotc_cadets',
+        'external_competitions',
+        'good_deeds_merit',
+        'quality_assurance_iqa',
+        'nine_standards_vocational',
+        'network_schools_bridge',
+        'rayong_pao_network',
+        'rayong_teacher_coop',
+        'vehicle_gate_access',
+        'cctv_request_pdpa',
+        'campus_layout_simulation',
+        'fire_safety_system',
+        'organization_behavior_score',
+        'evaluation_360',
+        'contractor_procurement',
+        'complaint_grievance_ita',
         'subject_classroom',
         'academic_timetable_sub',
         'teacher_evaluation_16',
@@ -306,6 +360,33 @@ export function getAllowedTabsForUser(
         'project_lifecycle_budget',
         'qa_data_center',
         'smart_library',
+        'admission_recruitment',
+        'skill_standard_testing',
+        'tpqi_qualification',
+        'vocational_standard_exam',
+        'incubation_center',
+        'innovation_management',
+        'internship_management',
+        'ecertificate_diploma',
+        'registrar_service_request',
+        'fvt_organization',
+        'student_discipline',
+        'rotc_cadets',
+        'external_competitions',
+        'good_deeds_merit',
+        'quality_assurance_iqa',
+        'nine_standards_vocational',
+        'network_schools_bridge',
+        'rayong_pao_network',
+        'rayong_teacher_coop',
+        'vehicle_gate_access',
+        'cctv_request_pdpa',
+        'campus_layout_simulation',
+        'fire_safety_system',
+        'organization_behavior_score',
+        'evaluation_360',
+        'contractor_procurement',
+        'complaint_grievance_ita',
         'subject_classroom',
         'academic_timetable_sub',
         'teacher_evaluation_16',
@@ -378,6 +459,33 @@ export function getAllowedTabsForUser(
         'project_lifecycle_budget',
         'qa_data_center',
         'smart_library',
+        'admission_recruitment',
+        'skill_standard_testing',
+        'tpqi_qualification',
+        'vocational_standard_exam',
+        'incubation_center',
+        'innovation_management',
+        'internship_management',
+        'ecertificate_diploma',
+        'registrar_service_request',
+        'fvt_organization',
+        'student_discipline',
+        'rotc_cadets',
+        'external_competitions',
+        'good_deeds_merit',
+        'quality_assurance_iqa',
+        'nine_standards_vocational',
+        'network_schools_bridge',
+        'rayong_pao_network',
+        'rayong_teacher_coop',
+        'vehicle_gate_access',
+        'cctv_request_pdpa',
+        'campus_layout_simulation',
+        'fire_safety_system',
+        'organization_behavior_score',
+        'evaluation_360',
+        'contractor_procurement',
+        'complaint_grievance_ita',
         'subject_classroom',
         'academic_timetable_sub',
         'teacher_evaluation_16',
@@ -431,6 +539,33 @@ export function getAllowedTabsForUser(
       'project_lifecycle_budget',
       'qa_data_center',
       'smart_library',
+      'admission_recruitment',
+      'skill_standard_testing',
+      'tpqi_qualification',
+      'vocational_standard_exam',
+      'incubation_center',
+      'innovation_management',
+      'internship_management',
+      'ecertificate_diploma',
+      'registrar_service_request',
+      'fvt_organization',
+      'student_discipline',
+      'rotc_cadets',
+      'external_competitions',
+      'good_deeds_merit',
+      'quality_assurance_iqa',
+      'nine_standards_vocational',
+      'network_schools_bridge',
+      'rayong_pao_network',
+      'rayong_teacher_coop',
+      'vehicle_gate_access',
+      'cctv_request_pdpa',
+      'campus_layout_simulation',
+      'fire_safety_system',
+      'organization_behavior_score',
+      'evaluation_360',
+      'contractor_procurement',
+      'complaint_grievance_ita',
       'subject_classroom',
       'academic_timetable_sub',
       'teacher_evaluation_16',
@@ -1404,6 +1539,114 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
             {effectiveTab === 'smart_library' && (
               <TrctSmartLibraryView currentUser={effectiveUser} onShowToast={showToast} />
+            )}
+
+            {effectiveTab === 'admission_recruitment' && (
+              <AdmissionRecruitmentModule currentUser={effectiveUser} onShowToast={showToast} />
+            )}
+
+            {effectiveTab === 'skill_standard_testing' && (
+              <SkillStandardTestingModule currentUser={effectiveUser} onShowToast={showToast} />
+            )}
+
+            {effectiveTab === 'tpqi_qualification' && (
+              <TpqiQualificationModule currentUser={effectiveUser} onShowToast={showToast} />
+            )}
+
+            {effectiveTab === 'vocational_standard_exam' && (
+              <VocationalStandardExamModule currentUser={effectiveUser} onShowToast={showToast} />
+            )}
+
+            {effectiveTab === 'incubation_center' && (
+              <IncubationCenterModule currentUser={effectiveUser} onShowToast={showToast} />
+            )}
+
+            {effectiveTab === 'innovation_management' && (
+              <InnovationManagementModule currentUser={effectiveUser} onShowToast={showToast} />
+            )}
+
+            {effectiveTab === 'internship_management' && (
+              <InternshipManagementModule currentUser={effectiveUser} onShowToast={showToast} />
+            )}
+
+            {effectiveTab === 'ecertificate_diploma' && (
+              <EcertificateDiplomaModule currentUser={effectiveUser} onShowToast={showToast} />
+            )}
+
+            {effectiveTab === 'registrar_service_request' && (
+              <RegistrarServiceRequestModule currentUser={effectiveUser} onShowToast={showToast} />
+            )}
+
+            {effectiveTab === 'fvt_organization' && (
+              <FvtOrganizationModule currentUser={effectiveUser} onShowToast={showToast} />
+            )}
+
+            {effectiveTab === 'student_discipline' && (
+              <StudentDisciplineModule currentUser={effectiveUser} onShowToast={showToast} />
+            )}
+
+            {effectiveTab === 'rotc_cadets' && (
+              <RotcCadetsModule currentUser={effectiveUser} onShowToast={showToast} />
+            )}
+
+            {effectiveTab === 'external_competitions' && (
+              <ExternalCompetitionsModule currentUser={effectiveUser} onShowToast={showToast} />
+            )}
+
+            {effectiveTab === 'good_deeds_merit' && (
+              <GoodDeedsMeritModule currentUser={effectiveUser} onShowToast={showToast} />
+            )}
+
+            {effectiveTab === 'quality_assurance_iqa' && (
+              <QualityAssuranceModule currentUser={effectiveUser} onShowToast={showToast} />
+            )}
+
+            {effectiveTab === 'nine_standards_vocational' && (
+              <NineStandardsVocationalModule currentUser={effectiveUser} onShowToast={showToast} />
+            )}
+
+            {effectiveTab === 'network_schools_bridge' && (
+              <NetworkSchoolsBridgeModule currentUser={effectiveUser} onShowToast={showToast} />
+            )}
+
+            {effectiveTab === 'rayong_pao_network' && (
+              <RayongPaoNetworkModule currentUser={effectiveUser} onShowToast={showToast} />
+            )}
+
+            {effectiveTab === 'rayong_teacher_coop' && (
+              <RayongTeacherCoopModule currentUser={effectiveUser} onShowToast={showToast} />
+            )}
+
+            {effectiveTab === 'vehicle_gate_access' && (
+              <VehicleGateAccessModule currentUser={effectiveUser} onShowToast={showToast} />
+            )}
+
+            {effectiveTab === 'cctv_request_pdpa' && (
+              <CctvRequestModule currentUser={effectiveUser} onShowToast={showToast} />
+            )}
+
+            {effectiveTab === 'campus_layout_simulation' && (
+              <CampusLayoutSimulationModule currentUser={effectiveUser} onShowToast={showToast} />
+            )}
+
+            {effectiveTab === 'fire_safety_system' && (
+              <FireSafetySystemModule currentUser={effectiveUser} onShowToast={showToast} />
+            )}
+
+            {effectiveTab === 'organization_behavior_score' && (
+              <OrganizationBehaviorScoreModule currentUser={effectiveUser} onShowToast={showToast} />
+            )}
+
+            {effectiveTab === 'evaluation_360' && (
+              <Evaluation360Module currentUser={effectiveUser} onShowToast={showToast} />
+            )}
+
+            {effectiveTab === 'contractor_procurement' && (
+              <ContractorProcurementModule currentUser={effectiveUser} onShowToast={showToast} />
+            )}
+
+            {effectiveTab === 'complaint_grievance_ita' && (
+              <ComplaintGrievanceModule currentUser={effectiveUser} onShowToast={showToast} />
             )}
 
             {effectiveTab === 'subject_classroom' && (

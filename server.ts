@@ -212,7 +212,7 @@ function setAuthCookie(res: Response, token: string) {
   const isProd = getEnvString('NODE_ENV') === 'production';
   res.cookie(AUTH_COOKIE_NAME, token, {
     httpOnly: true,
-    sameSite: isProd ? 'none' : 'lax',
+    sameSite: 'lax',
     secure: isProd,
     maxAge: 24 * 60 * 60 * 1000,
     path: '/'
@@ -509,7 +509,7 @@ app.use((_req: Request, res: Response, next: NextFunction) => {
     if (defaultFirewallConfig.security_headers_enabled) {
       res.setHeader(
         'Content-Security-Policy',
-        "default-src 'self' 'unsafe-inline' 'unsafe-eval' blob: data: https://*.googleapis.com https://*.gstatic.com https://*.google.com https://fonts.googleapis.com https://fonts.gstatic.com; script-src 'self' 'unsafe-inline' 'unsafe-eval' blob: https://*.googleapis.com https://*.gstatic.com https://*.google.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://*.googleapis.com; connect-src 'self' https: wss: ws: data: blob:; img-src 'self' data: blob: https:; font-src 'self' data: https://fonts.gstatic.com; frame-src 'self' https: http: data: blob:; child-src 'self' https: http: data: blob:; worker-src 'self' blob:;"
+        "default-src 'self' 'unsafe-inline' blob: data: https://*.googleapis.com https://*.gstatic.com https://*.google.com https://fonts.googleapis.com https://fonts.gstatic.com; script-src 'self' 'unsafe-inline' blob: https://*.googleapis.com https://*.gstatic.com https://*.google.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://*.googleapis.com; connect-src 'self' https: wss: ws: data: blob:; img-src 'self' data: blob: https:; font-src 'self' data: https://fonts.gstatic.com; frame-src 'self' https: http: data: blob:; child-src 'self' https: http: data: blob:; worker-src 'self' blob:;"
       );
       res.setHeader('X-Content-Type-Options', 'nosniff');
       res.setHeader('X-Frame-Options', 'SAMEORIGIN');
@@ -761,8 +761,49 @@ const PUBLIC_API_EXACT = new Set([
   '/api/smart-notifications/telegram-webhook'
 ]);
 
+// Strict Rate Limiter for /api/auth/student-login (Max 5 requests per 15 minutes per IP)
+const studentLoginAttempts = new Map<string, { count: number; resetAt: number }>();
+function checkStudentLoginRateLimit(ip: string): boolean {
+  const now = Date.now();
+  const windowMs = 15 * 60 * 1000;
+  const maxAttempts = 5;
+  const entry = studentLoginAttempts.get(ip);
+  if (!entry || now > entry.resetAt) {
+    studentLoginAttempts.set(ip, { count: 1, resetAt: now + windowMs });
+    return true;
+  }
+  if (entry.count >= maxAttempts) {
+    return false;
+  }
+  entry.count += 1;
+  return true;
+}
+
 app.use('/api', (req: Request, res: Response, next: NextFunction) => {
   const fullPath = `/api${req.path === '/' ? '' : req.path}`;
+
+  // Enforce Webhook Secret Header verification on public webhook endpoints
+  if (
+    fullPath === '/api/std02/webhook/receive' ||
+    fullPath === '/api/smart-notifications/telegram-webhook'
+  ) {
+    const telegramHeader = String(req.headers['x-telegram-bot-api-secret-token'] || '').trim();
+    const webhookHeader = String(req.headers['x-webhook-secret'] || '').trim();
+    const providedSecret = telegramHeader || webhookHeader;
+    const expectedSecret =
+      fullPath === '/api/smart-notifications/telegram-webhook'
+        ? String(process.env.TELEGRAM_WEBHOOK_SECRET || process.env.WEBHOOK_SECRET || '').trim()
+        : String(process.env.STD02_WEBHOOK_SECRET || process.env.WEBHOOK_SECRET || '').trim();
+
+    if (!providedSecret || (expectedSecret && providedSecret !== expectedSecret)) {
+      return res.status(403).json({
+        success: false,
+        error: 'Webhook Secret Header ไม่ถูกต้องหรือไม่ได้ระบุ (Invalid or Missing X-Webhook-Secret / X-Telegram-Bot-Api-Secret-Token)'
+      });
+    }
+    return next();
+  }
+
   if (PUBLIC_API_EXACT.has(fullPath) || fullPath.startsWith('/api/avatars/')) {
     return next();
   }
@@ -930,28 +971,18 @@ app.post('/api/auth/register', async (req: Request, res: Response) => {
       phone: String(phone || '').trim(),
       role_id: defaultStaffRole?.id || 'role-staff',
       department_id: department_id || null,
-      is_active: true
+      is_active: false // Security: require SUPER_ADMIN approval before activation
     });
-
-    const token = signJwt({
-      userId: newUser.id,
-      email: newUser.email,
-      username: newUser.username,
-      roleCode: newUser.role_code,
-      departmentId: newUser.department_id || null
-    });
-
-    setAuthCookie(res, token);
 
     await dbAddAuditLog({
       id: `log-reg-${Date.now()}`,
       user_id: newUser.id,
       user_name: newUser.full_name,
       user_role: newUser.role_code,
-      action: 'SELF_REGISTER_STAFF_USER',
+      action: 'SELF_REGISTER_PENDING_APPROVAL',
       target_type: 'PERMISSION_CHANGE',
       target_id: newUser.id,
-      details: { email: newUser.email, department_id: newUser.department_id, role_code: newUser.role_code },
+      details: { email: newUser.email, department_id: newUser.department_id, role_code: newUser.role_code, is_active: false },
       ip_address: req.ip || '127.0.0.1',
       user_agent: req.headers['user-agent'] || 'Web-Client',
       severity: 'INFO',
@@ -961,8 +992,8 @@ app.post('/api/auth/register', async (req: Request, res: Response) => {
 
     return res.status(201).json({
       success: true,
-      message: `ลงทะเบียนบัญชี ${newUser.full_name} สำเร็จแล้ว`,
-      token,
+      pending_approval: true,
+      message: `ลงทะเบียนบัญชี ${newUser.full_name} สำเร็จแล้ว กรุณารอผู้ดูแลระบบ (SUPER_ADMIN) อนุมัติเปิดใช้งานก่อนเข้าสู่ระบบ`,
       data: newUser
     });
   } catch (err) {
@@ -972,6 +1003,13 @@ app.post('/api/auth/register', async (req: Request, res: Response) => {
 
 app.post('/api/auth/student-login', async (req: Request, res: Response) => {
   try {
+    const clientIp = req.ip || req.socket.remoteAddress || '127.0.0.1';
+    if (!checkStudentLoginRateLimit(clientIp)) {
+      return res.status(429).json({
+        success: false,
+        error: 'มีการพยายามเข้าสู่ระบบเกินกำหนด (สูงสุด 5 ครั้งต่อ 15 นาที) กรุณารอสักครู่แล้วลองใหม่อีกครั้ง'
+      });
+    }
     const studentCode = String(req.body?.student_code || '').trim();
     const credential = String(req.body?.credential || req.body?.citizen_id || req.body?.birth_date || '').trim();
     const loginType: 'STUDENT' | 'PARENT' = req.body?.login_type === 'PARENT' ? 'PARENT' : 'STUDENT';

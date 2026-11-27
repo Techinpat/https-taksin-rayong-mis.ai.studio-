@@ -8,12 +8,22 @@
 
 import crypto from 'crypto';
 import type { Request } from 'express';
-import { getEnvStringOrDefault } from './envHelper.ts';
 
-const JWT_SECRET = getEnvStringOrDefault(
-  'JWT_SECRET',
-  'Taksin-Rayong-PAO-MIS-JWT-Master-Secret-2026-Production-Key'
-);
+function resolveJwtSecret(): string {
+  const envSecret = String(process.env.JWT_SECRET || '').trim();
+  if (envSecret) {
+    return envSecret;
+  }
+  if (process.env.NODE_ENV === 'production') {
+    throw new Error(
+      '[SECURITY FATAL] process.env.JWT_SECRET is required in production mode. Refusing to start with an insecure fallback key.'
+    );
+  }
+  // Ephemeral random secret for local development only (never hardcoded)
+  return crypto.randomBytes(32).toString('hex');
+}
+
+const JWT_SECRET = resolveJwtSecret();
 
 export const AUTH_COOKIE_NAME = 'trct_auth_token';
 

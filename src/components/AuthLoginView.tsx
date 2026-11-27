@@ -150,9 +150,17 @@ export const AuthLoginView: React.FC<AuthLoginViewProps> = ({ onAuthenticated })
         throw new Error(json.error || 'เข้าสู่ระบบไม่สำเร็จ');
       }
 
-      if (json.token) {
-        window.localStorage.setItem(AUTH_TOKEN_STORAGE_KEY, json.token);
+      if (json.pending_approval) {
+        setInfoMessage(
+          json.message ||
+            'ลงทะเบียนสำเร็จแล้ว กรุณารอผู้ดูแลระบบ (SUPER_ADMIN) อนุมัติเปิดใช้งานก่อนเข้าสู่ระบบ'
+        );
+        setStaffSubMode('login');
+        return;
       }
+
+      // Rely on HttpOnly; SameSite=Lax Cookie set by server; clear any legacy localStorage token
+      window.localStorage.removeItem(AUTH_TOKEN_STORAGE_KEY);
       onAuthenticated(json.data);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'เกิดข้อผิดพลาดในการเข้าสู่ระบบ');
@@ -192,9 +200,8 @@ export const AuthLoginView: React.FC<AuthLoginViewProps> = ({ onAuthenticated })
         throw new Error(json.error || 'รหัสนักศึกษา หรือเลขบัตรประชาชน/วันเกิดไม่ถูกต้อง');
       }
 
-      if (json.token) {
-        window.localStorage.setItem(AUTH_TOKEN_STORAGE_KEY, json.token);
-      }
+      // Rely on HttpOnly; SameSite=Lax Cookie set by server; clear any legacy localStorage token
+      window.localStorage.removeItem(AUTH_TOKEN_STORAGE_KEY);
       onAuthenticated({
         ...json.data,
         role_code: 'STUDENT',
@@ -237,9 +244,8 @@ export const AuthLoginView: React.FC<AuthLoginViewProps> = ({ onAuthenticated })
         throw new Error(json.error || 'เลขประจำตัวนักเรียน หรือเลขบัตรประชาชน/วันเกิดไม่ถูกต้อง');
       }
 
-      if (json.token) {
-        window.localStorage.setItem(AUTH_TOKEN_STORAGE_KEY, json.token);
-      }
+      // Rely on HttpOnly; SameSite=Lax Cookie set by server; clear any legacy localStorage token
+      window.localStorage.removeItem(AUTH_TOKEN_STORAGE_KEY);
       onAuthenticated({
         ...json.data,
         role_code: 'PARENT',
@@ -269,9 +275,17 @@ export const AuthLoginView: React.FC<AuthLoginViewProps> = ({ onAuthenticated })
         throw new Error(json.error || 'ไม่สามารถเปิดโหมดทดลองใช้งานระบบได้');
       }
 
-      if (json.token) {
-        window.localStorage.setItem(AUTH_TOKEN_STORAGE_KEY, json.token);
+      if (json.pending_approval) {
+        setInfoMessage(
+          json.message ||
+            'ลงทะเบียนสำเร็จแล้ว กรุณารอผู้ดูแลระบบ (SUPER_ADMIN) อนุมัติเปิดใช้งานก่อนเข้าสู่ระบบ'
+        );
+        setStaffSubMode('login');
+        return;
       }
+
+      // Rely on HttpOnly; SameSite=Lax Cookie set by server; clear any legacy localStorage token
+      window.localStorage.removeItem(AUTH_TOKEN_STORAGE_KEY);
       onAuthenticated(json.data);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'เกิดข้อผิดพลาดในการเข้าสู่โหมดทดลองใช้งาน');
@@ -319,9 +333,17 @@ export const AuthLoginView: React.FC<AuthLoginViewProps> = ({ onAuthenticated })
         throw new Error(json.error || 'ลงทะเบียนผู้ใช้งานไม่สำเร็จ');
       }
 
-      if (json.token) {
-        window.localStorage.setItem(AUTH_TOKEN_STORAGE_KEY, json.token);
+      if (json.pending_approval) {
+        setInfoMessage(
+          json.message ||
+            'ลงทะเบียนสำเร็จแล้ว กรุณารอผู้ดูแลระบบ (SUPER_ADMIN) อนุมัติเปิดใช้งานก่อนเข้าสู่ระบบ'
+        );
+        setStaffSubMode('login');
+        return;
       }
+
+      // Rely on HttpOnly; SameSite=Lax Cookie set by server; clear any legacy localStorage token
+      window.localStorage.removeItem(AUTH_TOKEN_STORAGE_KEY);
       onAuthenticated(json.data);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'เกิดข้อผิดพลาดในการลงทะเบียน');
