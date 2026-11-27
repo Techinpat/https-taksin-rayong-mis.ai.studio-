@@ -101,6 +101,11 @@ export const ExecutiveDashboardView: React.FC<ExecutiveDashboardViewProps> = ({
     }
   };
 
+  const totalAssetsCount = Number(kpi.asset_maintenance_status?.total_assets) || 0;
+  const normalAssetsCount = Number(kpi.asset_maintenance_status?.normal_count) || 0;
+  const assetReadinessPercent =
+    totalAssetsCount > 0 ? ((normalAssetsCount / totalAssetsCount) * 100).toFixed(1) : '0';
+
   return (
     <div className="space-y-6">
       {/* Executive Header & Controls */}
@@ -289,7 +294,7 @@ export const ExecutiveDashboardView: React.FC<ExecutiveDashboardViewProps> = ({
           </div>
           <div className="flex items-baseline gap-2">
             <span className="text-2xl font-bold text-slate-900 tracking-tight">
-              {((kpi.asset_maintenance_status.normal_count / kpi.asset_maintenance_status.total_assets) * 100).toFixed(1)}%
+              {assetReadinessPercent}%
             </span>
             <span className="text-xs text-slate-500">พร้อมใช้งานปกติ</span>
           </div>
@@ -539,7 +544,7 @@ export const ExecutiveDashboardView: React.FC<ExecutiveDashboardViewProps> = ({
                     <strong>มาตรฐานวิชาชีพ 7 สาขา EEC:</strong> นักศึกษาผ่านเกณฑ์มาตรฐาน V-NET เฉลี่ยร้อยละ 93.8% และสอบผ่านมาตรฐานคุณวุฒิวิชาชีพ TPQI ร้อยละ 91.0%
                   </li>
                   <li>
-                    <strong>ความพร้อมครุภัณฑ์การศึกษา:</strong> อุปกรณ์เครื่องมือปฏิบัติการพร้อมใช้งานร้อยละ {((kpi.asset_maintenance_status.normal_count / kpi.asset_maintenance_status.total_assets) * 100).toFixed(1)}% อยู่ระหว่างซ่อมบำรุงเชิงป้องกัน {kpi.asset_maintenance_status.maintenance_pending_count + kpi.asset_maintenance_status.repairing_count} รายการ
+                    <strong>ความพร้อมครุภัณฑ์การศึกษา:</strong> อุปกรณ์เครื่องมือปฏิบัติการพร้อมใช้งานร้อยละ {assetReadinessPercent}% อยู่ระหว่างซ่อมบำรุงเชิงป้องกัน {kpi.asset_maintenance_status.maintenance_pending_count + kpi.asset_maintenance_status.repairing_count} รายการ
                   </li>
                 </ul>
               </div>
