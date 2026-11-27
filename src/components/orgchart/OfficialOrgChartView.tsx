@@ -1555,13 +1555,13 @@ export const OfficialOrgChartView: React.FC<OfficialOrgChartViewProps> = ({
                   </button>
                 )}
 
-                <div className="text-xs font-bold text-[#065f46] whitespace-nowrap">
+                <div className="text-sm font-bold text-[#065f46] whitespace-nowrap">
                   {topExecNode.title_th}
                 </div>
-                <div className="text-sm sm:text-base font-extrabold text-[#064e3b] mt-0.5">
+                <div className="text-sm sm:text-base font-bold text-[#064e3b] mt-0.5">
                   {topExecNode.leader_name || 'นางสาวสุปราณี เสาวคนธ์'}
                 </div>
-                <div className="text-xs sm:text-sm font-bold text-[#047857]">
+                <div className="text-[13px] font-normal text-[#047857]">
                   ({topExecNode.leader_position || topExecNode.subtitle_th || 'รักษาการในตำแหน่งผู้อำนวยการสถานศึกษา'})
                 </div>
 
@@ -1586,10 +1586,10 @@ export const OfficialOrgChartView: React.FC<OfficialOrgChartViewProps> = ({
                         )}
                       </div>
                       <div>
-                        <div className="text-xs sm:text-sm font-extrabold text-slate-900">
+                        <div className="text-sm font-bold text-slate-900">
                           {topExecNode.leader_name || 'นางสาวสุปราณี เสาวคนธ์'}
                         </div>
-                        <div className="text-xs font-semibold text-emerald-900">
+                        <div className="text-[13px] font-normal text-emerald-900">
                           {topExecNode.leader_position || 'รักษาการในตำแหน่งผู้อำนวยการสถานศึกษา'}
                         </div>
                         {canUserEditNode(topExecNode).canUpload && (
@@ -1651,7 +1651,7 @@ export const OfficialOrgChartView: React.FC<OfficialOrgChartViewProps> = ({
                     </button>
                   )}
 
-                  <div className="text-xs sm:text-sm font-bold text-center tracking-wide pr-4">
+                  <div className="text-sm sm:text-base font-bold text-center tracking-wide pr-4">
                     {staffUnitNode.title_th}
                   </div>
 
@@ -1675,10 +1675,10 @@ export const OfficialOrgChartView: React.FC<OfficialOrgChartViewProps> = ({
                         )}
                       </div>
                       <div className="text-left min-w-0">
-                        <div className="text-xs font-bold text-white truncate">
+                        <div className="text-[13px] font-normal text-white truncate">
                           {staffUnitNode.leader_name}
                         </div>
-                        <div className="text-[11px] text-sky-200 truncate">
+                        <div className="text-[10px] font-normal text-sky-200 truncate">
                           {staffUnitNode.leader_position}
                         </div>
                         {canUserEditNode(staffUnitNode).canUpload && (
@@ -1764,7 +1764,7 @@ export const OfficialOrgChartView: React.FC<OfficialOrgChartViewProps> = ({
                         </button>
                       )}
 
-                      <div className="text-xs sm:text-[13px] font-extrabold text-center leading-snug pr-4">
+                      <div className="text-sm sm:text-base font-bold text-center leading-snug pr-4">
                         {deptNode.title_th}
                       </div>
 
@@ -1788,10 +1788,10 @@ export const OfficialOrgChartView: React.FC<OfficialOrgChartViewProps> = ({
                             )}
                           </div>
                           <div className="text-left min-w-0">
-                            <div className="text-xs font-bold text-white leading-tight">
+                            <div className="text-[13px] font-normal text-white leading-tight">
                               {deptNode.leader_name || 'รอระบุหัวหน้ากลุ่มงาน'}
                             </div>
-                            <div className="text-[11px] text-sky-100 leading-tight mt-0.5">
+                            <div className="text-[10px] font-normal text-sky-100 leading-tight mt-0.5">
                               {deptNode.leader_position || 'หัวหน้ากลุ่มงาน'}
                             </div>
                             {deptPerms.canUpload && (
@@ -1853,7 +1853,7 @@ export const OfficialOrgChartView: React.FC<OfficialOrgChartViewProps> = ({
                                   {subPerms.canReorder && (
                                     <GripVertical className="no-print w-3.5 h-3.5 text-amber-700/70 shrink-0 mt-0.5 cursor-grab active:cursor-grabbing" />
                                   )}
-                                  <span className="text-xs font-bold text-[#78350f] leading-snug">
+                                  <span className="text-[13px] font-normal text-[#78350f] leading-snug">
                                     {subNode.title_th}
                                   </span>
                                 </div>
@@ -1896,17 +1896,17 @@ export const OfficialOrgChartView: React.FC<OfficialOrgChartViewProps> = ({
                                       )}
                                     </div>
                                     <div className="min-w-0 text-left">
-                                      <div className="text-[11px] font-extrabold text-slate-900 leading-tight">
+                                      <div className="text-[10px] font-normal text-slate-900 leading-tight">
                                         {subNode.leader_name || 'รอระบุหัวหน้างาน'}
                                       </div>
-                                      <div className="text-[10px] font-semibold text-amber-900 leading-tight">
+                                      <div className="text-[9px] font-normal text-amber-900 leading-tight">
                                         {subNode.leader_position || `หัวหน้า${subNode.title_th}`}
                                       </div>
                                       {subPerms.canUpload && (
                                         <button
                                           type="button"
                                           onClick={(e) => handleQuickPhotoButtonClick(subNode, e)}
-                                          className="no-print mt-0.5 inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-amber-600/90 hover:bg-amber-700 text-white text-[9px] font-bold transition cursor-pointer"
+                                          className="no-print mt-0.5 inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-amber-600/90 hover:bg-amber-700 text-white text-[9px] font-normal transition cursor-pointer"
                                         >
                                           <Upload className="w-2.5 h-2.5" />
                                           <span>
@@ -1943,10 +1943,10 @@ export const OfficialOrgChartView: React.FC<OfficialOrgChartViewProps> = ({
                                               )}
                                             </div>
                                             <div className="min-w-0 text-left">
-                                              <div className="text-[11px] font-bold text-slate-800 leading-tight">
+                                              <div className="text-[10px] font-normal text-slate-800 leading-tight">
                                                 {st.full_name}
                                               </div>
-                                              <div className="text-[10px] text-slate-600 leading-tight">
+                                              <div className="text-[9px] font-normal text-slate-600 leading-tight">
                                                 {st.position_title || 'เจ้าหน้าที่ปฏิบัติงาน'}
                                               </div>
                                             </div>

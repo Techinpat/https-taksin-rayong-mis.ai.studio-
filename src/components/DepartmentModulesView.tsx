@@ -306,7 +306,7 @@ export const DepartmentModulesView: React.FC<DepartmentModulesViewProps> = ({
                               </span>
                             </div>
 
-                            <h4 className="text-sm font-bold text-slate-900 leading-snug">
+                            <h4 className="text-[13px] font-normal text-slate-800 leading-snug">
                               {mod.name_th}
                             </h4>
                             <p className="text-xs text-slate-600 mt-1.5 line-clamp-2 leading-relaxed">
