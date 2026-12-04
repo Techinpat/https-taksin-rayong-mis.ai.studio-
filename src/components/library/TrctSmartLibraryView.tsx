@@ -50,9 +50,12 @@ import {
   History,
   ScanLine,
   ShieldCheck,
-  Users
+  Users,
+  Radio
 } from 'lucide-react';
 import { EnrichedAuthUser } from '../AuthLoginView.tsx';
+import { LibraryGateWorkspace } from './LibraryGateWorkspace.tsx';
+import { isLibraryAdminOrLibrarian } from '../../lib/supabaseClient.ts';
 import {
   COLLEGE_LOGO_SRC,
   PAO_RAYONG_LOGO_SRC,
@@ -1029,6 +1032,10 @@ export const TrctSmartLibraryView: React.FC<TrctSmartLibraryViewProps> = ({
 }) => {
   const [libraryState, setLibraryState] = useState<TrctSmartLibraryState>(
     DEFAULT_SMART_LIBRARY_STATE
+  );
+  const canManageGateConsole = useMemo(() => isLibraryAdminOrLibrarian(currentUser), [currentUser]);
+  const [libraryWorkspace, setLibraryWorkspace] = useState<'GATE_CONSOLE' | 'SLIMS_CLASSIC'>(() =>
+    isLibraryAdminOrLibrarian(currentUser) ? 'GATE_CONSOLE' : 'SLIMS_CLASSIC'
   );
   const [activeSubTab, setActiveSubTab] = useState<SlimsSubModuleTab>('OPAC_SEARCH');
   const [sharedStudents, setSharedStudents] = useState<any[]>([]);
@@ -2637,7 +2644,10 @@ export const TrctSmartLibraryView: React.FC<TrctSmartLibraryViewProps> = ({
               <div className="flex items-center gap-2.5 flex-wrap shrink-0">
                 <button
                   type="button"
-                  onClick={() => setActiveSubTab('BIBLIOGRAPHY_CATALOGING')}
+                  onClick={() => {
+                    setLibraryWorkspace('SLIMS_CLASSIC');
+                    setActiveSubTab('BIBLIOGRAPHY_CATALOGING');
+                  }}
                   className="px-4 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-[#0F2C59] text-xs font-extrabold flex items-center gap-2 shadow-sm transition cursor-pointer"
                 >
                   <Plus className="w-4 h-4" />
@@ -2715,9 +2725,54 @@ export const TrctSmartLibraryView: React.FC<TrctSmartLibraryViewProps> = ({
       </div>
 
       {/* =====================================================================
-          Dual-Perspective Navigation Tabs (มุมมองผู้ใช้งานทั่วไป & มุมมองเจ้าหน้าที่บรรณารักษ์)
+          Workspace Mode Switcher: ประตูห้องสมุดอัจฉริยะ (Supabase Realtime) vs SLiMS Classic
          ===================================================================== */}
-      <div className="bg-white border border-slate-200 rounded-3xl p-4 shadow-xs space-y-3 print:hidden">
+      <div className="bg-white border border-slate-200 rounded-2xl p-2 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2 print:hidden">
+        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setLibraryWorkspace('GATE_CONSOLE')}
+            className={`px-4 py-2.5 rounded-xl text-xs font-extrabold flex items-center justify-center gap-2 transition cursor-pointer ${
+              libraryWorkspace === 'GATE_CONSOLE'
+                ? 'bg-[#0A192F] text-white shadow-sm'
+                : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+            }`}
+          >
+            <Radio className={`w-4 h-4 shrink-0 ${libraryWorkspace === 'GATE_CONSOLE' ? 'text-amber-300' : 'text-[#800000]'}`} />
+            <span>ระบบประตูห้องสมุดอัจฉริยะ (RFID Security Gate &amp; Flap Gate)</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setLibraryWorkspace('SLIMS_CLASSIC')}
+            className={`px-4 py-2.5 rounded-xl text-xs font-extrabold flex items-center justify-center gap-2 transition cursor-pointer ${
+              libraryWorkspace === 'SLIMS_CLASSIC'
+                ? 'bg-[#800000] text-white shadow-sm'
+                : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+            }`}
+          >
+            <BookOpen className={`w-4 h-4 shrink-0 ${libraryWorkspace === 'SLIMS_CLASSIC' ? 'text-amber-300' : 'text-[#0A192F]'}`} />
+            <span>ระบบห้องสมุด SLiMS (OPAC / ยืม-คืน / บรรณานุกรม / สมาชิก)</span>
+          </button>
+        </div>
+
+        <div className="px-3 py-1 text-[11px] font-semibold text-slate-500 text-center sm:text-right">
+          {canManageGateConsole
+            ? 'สิทธิ์ผู้ดูแลระบบ / บรรณารักษ์ (ควบคุมประตูและจัดการข้อมูลได้)'
+            : 'สิทธิ์ผู้ใช้งานทั่วไป (ดูภาพรวมและสืบค้น OPAC)'}
+        </div>
+      </div>
+
+      {libraryWorkspace === 'GATE_CONSOLE' && (
+        <LibraryGateWorkspace currentUser={currentUser} onShowToast={onShowToast} />
+      )}
+
+      {libraryWorkspace === 'SLIMS_CLASSIC' && (
+        <>
+          {/* =====================================================================
+              Dual-Perspective Navigation Tabs (มุมมองผู้ใช้งานทั่วไป & มุมมองเจ้าหน้าที่บรรณารักษ์)
+             ===================================================================== */}
+          <div className="bg-white border border-slate-200 rounded-3xl p-4 shadow-xs space-y-3 print:hidden">
         {/* Perspective Group 1: มุมมองสำหรับผู้ใช้งานทั่วไป (นักเรียน, นักศึกษา, ครู, บุคลากร และบุคคลภายนอก) */}
         <div className="space-y-2">
           <div className="flex items-center justify-between gap-2 flex-wrap">
@@ -5833,6 +5888,8 @@ export const TrctSmartLibraryView: React.FC<TrctSmartLibraryViewProps> = ({
             </div>
           </div>
         </section>
+      )}
+        </>
       )}
 
       {/* =====================================================================
