@@ -144,6 +144,7 @@ import { createExecutiveWorkloadRouter } from './src/routes/executiveWorkloadRou
 import { createUserThemeRouter } from './src/routes/userThemeRoutes.ts';
 import { createIntramuralSportsRouter } from './src/routes/intramuralSportsRoutes.ts';
 import { createAcademicCalendarAndDeptRouter } from './src/routes/academicCalendarAndDeptRoutes.ts';
+import { createCampus3dMapRouter } from './src/routes/campus3dMapRoutes.ts';
 import {
   firewallConfig as defaultFirewallConfig,
   securityRuntimeFlags,
@@ -1988,6 +1989,12 @@ const academicCalendarAndDeptRouter = createAcademicCalendarAndDeptRouter({
   addAuditLog: dbAddAuditLog
 });
 app.use('/api', academicCalendarAndDeptRouter);
+
+const campus3dMapRouter = createCampus3dMapRouter({
+  getAuthUser: (req) => (req as AuthedRequest).authUser || null,
+  addAuditLog: dbAddAuditLog
+});
+app.use('/api', campus3dMapRouter);
 
 // -----------------------------------------------------------------------------
 // Core Decoupled Architecture & RBAC Endpoints (100% PostgreSQL)
