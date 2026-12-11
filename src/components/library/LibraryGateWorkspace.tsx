@@ -15,6 +15,8 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Activity,
   AlertTriangle,
+  ArrowDownLeft,
+  ArrowUpRight,
   BookOpen,
   CheckCircle2,
   Cpu,
@@ -24,6 +26,7 @@ import {
   KeyRound,
   Lock,
   LogOut,
+  Play,
   Plus,
   Power,
   Radio,
@@ -145,12 +148,20 @@ export const LibraryGateWorkspace: React.FC<LibraryGateWorkspaceProps> = ({
     canDirectMutateSupabase,
     refreshAll,
     sendCommand,
+    simulateGateEvent,
     dismissAlert,
     setTestBooks,
     setTestMembers
   } = useLibraryGate(currentUser);
 
   const [activeTab, setActiveTab] = useState<LibraryGateTabId>('OVERVIEW');
+
+  // Interactive Test Bench states (สำหรับทดสอบนับจำนวนคนเข้า-ออก, สแกนหนังสือ และสแกนบัตร)
+  const [showTestBench, setShowTestBench] = useState<boolean>(true);
+  const [simBarcode, setSimBarcode] = useState<string>('00668');
+  const [simMemberId, setSimMemberId] = useState<string>('67301430001');
+  const [simDirection, setSimDirection] = useState<'IN' | 'OUT'>('IN');
+  const [simAlsoCountInOut, setSimAlsoCountInOut] = useState<boolean>(true);
 
   // Supabase Auth inline modal/panel states
   const [showSupaAuthForm, setShowSupaAuthForm] = useState<boolean>(false);
@@ -168,13 +179,14 @@ export const LibraryGateWorkspace: React.FC<LibraryGateWorkspaceProps> = ({
   const [flapMode, setFlapMode] = useState<FlapChannelMode>('RFID card');
   const [flapDirection, setFlapDirection] = useState<FlapDirectionMode>('In/Out');
 
-  // Tab 3: Logs & Reports filters + pagination
+  // Tab 3: Logs & Reports filters + pagination (ใช้เขตเวลาประเทศไทย Asia/Bangkok)
   const [logStartDate, setLogStartDate] = useState<string>(() => {
-    const d = new Date();
-    d.setDate(d.getDate() - 7);
-    return d.toISOString().slice(0, 10);
+    const d = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
+    return d.toLocaleDateString('en-CA', { timeZone: 'Asia/Bangkok' });
   });
-  const [logEndDate, setLogEndDate] = useState<string>(() => new Date().toISOString().slice(0, 10));
+  const [logEndDate, setLogEndDate] = useState<string>(() =>
+    new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Bangkok' })
+  );
   const [logGateFilter, setLogGateFilter] = useState<string>('ALL');
   const [logEventTypeFilter, setLogEventTypeFilter] = useState<string>('ALL');
   const [logSearch, setLogSearch] = useState<string>('');
@@ -303,6 +315,45 @@ export const LibraryGateWorkspace: React.FC<LibraryGateWorkspaceProps> = ({
       onShowToast(successMsg || `ส่งคำสั่ง ${command} ไปยัง ${gateName} สำเร็จ`, 'success');
     } catch (err: any) {
       onShowToast(err?.message || `ส่งคำสั่ง ${command} ไม่สำเร็จ`, 'error');
+    }
+  };
+
+  const handleSimulate = async (
+    params: {
+      action: 'COUNT_IN' | 'COUNT_OUT' | 'SCAN_BOOK' | 'SCAN_MEMBER' | 'HEARTBEAT';
+      gate_name?: string;
+      barcode?: string;
+      member_id?: string;
+      direction?: 'IN' | 'OUT';
+      alsoCountInOut?: boolean;
+    },
+    successMsg: string
+  ) => {
+    if (!canControlGate) {
+      onShowToast('สิทธิ์ไม่เพียงพอ: เฉพาะ Role Admin หรือ Librarian เท่านั้น', 'error');
+      return;
+    }
+    try {
+      const result = await simulateGateEvent(params);
+      if (params.action === 'SCAN_BOOK') {
+        onShowToast(
+          result.allowed
+            ? `PASS: หนังสือรหัส ${params.barcode} ยืมแล้ว ผ่านเสาได้ปกติ`
+            : `ALARM: หนังสือรหัส ${params.barcode} ยังไม่ได้ทำรายการยืม!`,
+          result.allowed ? 'success' : 'error'
+        );
+      } else if (params.action === 'SCAN_MEMBER') {
+        onShowToast(
+          result.allowed
+            ? `MEMBER_ALLOW: อนุญาตสมาชิก ${params.member_id} ผ่านประตู (${params.direction || 'IN'})`
+            : `MEMBER_DENY: ปฏิเสธการผ่านประตูของบัตร ${params.member_id}`,
+          result.allowed ? 'success' : 'error'
+        );
+      } else {
+        onShowToast(successMsg, 'success');
+      }
+    } catch (err: any) {
+      onShowToast(err?.message || 'จำลองเหตุการณ์ไม่สำเร็จ', 'error');
     }
   };
 
@@ -729,6 +780,197 @@ export const LibraryGateWorkspace: React.FC<LibraryGateWorkspaceProps> = ({
               </div>
             </div>
           </div>
+
+          {/* Interactive Gate & People Counter Test Bench (Admin / Librarian Only) */}
+          {canControlGate && (
+            <div className="bg-white rounded-xl border border-slate-200 p-4 space-y-4">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <div>
+                  <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
+                    <Play className="w-4 h-4 text-[#8B1E1E]" />
+                    แผงทดสอบระบบนับจำนวนคนเข้า-ออก และสแกนประตู (โหมดทดสอบก่อนเชื่อมฮาร์ดแวร์จริง)
+                  </h3>
+                  <p className="text-xs text-slate-500 mt-0.5">
+                    กดทดสอบเพื่อบันทึกลงตาราง <code className="font-mono">gate_events</code> จริง และอัปเดตตัวเลขสรุปวันนี้ + กราฟทันที
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowTestBench((v) => !v)}
+                  className="px-3 py-1.5 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-xs font-semibold text-slate-700 cursor-pointer self-start sm:self-auto"
+                >
+                  {showTestBench ? 'ซ่อนแผงทดสอบ' : 'เปิดแผงทดสอบ'}
+                </button>
+              </div>
+
+              {showTestBench && (
+                <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 pt-3 border-t border-slate-100">
+                  {/* 1. ทดสอบนับจำนวนคนเข้า-ออก (SGT10001 IR Counter) */}
+                  <div className="bg-slate-50 rounded-xl border border-slate-200 p-3.5 space-y-3">
+                    <div className="text-xs font-bold text-[#0F2C59]">
+                      1) ทดสอบนับคนเข้า-ออกห้องสมุด (IR Counter)
+                    </div>
+                    <div className="grid grid-cols-2 gap-2">
+                      <button
+                        type="button"
+                        disabled={isCommandSubmitting}
+                        onClick={() =>
+                          handleSimulate(
+                            { action: 'COUNT_IN', gate_name: 'SGT10001' },
+                            'บันทึกผู้เข้าห้องสมุด (+1 IN) เรียบร้อยแล้ว'
+                          )
+                        }
+                        className="px-3 py-2.5 rounded-lg bg-[#0F2C59] hover:bg-slate-800 text-white text-xs font-bold flex items-center justify-center gap-1.5 disabled:opacity-50 cursor-pointer"
+                      >
+                        <ArrowDownLeft className="w-4 h-4 text-emerald-300" />
+                        +1 คนเดินเข้า (IN)
+                      </button>
+                      <button
+                        type="button"
+                        disabled={isCommandSubmitting}
+                        onClick={() =>
+                          handleSimulate(
+                            { action: 'COUNT_OUT', gate_name: 'SGT10001' },
+                            'บันทึกผู้ออกจากห้องสมุด (+1 OUT) เรียบร้อยแล้ว'
+                          )
+                        }
+                        className="px-3 py-2.5 rounded-lg bg-slate-700 hover:bg-slate-800 text-white text-xs font-bold flex items-center justify-center gap-1.5 disabled:opacity-50 cursor-pointer"
+                      >
+                        <ArrowUpRight className="w-4 h-4 text-amber-300" />
+                        +1 คนเดินออก (OUT)
+                      </button>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={isCommandSubmitting}
+                      onClick={() =>
+                        handleSimulate(
+                          { action: 'HEARTBEAT' },
+                          'อัปเดตสัญญาณชีพ SGT10001 และ FGT10001 ออนไลน์แล้ว'
+                        )
+                      }
+                      className="w-full px-3 py-2 rounded-lg bg-white border border-slate-300 hover:bg-slate-100 text-slate-700 text-xs font-semibold flex items-center justify-center gap-1.5 disabled:opacity-50 cursor-pointer"
+                    >
+                      <Wifi className="w-3.5 h-3.5 text-emerald-600" />
+                      ส่งสัญญาณชีพอุปกรณ์ออนไลน์ (Heartbeat)
+                    </button>
+                  </div>
+
+                  {/* 2. ทดสอบสแกนหนังสือผ่านเสา RFID */}
+                  <div className="bg-slate-50 rounded-xl border border-slate-200 p-3.5 space-y-2.5">
+                    <div className="text-xs font-bold text-[#8B1E1E]">
+                      2) ทดสอบสแกนหนังสือผ่านเสา (SGT10001)
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <input
+                        type="text"
+                        value={simBarcode}
+                        onChange={(e) => setSimBarcode(e.target.value)}
+                        list="trct-test-books-list"
+                        placeholder="เช่น 00667 หรือ 00668"
+                        className="flex-1 min-w-0 px-2.5 py-2 rounded-lg border border-slate-300 bg-white text-xs font-mono"
+                      />
+                      <datalist id="trct-test-books-list">
+                        {testBooks.map((b) => (
+                          <option key={b.barcode} value={b.barcode}>
+                            {b.title} ({b.is_borrowed ? 'ยืมแล้ว' : 'ยังไม่ยืม'})
+                          </option>
+                        ))}
+                      </datalist>
+                    </div>
+                    <div className="flex flex-wrap gap-1.5">
+                      {testBooks.slice(0, 3).map((b) => (
+                        <button
+                          key={b.barcode}
+                          type="button"
+                          onClick={() => setSimBarcode(b.barcode)}
+                          className={`px-2 py-0.5 rounded border text-[11px] font-mono cursor-pointer ${
+                            b.is_borrowed
+                              ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                              : 'bg-rose-50 border-rose-200 text-rose-800'
+                          }`}
+                        >
+                          {b.barcode} ({b.is_borrowed ? 'ยืมแล้ว' : 'ยังไม่ยืม'})
+                        </button>
+                      ))}
+                    </div>
+                    <button
+                      type="button"
+                      disabled={isCommandSubmitting || !simBarcode.trim()}
+                      onClick={() =>
+                        handleSimulate(
+                          { action: 'SCAN_BOOK', barcode: simBarcode.trim() },
+                          'ทดสอบสแกนหนังสือแล้ว'
+                        )
+                      }
+                      className="w-full px-3 py-2 rounded-lg bg-[#8B1E1E] hover:bg-rose-900 text-white text-xs font-bold disabled:opacity-50 cursor-pointer"
+                    >
+                      จำลองนำหนังสือผ่านเสา RFID
+                    </button>
+                  </div>
+
+                  {/* 3. ทดสอบสแกนบัตรสมาชิกประตูบานกั้น FGT10001 */}
+                  <div className="bg-slate-50 rounded-xl border border-slate-200 p-3.5 space-y-2.5">
+                    <div className="text-xs font-bold text-teal-800">
+                      3) ทดสอบสแกนบัตรสมาชิก Flap Gate (FGT10001)
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <input
+                        type="text"
+                        value={simMemberId}
+                        onChange={(e) => setSimMemberId(e.target.value)}
+                        list="trct-test-members-list"
+                        placeholder="เช่น 67301430001"
+                        className="flex-1 min-w-0 px-2.5 py-2 rounded-lg border border-slate-300 bg-white text-xs font-mono"
+                      />
+                      <select
+                        value={simDirection}
+                        onChange={(e) => setSimDirection(e.target.value as 'IN' | 'OUT')}
+                        className="px-2 py-2 rounded-lg border border-slate-300 bg-white text-xs font-semibold"
+                      >
+                        <option value="IN">เข้า (IN)</option>
+                        <option value="OUT">ออก (OUT)</option>
+                      </select>
+                      <datalist id="trct-test-members-list">
+                        {testMembers.map((m) => (
+                          <option key={m.member_id} value={m.member_id}>
+                            {m.member_name} ({m.is_active ? 'Active' : 'Inactive'})
+                          </option>
+                        ))}
+                      </datalist>
+                    </div>
+                    <label className="flex items-center gap-2 text-[11px] text-slate-700 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={simAlsoCountInOut}
+                        onChange={(e) => setSimAlsoCountInOut(e.target.checked)}
+                        className="rounded border-slate-300"
+                      />
+                      <span>เมื่ออนุญาตให้ผ่าน ให้นับยอดเข้า-ออก ({simDirection}) ร่วมด้วย</span>
+                    </label>
+                    <button
+                      type="button"
+                      disabled={isCommandSubmitting || !simMemberId.trim()}
+                      onClick={() =>
+                        handleSimulate(
+                          {
+                            action: 'SCAN_MEMBER',
+                            member_id: simMemberId.trim(),
+                            direction: simDirection,
+                            alsoCountInOut: simAlsoCountInOut
+                          },
+                          'ทดสอบสแกนบัตรสมาชิกแล้ว'
+                        )
+                      }
+                      className="w-full px-3 py-2 rounded-lg bg-teal-700 hover:bg-teal-800 text-white text-xs font-bold disabled:opacity-50 cursor-pointer"
+                    >
+                      จำลองสแกนบัตรผ่านประตูบานกั้น
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
 
           {/* Hourly Today & 7-Day Charts */}
           <LibraryGateTrafficCharts events7Days={events7Days} isLoading={isLoading} />
@@ -2016,7 +2258,9 @@ export const LibraryGateWorkspace: React.FC<LibraryGateWorkspaceProps> = ({
                   <strong>ความพร้อมด้านความปลอดภัย:</strong> ส่วนหน้าเว็บใช้เฉพาะ{' '}
                   <code className="font-mono">VITE_SUPABASE_ANON_KEY</code> ร่วมกับ{' '}
                   Supabase Auth และตรวจสอบ Role <code className="font-mono">admin/librarian</code>{' '}
-                  ก่อนส่งคำสั่งควบคุมประตูหรือแก้ข้อมูลทดสอบ
+                  ส่วนอุปกรณ์ Raspberry Pi ให้ส่ง Header{' '}
+                  <code className="font-mono">X-Gate-Api-Key</code> (ตรงกับค่า{' '}
+                  <code className="font-mono">GATE_API_KEY</code> บน Server) เพื่อยืนยันตัวตนก่อนบันทึกเหตุการณ์
                 </div>
               </div>
             </div>

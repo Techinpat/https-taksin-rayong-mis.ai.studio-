@@ -145,7 +145,10 @@ import { createUserThemeRouter } from './src/routes/userThemeRoutes.ts';
 import { createIntramuralSportsRouter } from './src/routes/intramuralSportsRoutes.ts';
 import { createAcademicCalendarAndDeptRouter } from './src/routes/academicCalendarAndDeptRoutes.ts';
 import { createCampus3dMapRouter } from './src/routes/campus3dMapRoutes.ts';
-import { createLibraryGateRouter } from './src/routes/libraryGateRoutes.ts';
+import {
+  createLibraryGateRouter,
+  createLibraryGateControllerRouter
+} from './src/routes/libraryGateRoutes.ts';
 import {
   firewallConfig as defaultFirewallConfig,
   securityRuntimeFlags,
@@ -2002,6 +2005,12 @@ const libraryGateRouter = createLibraryGateRouter({
   addAuditLog: dbAddAuditLog
 });
 app.use('/api', libraryGateRouter);
+
+const libraryGateControllerRouter = createLibraryGateControllerRouter({
+  getAuthUser: (req) => (req as AuthedRequest).authUser || null,
+  addAuditLog: dbAddAuditLog
+});
+app.use('/', libraryGateControllerRouter);
 
 // -----------------------------------------------------------------------------
 // Core Decoupled Architecture & RBAC Endpoints (100% PostgreSQL)

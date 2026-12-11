@@ -638,6 +638,151 @@ export const libraryGateService = {
     }
   },
 
+  async simulateGateEvent(params: {
+    action: 'COUNT_IN' | 'COUNT_OUT' | 'SCAN_BOOK' | 'SCAN_MEMBER' | 'HEARTBEAT';
+    gate_name?: string;
+    barcode?: string;
+    member_id?: string;
+    direction?: 'IN' | 'OUT';
+    alsoCountInOut?: boolean;
+  }): Promise<{ events?: GateEventRecord[]; devices?: GateDeviceRecord[]; allowed?: boolean }> {
+    const client = await getSupabaseClient();
+    if (client) {
+      await requireSupabaseAuthIfDirect();
+      const nowIso = new Date().toISOString();
+
+      if (params.action === 'HEARTBEAT') {
+        await client
+          .from('gate_devices')
+          .update({ is_online: true, last_seen_at: nowIso, updated_at: nowIso })
+          .in('gate_name', ['SGT10001', 'FGT10001']);
+        const devices = await this.fetchDevices();
+        return { devices };
+      }
+
+      if (params.action === 'COUNT_IN' || params.action === 'COUNT_OUT') {
+        const dir = params.action === 'COUNT_OUT' ? 'OUT' : 'IN';
+        const gateName = params.gate_name || 'SGT10001';
+        const deviceType = gateName === 'FGT10001' ? 'FLAP_GATE' : 'SECURITY_GATE';
+        const { data, error } = await client
+          .from('gate_events')
+          .insert({
+            gate_name: gateName,
+            device_type: deviceType,
+            event_type: dir,
+            barcode_or_card: '',
+            item_title:
+              dir === 'IN'
+                ? 'ตรวจนับผู้เข้าห้องสมุดผ่านเซ็นเซอร์ IR (ทดสอบระบบ)'
+                : 'ตรวจนับผู้ออกจากห้องสมุดผ่านเซ็นเซอร์ IR (ทดสอบระบบ)',
+            detail: { source: 'SIMULATOR', direction: dir }
+          })
+          .select('*')
+          .single();
+        if (error) throw new Error(`บันทึกเหตุการณ์นับคน ${dir} ไม่สำเร็จ: ${error.message}`);
+        await client
+          .from('gate_devices')
+          .update({ is_online: true, last_seen_at: nowIso, updated_at: nowIso })
+          .eq('gate_name', gateName);
+        return { events: [normalizeEvent(data as Record<string, unknown>)] };
+      }
+
+      if (params.action === 'SCAN_BOOK') {
+        const barcodeStr = String(params.barcode ?? '').trim();
+        if (!barcodeStr) throw new Error('กรุณาระบุบาร์โค้ดหนังสือสำหรับทดสอบ');
+        const { data: book } = await client
+          .from('test_books')
+          .select('*')
+          .eq('barcode', barcodeStr)
+          .maybeSingle();
+        const isBorrowed = Boolean(book?.is_borrowed);
+        const eventType: GateEventType = isBorrowed ? 'PASS' : 'ALARM';
+        const itemTitle = book?.title
+          ? String(book.title)
+          : `ไม่พบข้อมูลหนังสือรหัส ${barcodeStr} ในตาราง test_books`;
+        const { data, error } = await client
+          .from('gate_events')
+          .insert({
+            gate_name: 'SGT10001',
+            device_type: 'SECURITY_GATE',
+            event_type: eventType,
+            barcode_or_card: barcodeStr,
+            item_title: itemTitle,
+            detail: { source: 'SIMULATOR_RFID', is_borrowed: isBorrowed }
+          })
+          .select('*')
+          .single();
+        if (error) throw new Error(`จำลองสแกนหนังสือไม่สำเร็จ: ${error.message}`);
+        return { allowed: isBorrowed, events: [normalizeEvent(data as Record<string, unknown>)] };
+      }
+
+      if (params.action === 'SCAN_MEMBER') {
+        const memberIdStr = String(params.member_id ?? '').trim();
+        if (!memberIdStr) throw new Error('กรุณาระบุรหัสสมาชิกสำหรับทดสอบ');
+        const { data: member } = await client
+          .from('test_members')
+          .select('*')
+          .eq('member_id', memberIdStr)
+          .maybeSingle();
+        const todayKey = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Bangkok' });
+        const notExpired = !member?.expire_date || String(member.expire_date).slice(0, 10) >= todayKey;
+        const allowed = Boolean(member && member.is_active && notExpired);
+        const eventType: GateEventType = allowed ? 'MEMBER_ALLOW' : 'MEMBER_DENY';
+        const itemTitle = member
+          ? `${member.member_name} (${member.member_type})${allowed ? '' : ' — ถูกระงับสิทธิ์หรือบัตรหมดอายุ'}`
+          : `ไม่พบข้อมูลบัตรสมาชิก ${memberIdStr} ในระบบ`;
+        const dir = params.direction === 'OUT' ? 'OUT' : 'IN';
+
+        const inserted: GateEventRecord[] = [];
+        const { data: ev1, error: err1 } = await client
+          .from('gate_events')
+          .insert({
+            gate_name: 'FGT10001',
+            device_type: 'FLAP_GATE',
+            event_type: eventType,
+            barcode_or_card: memberIdStr,
+            item_title: itemTitle,
+            detail: { source: 'SIMULATOR_FLAP', direction: dir, allowed }
+          })
+          .select('*')
+          .single();
+        if (err1) throw new Error(`จำลองสแกนบัตรสมาชิกไม่สำเร็จ: ${err1.message}`);
+        inserted.push(normalizeEvent(ev1 as Record<string, unknown>));
+
+        if (allowed && params.alsoCountInOut) {
+          const { data: ev2 } = await client
+            .from('gate_events')
+            .insert({
+              gate_name: 'FGT10001',
+              device_type: 'FLAP_GATE',
+              event_type: dir,
+              barcode_or_card: memberIdStr,
+              item_title: `${dir === 'IN' ? 'ผ่านประตูเข้า' : 'ผ่านประตูออก'}: ${member?.member_name || memberIdStr}`,
+              detail: { source: 'SIMULATOR_FLAP_COUNTER', direction: dir }
+            })
+            .select('*')
+            .single();
+          if (ev2) inserted.push(normalizeEvent(ev2 as Record<string, unknown>));
+        }
+        return { allowed, events: inserted };
+      }
+    }
+
+    const resp = await apiFetchJson<{
+      events?: Record<string, unknown>[];
+      devices?: Record<string, unknown>[];
+      allowed?: boolean;
+    }>('/api/library-gate/simulate', {
+      method: 'POST',
+      body: JSON.stringify(params)
+    });
+    return {
+      allowed: resp.allowed,
+      events: resp.events ? resp.events.map(normalizeEvent) : undefined,
+      devices: resp.devices ? resp.devices.map(normalizeDevice) : undefined
+    };
+  },
+
   async signInSupabase(email: string, password: string): Promise<SupabaseAuthUser | null> {
     const client = await getSupabaseClient();
     if (!client) {

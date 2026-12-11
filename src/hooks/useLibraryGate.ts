@@ -275,6 +275,46 @@ export function useLibraryGate(currentUser: EnrichedAuthUser) {
     [canControlGate, currentUser.id]
   );
 
+  const simulateGateEvent = useCallback(
+    async (params: {
+      action: 'COUNT_IN' | 'COUNT_OUT' | 'SCAN_BOOK' | 'SCAN_MEMBER' | 'HEARTBEAT';
+      gate_name?: string;
+      barcode?: string;
+      member_id?: string;
+      direction?: 'IN' | 'OUT';
+      alsoCountInOut?: boolean;
+    }) => {
+      if (!canControlGate) {
+        throw new Error('สิทธิ์ไม่เพียงพอ: เฉพาะบทบาท Admin หรือ Librarian เท่านั้นที่จำลองเหตุการณ์ได้');
+      }
+      setIsCommandSubmitting(true);
+      try {
+        const res = await libraryGateService.simulateGateEvent(params);
+        if (res.devices) {
+          setDevices(res.devices);
+        }
+        if (res.events && res.events.length > 0) {
+          const critical = res.events.find(
+            (ev) => ev.event_type === 'ALARM' || ev.event_type === 'MEMBER_DENY'
+          );
+          if (critical) {
+            lastSeenAlertIdRef.current = critical.id;
+            setActiveAlert({
+              id: critical.id,
+              event: critical,
+              receivedAt: new Date().toISOString()
+            });
+          }
+        }
+        await refreshAll(true);
+        return res;
+      } finally {
+        setIsCommandSubmitting(false);
+      }
+    },
+    [canControlGate, refreshAll]
+  );
+
   const dismissAlert = useCallback(() => {
     setActiveAlert(null);
   }, []);
@@ -332,6 +372,7 @@ export function useLibraryGate(currentUser: EnrichedAuthUser) {
     canDirectMutateSupabase,
     refreshAll,
     sendCommand,
+    simulateGateEvent,
     dismissAlert,
     setTestBooks,
     setTestMembers

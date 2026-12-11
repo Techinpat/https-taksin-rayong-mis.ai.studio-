@@ -11,6 +11,7 @@
  * - test_books, test_members
  */
 
+import crypto from 'crypto';
 import { Router } from 'express';
 import type { Request, Response } from 'express';
 import { pgPool } from '../db/postgresPool.ts';
@@ -20,6 +21,12 @@ import type { SystemAuditLog } from '../types/schema.ts';
 export interface LibraryGateRouterDeps {
   getAuthUser: (req: Request) => EnrichedUser | null;
   addAuditLog: (log: SystemAuditLog) => Promise<void>;
+}
+
+function getBangkokDateKey(dateInput: Date | string = new Date()): string {
+  const d = typeof dateInput === 'string' ? new Date(dateInput) : dateInput;
+  if (Number.isNaN(d.getTime())) return new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Bangkok' });
+  return d.toLocaleDateString('en-CA', { timeZone: 'Asia/Bangkok' });
 }
 
 const VALID_COMMANDS = new Set([
@@ -185,7 +192,7 @@ async function ensureGateSchemaIfConnected(): Promise<boolean> {
           COUNT(*) FILTER (WHERE event_type = 'MEMBER_ALLOW')::int AS member_allow_count,
           COUNT(*) FILTER (WHERE event_type = 'MEMBER_DENY')::int AS member_deny_count
         FROM public.gate_events
-        WHERE created_at >= date_trunc('day', NOW())
+        WHERE created_at >= (date_trunc('day', NOW() AT TIME ZONE 'Asia/Bangkok') AT TIME ZONE 'Asia/Bangkok')
         GROUP BY gate_name;
       `);
     }
@@ -221,6 +228,32 @@ async function ensureGateSchemaIfConnected(): Promise<boolean> {
             NOW()
           )
         ON CONFLICT (gate_name) DO NOTHING;
+      `);
+    }
+
+    // Seed baseline test_books only if empty
+    const bookCount = await client.query(`SELECT COUNT(*)::int AS cnt FROM public.test_books`);
+    if ((bookCount.rows[0]?.cnt ?? 0) === 0) {
+      await client.query(`
+        INSERT INTO public.test_books (barcode, title, is_borrowed, borrower_id, updated_at)
+        VALUES
+          ('00667', 'คู่มือระบบส่งกำลังและยานยนต์ไฟฟ้า EV', TRUE, '67301430001', NOW()),
+          ('00668', 'การเขียนโปรแกรม PLC อุตสาหกรรมขั้นสูง', FALSE, NULL, NOW()),
+          ('00105', 'งานเชื่อมโลหะด้วยไฟฟ้าและการตรวจสอบรอยเชื่อมมาตรฐานสากล', FALSE, NULL, NOW())
+        ON CONFLICT (barcode) DO NOTHING;
+      `);
+    }
+
+    // Seed baseline test_members only if empty
+    const memberCount = await client.query(`SELECT COUNT(*)::int AS cnt FROM public.test_members`);
+    if ((memberCount.rows[0]?.cnt ?? 0) === 0) {
+      await client.query(`
+        INSERT INTO public.test_members (member_id, member_name, member_type, is_active, expire_date, updated_at)
+        VALUES
+          ('67301430001', 'นายกิตติพงศ์ วงศ์สุวรรณ', 'นักศึกษา ปวส.', TRUE, '2027-03-31', NOW()),
+          ('67201040002', 'นายธนกร ศรีสวัสดิ์', 'นักศึกษา ปวช.', TRUE, '2027-03-31', NOW()),
+          ('00991', 'นายทดสอบ บัตรหมดอายุ', 'สมาชิกบุคคลภายนอก', FALSE, '2025-12-31', NOW())
+        ON CONFLICT (member_id) DO NOTHING;
       `);
     }
 
@@ -545,11 +578,11 @@ export function createLibraryGateRouter(deps: LibraryGateRouterDeps): Router {
         const result = await pgPool.query(`SELECT * FROM public.gate_today_summary`);
         return res.json({ success: true, data: result.rows });
       }
-      // Compute today's summary from fallbackStore.events
-      const todayKey = new Date().toISOString().slice(0, 10);
+      // Compute today's summary from fallbackStore.events (Bangkok local date)
+      const todayKey = getBangkokDateKey();
       const map = new Map<string, any>();
       for (const ev of fallbackStore.events) {
-        if (String(ev.created_at).slice(0, 10) !== todayKey) continue;
+        if (getBangkokDateKey(ev.created_at) !== todayKey) continue;
         const entry = map.get(ev.gate_name) || {
           gate_name: ev.gate_name,
           in_count: 0,
@@ -594,11 +627,11 @@ export function createLibraryGateRouter(deps: LibraryGateRouterDeps): Router {
         const params: unknown[] = [];
 
         if (startDate && /^\d{4}-\d{2}-\d{2}$/.test(startDate)) {
-          params.push(`${startDate}T00:00:00`);
+          params.push(`${startDate}T00:00:00+07:00`);
           where.push(`created_at >= $${params.length}::timestamptz`);
         }
         if (endDate && /^\d{4}-\d{2}-\d{2}$/.test(endDate)) {
-          params.push(`${endDate}T23:59:59.999`);
+          params.push(`${endDate}T23:59:59.999+07:00`);
           where.push(`created_at <= $${params.length}::timestamptz`);
         }
         if (gateName && gateName !== 'ALL') {
@@ -1064,6 +1097,621 @@ export function createLibraryGateRouter(deps: LibraryGateRouterDeps): Router {
       return res.json({ success: true });
     } catch (err: any) {
       return res.status(500).json({ success: false, error: err?.message || 'ลบสมาชิกจำลองไม่สำเร็จ' });
+    }
+  });
+
+  // 7. Interactive Gate & People Counter Simulator (Restricted to admin/librarian)
+  router.post('/library-gate/simulate', async (req: Request, res: Response) => {
+    const authUser = deps.getAuthUser(req);
+    if (!authUser) {
+      return res.status(401).json({ success: false, error: 'กรุณาเข้าสู่ระบบก่อนใช้งาน' });
+    }
+    if (!canManageLibraryGate(authUser)) {
+      return res.status(403).json({
+        success: false,
+        error: 'สิทธิ์ไม่เพียงพอ: เฉพาะ Role Admin หรือ Librarian เท่านั้นที่จำลองเหตุการณ์ประตูได้'
+      });
+    }
+
+    try {
+      const action = String(req.body?.action || '').trim().toUpperCase();
+      const barcode = String(req.body?.barcode ?? '').trim();
+      const memberId = String(req.body?.member_id ?? '').trim();
+      const direction = String(req.body?.direction || 'IN').trim().toUpperCase() === 'OUT' ? 'OUT' : 'IN';
+      const alsoCountInOut = Boolean(req.body?.alsoCountInOut);
+      const pgReady = await ensureGateSchemaIfConnected();
+
+      if (action === 'HEARTBEAT') {
+        if (pgReady && pgPool) {
+          await pgPool.query(
+            `UPDATE public.gate_devices
+             SET is_online = TRUE,
+                 cpu_temp = CASE WHEN gate_name = 'SGT10001' THEN COALESCE(cpu_temp, 45.8) ELSE COALESCE(cpu_temp, 42.4) END,
+                 last_seen_at = NOW(),
+                 updated_at = NOW()
+             WHERE gate_name IN ('SGT10001', 'FGT10001')`
+          );
+          const devs = await pgPool.query(`SELECT * FROM public.gate_devices ORDER BY gate_name ASC`);
+          return res.json({ success: true, devices: devs.rows });
+        }
+        const nowIso = new Date().toISOString();
+        fallbackStore.devices = fallbackStore.devices.map((d) => ({
+          ...d,
+          is_online: true,
+          last_seen_at: nowIso,
+          updated_at: nowIso
+        }));
+        return res.json({ success: true, devices: fallbackStore.devices });
+      }
+
+      if (action === 'COUNT_IN' || action === 'COUNT_OUT') {
+        const dir = action === 'COUNT_OUT' ? 'OUT' : 'IN';
+        const gateName = String(req.body?.gate_name || 'SGT10001').trim() || 'SGT10001';
+        const deviceType = gateName === 'FGT10001' ? 'FLAP_GATE' : 'SECURITY_GATE';
+        const title =
+          dir === 'IN'
+            ? 'ตรวจนับผู้เข้าห้องสมุดผ่านเซ็นเซอร์ IR (ทดสอบระบบ)'
+            : 'ตรวจนับผู้ออกจากห้องสมุดผ่านเซ็นเซอร์ IR (ทดสอบระบบ)';
+        const detail = { source: 'SIMULATOR', direction: dir, requested_by: authUser.username };
+
+        if (pgReady && pgPool) {
+          const evRes = await pgPool.query(
+            `INSERT INTO public.gate_events (gate_name, device_type, event_type, barcode_or_card, item_title, detail, created_at)
+             VALUES ($1, $2, $3, '', $4, $5::jsonb, NOW())
+             RETURNING id, gate_name, device_type, event_type, barcode_or_card::text AS barcode_or_card, item_title, detail, created_at`,
+            [gateName, deviceType, dir, title, JSON.stringify(detail)]
+          );
+          await pgPool.query(
+            `UPDATE public.gate_devices SET is_online = TRUE, last_seen_at = NOW(), updated_at = NOW() WHERE gate_name = $1`,
+            [gateName]
+          );
+          return res.json({ success: true, events: [evRes.rows[0]] });
+        }
+
+        const created = {
+          id: `evt-sim-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+          gate_name: gateName,
+          device_type: deviceType,
+          event_type: dir,
+          barcode_or_card: '',
+          item_title: title,
+          detail,
+          created_at: new Date().toISOString()
+        };
+        fallbackStore.events = [created, ...fallbackStore.events];
+        return res.json({ success: true, events: [created] });
+      }
+
+      if (action === 'SCAN_BOOK') {
+        if (!barcode) {
+          return res.status(400).json({ success: false, error: 'กรุณาระบุบาร์โค้ดหนังสือสำหรับทดสอบ' });
+        }
+        let book: any = null;
+        if (pgReady && pgPool) {
+          const bRes = await pgPool.query(
+            `SELECT barcode::text AS barcode, title, is_borrowed, borrower_id::text AS borrower_id
+             FROM public.test_books WHERE barcode = $1 LIMIT 1`,
+            [barcode]
+          );
+          book = bRes.rows[0] || null;
+        } else {
+          book = fallbackStore.testBooks.find((b) => b.barcode === barcode) || null;
+        }
+
+        const isBorrowed = Boolean(book?.is_borrowed);
+        const eventType = isBorrowed ? 'PASS' : 'ALARM';
+        const itemTitle = book?.title || `ไม่พบข้อมูลหนังสือรหัส ${barcode} ในตาราง test_books`;
+        const detail = {
+          source: 'SIMULATOR_RFID',
+          is_borrowed: isBorrowed,
+          borrower_id: book?.borrower_id || null,
+          reason: isBorrowed ? 'ผ่านรายการยืมเรียบร้อย' : 'หนังสือยังไม่ผ่านการทำรายการยืม'
+        };
+
+        if (pgReady && pgPool) {
+          const evRes = await pgPool.query(
+            `INSERT INTO public.gate_events (gate_name, device_type, event_type, barcode_or_card, item_title, detail, created_at)
+             VALUES ('SGT10001', 'SECURITY_GATE', $1, $2, $3, $4::jsonb, NOW())
+             RETURNING id, gate_name, device_type, event_type, barcode_or_card::text AS barcode_or_card, item_title, detail, created_at`,
+            [eventType, barcode, itemTitle, JSON.stringify(detail)]
+          );
+          await pgPool.query(
+            `UPDATE public.gate_devices SET is_online = TRUE, last_seen_at = NOW(), updated_at = NOW() WHERE gate_name = 'SGT10001'`
+          );
+          return res.json({ success: true, allowed: isBorrowed, events: [evRes.rows[0]] });
+        }
+
+        const created = {
+          id: `evt-sim-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+          gate_name: 'SGT10001',
+          device_type: 'SECURITY_GATE',
+          event_type: eventType,
+          barcode_or_card: barcode,
+          item_title: itemTitle,
+          detail,
+          created_at: new Date().toISOString()
+        };
+        fallbackStore.events = [created, ...fallbackStore.events];
+        return res.json({ success: true, allowed: isBorrowed, events: [created] });
+      }
+
+      if (action === 'SCAN_MEMBER') {
+        if (!memberId) {
+          return res.status(400).json({ success: false, error: 'กรุณาระบุรหัสสมาชิกสำหรับทดสอบ' });
+        }
+        let member: any = null;
+        if (pgReady && pgPool) {
+          const mRes = await pgPool.query(
+            `SELECT member_id::text AS member_id, member_name, member_type, is_active, expire_date::text AS expire_date
+             FROM public.test_members WHERE member_id = $1 LIMIT 1`,
+            [memberId]
+          );
+          member = mRes.rows[0] || null;
+        } else {
+          member = fallbackStore.testMembers.find((m) => m.member_id === memberId) || null;
+        }
+
+        const todayBangkok = getBangkokDateKey();
+        const notExpired = !member?.expire_date || String(member.expire_date).slice(0, 10) >= todayBangkok;
+        const allowed = Boolean(member && member.is_active && notExpired);
+        const eventType = allowed ? 'MEMBER_ALLOW' : 'MEMBER_DENY';
+        const itemTitle = member
+          ? `${member.member_name} (${member.member_type})${allowed ? '' : ' — ถูกระงับสิทธิ์หรือบัตรหมดอายุ'}`
+          : `ไม่พบข้อมูลบัตรสมาชิก ${memberId} ในระบบ`;
+        const detail = {
+          source: 'SIMULATOR_FLAP',
+          direction,
+          is_active: Boolean(member?.is_active),
+          expire_date: member?.expire_date || null,
+          reason: allowed ? 'VALID_MEMBER' : !member ? 'NOT_FOUND' : !member.is_active ? 'INACTIVE' : 'EXPIRED'
+        };
+
+        const insertedEvents: any[] = [];
+        if (pgReady && pgPool) {
+          const ev1 = await pgPool.query(
+            `INSERT INTO public.gate_events (gate_name, device_type, event_type, barcode_or_card, item_title, detail, created_at)
+             VALUES ('FGT10001', 'FLAP_GATE', $1, $2, $3, $4::jsonb, NOW())
+             RETURNING id, gate_name, device_type, event_type, barcode_or_card::text AS barcode_or_card, item_title, detail, created_at`,
+            [eventType, memberId, itemTitle, JSON.stringify(detail)]
+          );
+          insertedEvents.push(ev1.rows[0]);
+
+          if (allowed && alsoCountInOut) {
+            const ev2 = await pgPool.query(
+              `INSERT INTO public.gate_events (gate_name, device_type, event_type, barcode_or_card, item_title, detail, created_at)
+               VALUES ('FGT10001', 'FLAP_GATE', $1, $2, $3, $4::jsonb, NOW())
+               RETURNING id, gate_name, device_type, event_type, barcode_or_card::text AS barcode_or_card, item_title, detail, created_at`,
+              [
+                direction,
+                memberId,
+                `${direction === 'IN' ? 'ผ่านประตูเข้า' : 'ผ่านประตูออก'}: ${member.member_name}`,
+                JSON.stringify({ source: 'SIMULATOR_FLAP_COUNTER', direction })
+              ]
+            );
+            insertedEvents.push(ev2.rows[0]);
+          }
+
+          await pgPool.query(
+            `UPDATE public.gate_devices SET is_online = TRUE, last_seen_at = NOW(), updated_at = NOW() WHERE gate_name = 'FGT10001'`
+          );
+          return res.json({ success: true, allowed, events: insertedEvents });
+        }
+
+        const created1 = {
+          id: `evt-sim-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+          gate_name: 'FGT10001',
+          device_type: 'FLAP_GATE',
+          event_type: eventType,
+          barcode_or_card: memberId,
+          item_title: itemTitle,
+          detail,
+          created_at: new Date().toISOString()
+        };
+        insertedEvents.push(created1);
+        if (allowed && alsoCountInOut) {
+          insertedEvents.push({
+            id: `evt-sim-${Date.now() + 1}-${Math.floor(Math.random() * 1000)}`,
+            gate_name: 'FGT10001',
+            device_type: 'FLAP_GATE',
+            event_type: direction,
+            barcode_or_card: memberId,
+            item_title: `${direction === 'IN' ? 'ผ่านประตูเข้า' : 'ผ่านประตูออก'}: ${member.member_name}`,
+            detail: { source: 'SIMULATOR_FLAP_COUNTER', direction },
+            created_at: new Date().toISOString()
+          });
+        }
+        fallbackStore.events = [...insertedEvents.slice().reverse(), ...fallbackStore.events];
+        return res.json({ success: true, allowed, events: insertedEvents });
+      }
+
+      return res.status(400).json({
+        success: false,
+        error: 'action ไม่ถูกต้อง (รองรับ COUNT_IN, COUNT_OUT, SCAN_BOOK, SCAN_MEMBER, HEARTBEAT)'
+      });
+    } catch (err: any) {
+      return res.status(500).json({ success: false, error: err?.message || 'จำลองเหตุการณ์ประตูไม่สำเร็จ' });
+    }
+  });
+
+  return router;
+}
+
+function verifyControllerApiKey(req: Request): boolean {
+  const configuredKey = String(process.env.GATE_API_KEY || '').trim();
+  if (!configuredKey) return false;
+
+  const headerKey = String(req.headers['x-gate-api-key'] || '').trim();
+  const authHeader = String(req.headers.authorization || '').trim();
+  const bearerKey = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+  const queryKey = String(req.query.api_key || '').trim();
+  const provided = headerKey || bearerKey || queryKey;
+  if (!provided) return false;
+
+  const a = Buffer.from(provided, 'utf8');
+  const b = Buffer.from(configuredKey, 'utf8');
+  if (a.length !== b.length) return false;
+  return crypto.timingSafeEqual(a, b);
+}
+
+/**
+ * Hardware Controller Endpoints สำหรับ Raspberry Pi / Arduino / ESP32:
+ * - GET /gate/GetCheckoutStatus/:barcode
+ * - GET|POST /gate/countInout/:direction
+ * - GET /flap/CHECK_MEMBER/:member_id
+ * - GET|POST /flap/IN_OUT/:direction/:member_id
+ * - POST /gate/heartbeat
+ * - GET /gate/commands/pending/:gate_name
+ * - POST /gate/commands/:id/ack
+ *
+ * ความปลอดภัย: ต้องผ่านสิทธิ์ admin/librarian session หรือ X-Gate-Api-Key (GATE_API_KEY) เสมอ
+ */
+export function createLibraryGateControllerRouter(deps: LibraryGateRouterDeps): Router {
+  const router = Router();
+
+  const authorizeHardwareOrStaff = (req: Request, res: Response): boolean => {
+    const authUser = deps.getAuthUser(req);
+    if (authUser && canManageLibraryGate(authUser)) {
+      return true;
+    }
+    if (verifyControllerApiKey(req)) {
+      return true;
+    }
+    res.status(401).json({
+      success: false,
+      error:
+        'Unauthorized: กรุณาระบุ Header X-Gate-Api-Key (ตรงกับ GATE_API_KEY) หรือเข้าสู่ระบบ Admin/Librarian'
+    });
+    return false;
+  };
+
+  // 1) GET /gate/GetCheckoutStatus/:barcode
+  router.get('/gate/GetCheckoutStatus/:barcode', async (req: Request, res: Response) => {
+    if (!authorizeHardwareOrStaff(req, res)) return;
+    try {
+      const barcode = String(req.params.barcode || '').trim();
+      if (!barcode) {
+        return res.status(400).json({ success: false, allowed: false, error: 'barcode is required' });
+      }
+      const pgReady = await ensureGateSchemaIfConnected();
+      let book: any = null;
+      if (pgReady && pgPool) {
+        const bRes = await pgPool.query(
+          `SELECT barcode::text AS barcode, title, is_borrowed, borrower_id::text AS borrower_id
+           FROM public.test_books WHERE barcode = $1 LIMIT 1`,
+          [barcode]
+        );
+        book = bRes.rows[0] || null;
+      } else {
+        book = fallbackStore.testBooks.find((b) => b.barcode === barcode) || null;
+      }
+
+      const isBorrowed = Boolean(book?.is_borrowed);
+      const eventType = isBorrowed ? 'PASS' : 'ALARM';
+      const itemTitle = book?.title || `ไม่พบรายการหนังสือ (${barcode})`;
+      const detail = {
+        source: 'GATE_CONTROLLER',
+        is_borrowed: isBorrowed,
+        borrower_id: book?.borrower_id || null
+      };
+
+      if (pgReady && pgPool) {
+        await pgPool.query(
+          `INSERT INTO public.gate_events (gate_name, device_type, event_type, barcode_or_card, item_title, detail, created_at)
+           VALUES ('SGT10001', 'SECURITY_GATE', $1, $2, $3, $4::jsonb, NOW())`,
+          [eventType, barcode, itemTitle, JSON.stringify(detail)]
+        );
+        await pgPool.query(
+          `UPDATE public.gate_devices SET is_online = TRUE, last_seen_at = NOW(), updated_at = NOW() WHERE gate_name = 'SGT10001'`
+        );
+      } else {
+        fallbackStore.events = [
+          {
+            id: `evt-ctrl-${Date.now()}`,
+            gate_name: 'SGT10001',
+            device_type: 'SECURITY_GATE',
+            event_type: eventType,
+            barcode_or_card: barcode,
+            item_title: itemTitle,
+            detail,
+            created_at: new Date().toISOString()
+          },
+          ...fallbackStore.events
+        ];
+      }
+
+      return res.json({
+        success: true,
+        barcode,
+        title: itemTitle,
+        is_borrowed: isBorrowed,
+        allowed: isBorrowed,
+        event_type: eventType,
+        status: isBorrowed ? 'CHECKED_OUT' : 'NOT_CHECKED_OUT'
+      });
+    } catch (err: any) {
+      return res.status(500).json({ success: false, error: err?.message || 'GetCheckoutStatus failed' });
+    }
+  });
+
+  // 2) GET|POST /gate/countInout/:direction (IN | OUT)
+  const handleCountInOut = async (req: Request, res: Response) => {
+    if (!authorizeHardwareOrStaff(req, res)) return;
+    try {
+      const rawDir = String(req.params.direction || req.query.direction || req.body?.direction || '')
+        .trim()
+        .toUpperCase();
+      if (rawDir !== 'IN' && rawDir !== 'OUT') {
+        return res.status(400).json({ success: false, error: 'direction must be IN or OUT' });
+      }
+      const gateName = String(req.query.gate_name || req.body?.gate_name || 'SGT10001').trim() || 'SGT10001';
+      const deviceType = gateName === 'FGT10001' ? 'FLAP_GATE' : 'SECURITY_GATE';
+      const title =
+        rawDir === 'IN'
+          ? 'ตรวจนับผู้เข้าห้องสมุดผ่านเซ็นเซอร์ IR'
+          : 'ตรวจนับผู้ออกจากห้องสมุดผ่านเซ็นเซอร์ IR';
+      const detail = { source: 'GATE_CONTROLLER', direction: rawDir };
+      const pgReady = await ensureGateSchemaIfConnected();
+
+      if (pgReady && pgPool) {
+        const evRes = await pgPool.query(
+          `INSERT INTO public.gate_events (gate_name, device_type, event_type, barcode_or_card, item_title, detail, created_at)
+           VALUES ($1, $2, $3, '', $4, $5::jsonb, NOW())
+           RETURNING id, gate_name, device_type, event_type, barcode_or_card::text AS barcode_or_card, item_title, detail, created_at`,
+          [gateName, deviceType, rawDir, title, JSON.stringify(detail)]
+        );
+        await pgPool.query(
+          `UPDATE public.gate_devices SET is_online = TRUE, last_seen_at = NOW(), updated_at = NOW() WHERE gate_name = $1`,
+          [gateName]
+        );
+        const sumRes = await pgPool.query(`SELECT * FROM public.gate_today_summary WHERE gate_name = $1`, [
+          gateName
+        ]);
+        return res.json({
+          success: true,
+          direction: rawDir,
+          gate_name: gateName,
+          event: evRes.rows[0],
+          today_summary: sumRes.rows[0] || null
+        });
+      }
+
+      const created = {
+        id: `evt-ctrl-${Date.now()}`,
+        gate_name: gateName,
+        device_type: deviceType,
+        event_type: rawDir,
+        barcode_or_card: '',
+        item_title: title,
+        detail,
+        created_at: new Date().toISOString()
+      };
+      fallbackStore.events = [created, ...fallbackStore.events];
+      return res.json({ success: true, direction: rawDir, gate_name: gateName, event: created });
+    } catch (err: any) {
+      return res.status(500).json({ success: false, error: err?.message || 'countInout failed' });
+    }
+  };
+  router.get('/gate/countInout/:direction', handleCountInOut);
+  router.post('/gate/countInout/:direction', handleCountInOut);
+
+  // 3) GET /flap/CHECK_MEMBER/:member_id
+  router.get('/flap/CHECK_MEMBER/:member_id', async (req: Request, res: Response) => {
+    if (!authorizeHardwareOrStaff(req, res)) return;
+    try {
+      const memberId = String(req.params.member_id || '').trim();
+      if (!memberId) {
+        return res.status(400).json({ success: false, allowed: false, error: 'member_id is required' });
+      }
+      const pgReady = await ensureGateSchemaIfConnected();
+      let member: any = null;
+      if (pgReady && pgPool) {
+        const mRes = await pgPool.query(
+          `SELECT member_id::text AS member_id, member_name, member_type, is_active, expire_date::text AS expire_date
+           FROM public.test_members WHERE member_id = $1 LIMIT 1`,
+          [memberId]
+        );
+        member = mRes.rows[0] || null;
+      } else {
+        member = fallbackStore.testMembers.find((m) => m.member_id === memberId) || null;
+      }
+
+      const todayBangkok = getBangkokDateKey();
+      const notExpired = !member?.expire_date || String(member.expire_date).slice(0, 10) >= todayBangkok;
+      const allowed = Boolean(member && member.is_active && notExpired);
+      return res.json({
+        success: true,
+        allowed,
+        member_id: memberId,
+        member_name: member?.member_name || null,
+        member_type: member?.member_type || null,
+        is_active: Boolean(member?.is_active),
+        expire_date: member?.expire_date || null,
+        reason: allowed ? 'VALID' : !member ? 'NOT_FOUND' : !member.is_active ? 'INACTIVE' : 'EXPIRED'
+      });
+    } catch (err: any) {
+      return res.status(500).json({ success: false, allowed: false, error: err?.message || 'CHECK_MEMBER failed' });
+    }
+  });
+
+  // 4) GET|POST /flap/IN_OUT/:direction/:member_id
+  const handleFlapInOut = async (req: Request, res: Response) => {
+    if (!authorizeHardwareOrStaff(req, res)) return;
+    try {
+      const direction = String(req.params.direction || 'IN').trim().toUpperCase() === 'OUT' ? 'OUT' : 'IN';
+      const memberId = String(req.params.member_id || '').trim();
+      if (!memberId) {
+        return res.status(400).json({ success: false, error: 'member_id is required' });
+      }
+      const pgReady = await ensureGateSchemaIfConnected();
+      let member: any = null;
+      if (pgReady && pgPool) {
+        const mRes = await pgPool.query(
+          `SELECT member_id::text AS member_id, member_name, member_type, is_active, expire_date::text AS expire_date
+           FROM public.test_members WHERE member_id = $1 LIMIT 1`,
+          [memberId]
+        );
+        member = mRes.rows[0] || null;
+      } else {
+        member = fallbackStore.testMembers.find((m) => m.member_id === memberId) || null;
+      }
+
+      const todayBangkok = getBangkokDateKey();
+      const notExpired = !member?.expire_date || String(member.expire_date).slice(0, 10) >= todayBangkok;
+      const allowed = Boolean(member && member.is_active && notExpired);
+      const eventType = allowed ? 'MEMBER_ALLOW' : 'MEMBER_DENY';
+      const itemTitle = member
+        ? `${member.member_name} (${member.member_type})`
+        : `ไม่พบข้อมูลบัตรสมาชิก ${memberId}`;
+      const detail = { source: 'FLAP_CONTROLLER', direction, allowed };
+
+      if (pgReady && pgPool) {
+        const evRes = await pgPool.query(
+          `INSERT INTO public.gate_events (gate_name, device_type, event_type, barcode_or_card, item_title, detail, created_at)
+           VALUES ('FGT10001', 'FLAP_GATE', $1, $2, $3, $4::jsonb, NOW())
+           RETURNING id, gate_name, device_type, event_type, barcode_or_card::text AS barcode_or_card, item_title, detail, created_at`,
+          [eventType, memberId, itemTitle, JSON.stringify(detail)]
+        );
+        if (allowed) {
+          await pgPool.query(
+            `INSERT INTO public.gate_events (gate_name, device_type, event_type, barcode_or_card, item_title, detail, created_at)
+             VALUES ('FGT10001', 'FLAP_GATE', $1, $2, $3, $4::jsonb, NOW())`,
+            [
+              direction,
+              memberId,
+              `${direction === 'IN' ? 'ผ่านประตูเข้า' : 'ผ่านประตูออก'}: ${member.member_name}`,
+              JSON.stringify({ source: 'FLAP_CONTROLLER_COUNTER', direction })
+            ]
+          );
+        }
+        await pgPool.query(
+          `UPDATE public.gate_devices SET is_online = TRUE, last_seen_at = NOW(), updated_at = NOW() WHERE gate_name = 'FGT10001'`
+        );
+        return res.json({ success: true, allowed, event_type: eventType, event: evRes.rows[0] });
+      }
+
+      const created = {
+        id: `evt-flap-${Date.now()}`,
+        gate_name: 'FGT10001',
+        device_type: 'FLAP_GATE',
+        event_type: eventType,
+        barcode_or_card: memberId,
+        item_title: itemTitle,
+        detail,
+        created_at: new Date().toISOString()
+      };
+      fallbackStore.events = [created, ...fallbackStore.events];
+      return res.json({ success: true, allowed, event_type: eventType, event: created });
+    } catch (err: any) {
+      return res.status(500).json({ success: false, error: err?.message || 'flap IN_OUT failed' });
+    }
+  };
+  router.get('/flap/IN_OUT/:direction/:member_id', handleFlapInOut);
+  router.post('/flap/IN_OUT/:direction/:member_id', handleFlapInOut);
+
+  // 5) Heartbeat & Pending Commands for Raspberry Pi
+  router.post('/gate/heartbeat', async (req: Request, res: Response) => {
+    if (!authorizeHardwareOrStaff(req, res)) return;
+    try {
+      const gateName = String(req.body?.gate_name || '').trim();
+      if (!gateName) {
+        return res.status(400).json({ success: false, error: 'gate_name is required' });
+      }
+      const cpuTemp =
+        req.body?.cpu_temp !== undefined && Number.isFinite(Number(req.body.cpu_temp))
+          ? Number(req.body.cpu_temp)
+          : null;
+      const pgReady = await ensureGateSchemaIfConnected();
+      if (pgReady && pgPool) {
+        await pgPool.query(
+          `UPDATE public.gate_devices
+           SET is_online = TRUE,
+               cpu_temp = COALESCE($2, cpu_temp),
+               readers = COALESCE($3::jsonb, readers),
+               arduinos = COALESCE($4::jsonb, arduinos),
+               flap_status = COALESCE($5::jsonb, flap_status),
+               last_seen_at = NOW(),
+               updated_at = NOW()
+           WHERE gate_name = $1`,
+          [
+            gateName,
+            cpuTemp,
+            req.body?.readers ? JSON.stringify(req.body.readers) : null,
+            req.body?.arduinos ? JSON.stringify(req.body.arduinos) : null,
+            req.body?.flap_status ? JSON.stringify(req.body.flap_status) : null
+          ]
+        );
+      }
+      return res.json({ success: true, gate_name: gateName, timestamp: new Date().toISOString() });
+    } catch (err: any) {
+      return res.status(500).json({ success: false, error: err?.message || 'heartbeat failed' });
+    }
+  });
+
+  router.get('/gate/commands/pending/:gate_name', async (req: Request, res: Response) => {
+    if (!authorizeHardwareOrStaff(req, res)) return;
+    try {
+      const gateName = String(req.params.gate_name || '').trim();
+      const pgReady = await ensureGateSchemaIfConnected();
+      if (pgReady && pgPool) {
+        const result = await pgPool.query(
+          `SELECT id, gate_name, command, payload, created_at
+           FROM public.gate_commands
+           WHERE gate_name = $1 AND status = 'pending'
+           ORDER BY created_at ASC
+           LIMIT 20`,
+          [gateName]
+        );
+        return res.json({ success: true, data: result.rows });
+      }
+      return res.json({
+        success: true,
+        data: fallbackStore.commands.filter((c) => c.gate_name === gateName && c.status === 'pending')
+      });
+    } catch (err: any) {
+      return res.status(500).json({ success: false, error: err?.message || 'pending commands failed' });
+    }
+  });
+
+  router.post('/gate/commands/:id/ack', async (req: Request, res: Response) => {
+    if (!authorizeHardwareOrStaff(req, res)) return;
+    try {
+      const cmdId = String(req.params.id || '').trim();
+      const status = req.body?.status === 'error' ? 'error' : 'done';
+      const resultText = String(req.body?.result || 'Executed by gate controller');
+      const pgReady = await ensureGateSchemaIfConnected();
+      if (pgReady && pgPool) {
+        const updated = await pgPool.query(
+          `UPDATE public.gate_commands
+           SET status = $2, result = $3, executed_at = NOW()
+           WHERE id = $1
+           RETURNING *`,
+          [cmdId, status, resultText]
+        );
+        return res.json({ success: true, data: updated.rows[0] || null });
+      }
+      return res.json({ success: true });
+    } catch (err: any) {
+      return res.status(500).json({ success: false, error: err?.message || 'command ack failed' });
     }
   });
 

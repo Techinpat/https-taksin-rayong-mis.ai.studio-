@@ -98,13 +98,33 @@ export function formatThaiDateTime(isoString?: string | null): string {
   });
 }
 
+function toBangkokDateKey(dateInput: Date | string = new Date()): string {
+  const d = typeof dateInput === 'string' ? new Date(dateInput) : dateInput;
+  if (Number.isNaN(d.getTime())) {
+    return new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Bangkok' });
+  }
+  return d.toLocaleDateString('en-CA', { timeZone: 'Asia/Bangkok' });
+}
+
+function getBangkokHour(dateInput: Date | string): number {
+  const d = typeof dateInput === 'string' ? new Date(dateInput) : dateInput;
+  if (Number.isNaN(d.getTime())) return 0;
+  const hourStr = new Intl.DateTimeFormat('en-US', {
+    timeZone: 'Asia/Bangkok',
+    hour: '2-digit',
+    hour12: false
+  }).format(d);
+  const parsed = Number(hourStr);
+  return Number.isFinite(parsed) ? parsed % 24 : 0;
+}
+
 export const LibraryGateTrafficCharts: React.FC<{
   events7Days: GateEventRecord[];
   isLoading: boolean;
 }> = ({ events7Days, isLoading }) => {
   // Strictly keep hooks at the top
   const hourlyStats = useMemo(() => {
-    const todayIso = new Date().toISOString().slice(0, 10);
+    const todayKey = toBangkokDateKey();
     const hours = Array.from({ length: 12 }, (_, idx) => {
       const hour = idx + 7; // 07:00 - 18:00
       return {
@@ -117,10 +137,8 @@ export const LibraryGateTrafficCharts: React.FC<{
     });
 
     for (const ev of events7Days) {
-      const d = new Date(ev.created_at);
-      if (Number.isNaN(d.getTime())) continue;
-      if (d.toISOString().slice(0, 10) !== todayIso) continue;
-      const h = d.getHours();
+      if (toBangkokDateKey(ev.created_at) !== todayKey) continue;
+      const h = getBangkokHour(ev.created_at);
       const slot = hours.find((item) => item.hour === h);
       if (!slot) continue;
       if (ev.event_type === 'IN' || ev.event_type === 'MEMBER_ALLOW') slot.inCount += 1;
@@ -144,16 +162,19 @@ export const LibraryGateTrafficCharts: React.FC<{
     }> = [];
     const now = new Date();
     for (let i = 6; i >= 0; i--) {
-      const d = new Date(now);
-      d.setDate(now.getDate() - i);
-      const dateKey = d.toISOString().slice(0, 10);
-      const shortLabel = d.toLocaleDateString('th-TH', { day: 'numeric', month: 'short' });
+      const d = new Date(now.getTime() - i * 24 * 60 * 60 * 1000);
+      const dateKey = toBangkokDateKey(d);
+      const shortLabel = d.toLocaleDateString('th-TH', {
+        timeZone: 'Asia/Bangkok',
+        day: 'numeric',
+        month: 'short'
+      });
       days.push({ dateKey, shortLabel, visits: 0, alarms: 0 });
     }
 
     const byKey = new Map(days.map((d) => [d.dateKey, d]));
     for (const ev of events7Days) {
-      const key = String(ev.created_at).slice(0, 10);
+      const key = toBangkokDateKey(ev.created_at);
       const target = byKey.get(key);
       if (!target) continue;
       if (ev.event_type === 'IN' || ev.event_type === 'MEMBER_ALLOW') target.visits += 1;
