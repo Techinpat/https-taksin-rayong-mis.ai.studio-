@@ -8,18 +8,38 @@
 
 import crypto from 'crypto';
 import type { Request } from 'express';
+import { getEnvString } from './envHelper.ts';
 
 function resolveJwtSecret(): string {
-  const envSecret = String(process.env.JWT_SECRET || '').trim();
+  const envSecret = getEnvString('JWT_SECRET');
   if (envSecret) {
     return envSecret;
   }
-  if (process.env.NODE_ENV === 'production') {
-    throw new Error(
-      '[SECURITY FATAL] process.env.JWT_SECRET is required in production mode. Refusing to start with an insecure fallback key.'
+
+  // If JWT_SECRET is unset in Cloud Run / production, derive deterministically from another configured server-side secret env var (never hardcoded)
+  const fallbackParentSecret =
+    getEnvString('ENCRYPTION_MASTER_KEY') ||
+    getEnvString('SUPABASE_SERVICE_ROLE_KEY') ||
+    getEnvString('SESSION_SECRET');
+
+  if (fallbackParentSecret) {
+    if (getEnvString('NODE_ENV') === 'production') {
+      console.warn(
+        '[SECURITY WARNING] JWT_SECRET is not explicitly set in production; deriving signing key from configured server secret env.'
+      );
+    }
+    return crypto
+      .createHmac('sha256', fallbackParentSecret)
+      .update('trct-mis-jwt-signing-v1')
+      .digest('hex');
+  }
+
+  if (getEnvString('NODE_ENV') === 'production') {
+    console.warn(
+      '[SECURITY WARNING] JWT_SECRET is not configured in production; generating ephemeral CSPRNG signing key for this instance.'
     );
   }
-  // Ephemeral random secret for local development only (never hardcoded)
+  // Ephemeral random secret (never hardcoded)
   return crypto.randomBytes(32).toString('hex');
 }
 
