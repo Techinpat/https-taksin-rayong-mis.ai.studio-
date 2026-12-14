@@ -154,6 +154,7 @@ const ALL_SIDEBAR_TABS: {
   { id: 'user_analytics', label: 'สถิติและประวัติการเข้าใช้งานระบบ (User Analytics)', shortLabel: 'สถิติและประวัติการเข้าใช้งานระบบ (User Analytics)', group: 'ระบบและบัญชีผู้ใช้', icon: Activity },
   { id: 'backup_recovery', label: 'ระบบสำรองและกู้คืนข้อมูล (Backup & Recovery)', shortLabel: 'ระบบสำรองและกู้คืนข้อมูล (Backup & Recovery)', group: 'ระบบและบัญชีผู้ใช้', icon: Database },
   { id: 'academic_fiscal_calendar', label: 'ปฏิทินการศึกษา ปีงบประมาณ และประกาศเปิด-ปิดภาคเรียน', shortLabel: 'ปฏิทินการศึกษา ปีงบประมาณ และประกาศเปิด-ปิดภาคเรียน', group: 'กลุ่มงานบริหารทั่วไป / ตั้งค่าระบบกลาง', icon: CalendarDays },
+  { id: 'server_capacity_calculator', label: 'ประมาณการสเปค Server และทรัพยากร (Sizing & Capacity Calculator)', shortLabel: 'ประมาณการสเปค Server', group: 'กลุ่มงานบริหารทั่วไป / ตั้งค่าระบบกลาง', icon: Server },
   { id: 'role_task_delegation', label: 'มอบหมายงานและจัดการสิทธิ์ผู้ใช้', shortLabel: 'มอบหมายงานและจัดการสิทธิ์ผู้ใช้', group: 'ระบบและบัญชีผู้ใช้', icon: ShieldCheck },
   { id: 'users', label: 'จัดการผู้ใช้งาน (RBAC)', shortLabel: 'จัดการผู้ใช้งาน', group: 'ระบบและบัญชีผู้ใช้', icon: Users },
   { id: 'profile', label: 'โปรไฟล์ส่วนตัว', shortLabel: 'โปรไฟล์ส่วนตัว', group: 'ระบบและบัญชีผู้ใช้', icon: UserCircle2 },

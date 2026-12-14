@@ -111,6 +111,7 @@ import { FeeBillingManagementView } from './components/finance/FeeBillingManagem
 import { ResearchAlumniDormitoryView } from './components/research-alumni/ResearchAlumniDormitoryView.tsx';
 import { AcademicTimetableSubstituteView } from './components/academic/AcademicTimetableSubstituteView.tsx';
 import { AcademicFiscalCalendarModule } from './components/AcademicFiscalCalendarModule.tsx';
+import { ServerCapacityCalculatorView } from './components/server/ServerCapacityCalculatorView.tsx';
 import { CentralVehicleManagementView } from './components/CentralVehicleManagementView.tsx';
 import {
   ExternalAppIframeView,
@@ -1747,6 +1748,13 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
             {effectiveTab === 'academic_fiscal_calendar' && (
               <AcademicFiscalCalendarModule
+                currentUser={effectiveUser}
+                onShowToast={showToast}
+              />
+            )}
+
+            {effectiveTab === 'server_capacity_calculator' && (
+              <ServerCapacityCalculatorView
                 currentUser={effectiveUser}
                 onShowToast={showToast}
               />
