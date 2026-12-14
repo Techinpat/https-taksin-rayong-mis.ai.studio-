@@ -330,6 +330,7 @@ export function getAllowedTabsForUser(
         'users',
         'student_portal',
         'academic_fiscal_calendar',
+        'server_capacity_calculator',
         'profile',
         'system_settings',
         ...dynamicExternalIdsForRole
@@ -419,6 +420,7 @@ export function getAllowedTabsForUser(
         'help_center',
         'role_task_delegation',
         'academic_fiscal_calendar',
+        'server_capacity_calculator',
         'users',
         'profile',
         ...dynamicExternalIdsForRole
@@ -514,6 +516,7 @@ export function getAllowedTabsForUser(
         ...(isHrStaff ? ['departments'] : []),
         'role_task_delegation',
         'users',
+        'server_capacity_calculator',
         'profile',
         ...dynamicExternalIdsForRole,
         ...delegatedTabs
@@ -592,6 +595,7 @@ export function getAllowedTabsForUser(
       'pr_oit_center',
       'help_center',
       'academic_fiscal_calendar',
+      'server_capacity_calculator',
       ...(canAccessDelegationMenu ? ['role_task_delegation'] : []),
       ...(isHrStaff ? ['users', 'departments'] : []),
       'profile',
