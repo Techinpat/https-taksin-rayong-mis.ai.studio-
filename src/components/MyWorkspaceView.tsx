@@ -28,7 +28,8 @@ import {
   Link2,
   Activity,
   Layers,
-  Megaphone
+  Megaphone,
+  Server
 } from 'lucide-react';
 import { HomePinnedPrOitWidget } from './pr/HomePinnedPrOitWidget.tsx';
 import {
@@ -298,6 +299,13 @@ export const MyWorkspaceView: React.FC<MyWorkspaceViewProps> = ({
       desc: 'โครงสร้างฐานข้อมูล ผัง Canvas ความปลอดภัย SOC และ PDPA',
       icon: Settings,
       color: 'border-slate-300 bg-slate-100 text-slate-800 hover:border-slate-500'
+    },
+    {
+      tabId: 'server_capacity_calculator',
+      title: 'ประมาณการสเปค Server & ทรัพยากร (Sizing Calculator)',
+      desc: 'คำนวณ vCPU, RAM, Storage, Bandwidth และงบประมาณ สำหรับผู้รับจ้างและผู้บริหาร',
+      icon: Server,
+      color: 'border-amber-300 bg-amber-50/70 text-amber-900 hover:border-amber-500'
     }
   ].filter((a) => allowedTabs.includes(a.tabId));
 

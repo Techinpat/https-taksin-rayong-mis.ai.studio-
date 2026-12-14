@@ -95,7 +95,7 @@ export const DbStatusBadge: React.FC = () => {
   const counts = db?.table_counts || {};
 
   return (
-    <div className="fixed bottom-2 left-2 sm:bottom-4 sm:left-4 z-40 max-w-[calc(100vw-1rem)] sm:max-w-sm select-none print:hidden">
+    <div className="fixed bottom-2 right-2 sm:bottom-4 sm:right-4 z-40 max-w-[calc(100vw-1rem)] sm:max-w-sm select-none print:hidden">
       {/* Expanded Diagnostic Panel */}
       {expanded && (
         <div className="mb-2 bg-white border border-slate-200 rounded-2xl shadow-2xl p-3.5 sm:p-4 w-[calc(100vw-1rem)] max-w-96 sm:w-96 text-xs text-slate-700 space-y-3">
