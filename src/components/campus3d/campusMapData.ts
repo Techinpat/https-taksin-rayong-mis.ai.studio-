@@ -95,24 +95,14 @@ export const MAIN_GATE_POSITION: [number, number, number] = [-16, 0, 42];
  */
 export const CAMPUS_ROAD_GRAPH: CampusRoadWaypoint[] = [
   { id: 'wp-gate', label: 'ประตูทางเข้าหลัก (บายพาส 36)', position: [-16, 0.18, 42], neighbors: ['wp-entry-drive'] },
-  { id: 'wp-entry-drive', label: 'ถนนทางเข้าฝั่งอาคารเรียน', position: [-16, 0.18, 33], neighbors: ['wp-gate', 'wp-edu1-ent', 'wp-west-lane'] },
+  { id: 'wp-entry-drive', label: 'ถนนทางเข้าฝั่งอาคารเรียน', position: [-16, 0.18, 33], neighbors: ['wp-gate', 'wp-edu1-ent', 'wp-edu2-ent'] },
   { id: 'wp-edu1-ent', label: 'ทางเข้าอาคารเรียน 1 (6 ชั้น)', position: [-11, 0.18, 26], neighbors: ['wp-entry-drive', 'wp-courtyard-sw'] },
   { id: 'wp-courtyard-sw', label: 'ลานกลางเชื่อมอาคารเรียน 1-2', position: [-1, 0.18, 17], neighbors: ['wp-edu1-ent', 'wp-edu2-ent', 'wp-courtyard-center', 'wp-parking-ent'] },
-  { id: 'wp-edu2-ent', label: 'ทางเข้าอาคารเรียน 2 (6 ชั้น)', position: [-4, 0.18, 11], neighbors: ['wp-courtyard-sw', 'wp-courtyard-nw'] },
-  { id: 'wp-courtyard-center', label: 'ลานกลางหน้าอาคารอำนวยการ', position: [7, 0.18, 10], neighbors: ['wp-courtyard-sw', 'wp-parking-ent', 'wp-admin-ent', 'wp-courtyard-nw'] },
-  { id: 'wp-parking-ent', label: 'ทางเข้าลานจอดรถหลังคาโค้งสีน้ำเงิน', position: [10, 0.18, 16], neighbors: ['wp-courtyard-sw', 'wp-courtyard-center'] },
-  { id: 'wp-admin-ent', label: 'หน้าอาคารอำนวยการ (เสาธง)', position: [17, 0.18, 2], neighbors: ['wp-courtyard-center', 'wp-library-ent', 'wp-side-drive'] },
-  { id: 'wp-library-ent', label: 'ทางเข้าอาคารห้องสมุด/อเนกประสงค์', position: [25.5, 0.18, 2], neighbors: ['wp-admin-ent', 'wp-side-drive'] },
-  { id: 'wp-side-drive', label: 'ถนนเชื่อมประตูซอย 222', position: [28, 0.18, -10], neighbors: ['wp-admin-ent', 'wp-library-ent', 'wp-canteen-cross'] },
-  { id: 'wp-courtyard-nw', label: 'ถนนเชื่อมโซนด้านหลัง', position: [-4, 0.18, -6], neighbors: ['wp-edu2-ent', 'wp-courtyard-center', 'wp-west-lane', 'wp-canteen-cross', 'wp-north-mid'] },
-  { id: 'wp-west-lane', label: 'ถนนโซนโรงฝึกงานช่างฯ', position: [-18, 0.18, -4], neighbors: ['wp-entry-drive', 'wp-courtyard-nw', 'wp-workshop-ent'] },
-  { id: 'wp-workshop-ent', label: 'ทางเข้าอาคารปฏิบัติการช่างอุตสาหกรรม', position: [-18, 0.18, -14], neighbors: ['wp-west-lane', 'wp-north-west'] },
-  { id: 'wp-canteen-cross', label: 'แยกโรงอาหาร', position: [16, 0.18, -14], neighbors: ['wp-courtyard-nw', 'wp-side-drive', 'wp-canteen-ent', 'wp-north-east'] },
-  { id: 'wp-canteen-ent', label: 'ทางเข้าโรงอาหาร', position: [16, 0.18, -18], neighbors: ['wp-canteen-cross'] },
-  { id: 'wp-north-west', label: 'ถนนเหนือฝั่งโรงฝึกงาน', position: [-18, 0.18, -23.5], neighbors: ['wp-workshop-ent', 'wp-north-mid'] },
-  { id: 'wp-north-mid', label: 'ถนนหน้าสนามฟุตบอล', position: [0, 0.18, -23.5], neighbors: ['wp-courtyard-nw', 'wp-north-west', 'wp-north-east', 'wp-football-ent'] },
-  { id: 'wp-north-east', label: 'ถนนเหนือฝั่งโรงอาหาร', position: [16, 0.18, -23.5], neighbors: ['wp-canteen-cross', 'wp-north-mid'] },
-  { id: 'wp-football-ent', label: 'ทางเข้าอัฒจันทร์สนามฟุตบอล', position: [6, 0.18, -23.5], neighbors: ['wp-north-mid'] }
+  { id: 'wp-edu2-ent', label: 'ทางเข้าอาคารเรียน 2 (6 ชั้น)', position: [-4, 0.18, 11], neighbors: ['wp-entry-drive', 'wp-courtyard-sw', 'wp-courtyard-center'] },
+  { id: 'wp-courtyard-center', label: 'ลานกลางหน้าอาคารอำนวยการ', position: [7, 0.18, 10], neighbors: ['wp-courtyard-sw', 'wp-edu2-ent', 'wp-parking-ent', 'wp-admin-ent'] },
+  { id: 'wp-parking-ent', label: 'ทางเข้าลานจอดรถกลางแจ้ง', position: [10, 0.18, 16], neighbors: ['wp-courtyard-sw', 'wp-courtyard-center'] },
+  { id: 'wp-admin-ent', label: 'หน้าอาคารอำนวยการ (เสาธง)', position: [17, 0.18, 2], neighbors: ['wp-courtyard-center', 'wp-side-drive'] },
+  { id: 'wp-side-drive', label: 'ถนนเชื่อมประตูซอย 222', position: [28, 0.18, -10], neighbors: ['wp-admin-ent'] }
 ];
 
 export const DEFAULT_CAMPUS_BUILDINGS: CampusBuildingData[] = [
@@ -451,261 +441,19 @@ export const DEFAULT_CAMPUS_BUILDINGS: CampusBuildingData[] = [
     ]
   },
   {
-    id: 'bld-workshop',
-    code: 'TRCT-04',
-    name: 'อาคารปฏิบัติการช่างอุตสาหกรรม (ปวช./ปวส.)',
-    shortName: 'ปฏิบัติการช่างฯ',
-    visualType: 'WORKSHOP',
-    category: 'โรงฝึกงานและทดสอบมาตรฐานฝีมือแรงงาน',
-    description:
-      'อาคารโรงฝึกงานขนาดใหญ่ 2 ชั้น สำหรับแผนกวิชาช่างยนต์ ช่างไฟฟ้ากำลัง ช่างอิเล็กทรอนิกส์ แมคคาทรอนิกส์ และช่างเชื่อมโลหะ',
-    position: [-28, 0, -14],
-    size: [18, 9.5, 15],
-    entrancePoint: [-18, 0.2, -14],
-    cameraOffset: [-16, 17, 24],
-    accentColor: '#991B1B',
-    areaSqm: 3400,
-    electricalLoadKw: 290,
-    wifiApCount: 12,
-    cctvCount: 18,
-    floors: [
-      {
-        floorNumber: 1,
-        floorLabel: 'ชั้น 1 (โรงฝึกงานเครื่องกลและเชื่อม)',
-        rooms: [
-          {
-            id: 'r-ws-101',
-            roomCode: 'W-101',
-            name: 'โรงฝึกงานช่างยนต์และยานยนต์ไฟฟ้า (EV)',
-            departmentOrGroup: 'แผนกวิชาช่างยนต์',
-            capacity: 45,
-            status: 'IN_USE',
-            roomType: 'ห้องปฏิบัติการ',
-            currentActivity: 'ฝึกทักษะตรวจเช็กเครื่องยนต์และระบบไฮบริด ปวช.3'
-          },
-          {
-            id: 'r-ws-102',
-            roomCode: 'W-102',
-            name: 'โรงฝึกงานช่างเชื่อมและโครงสร้างโลหะ',
-            departmentOrGroup: 'แผนกวิชาช่างเชื่อมโลหะ',
-            capacity: 36,
-            status: 'AVAILABLE',
-            roomType: 'ห้องปฏิบัติการ'
-          },
-          {
-            id: 'r-ws-103',
-            roomCode: 'W-103',
-            name: 'ศูนย์ทดสอบมาตรฐานฝีมือแรงงาน (EEC)',
-            departmentOrGroup: 'สถาบันทดสอบมาตรฐานฝีมือฯ',
-            capacity: 40,
-            status: 'IN_USE',
-            roomType: 'ห้องปฏิบัติการ',
-            currentActivity: 'เตรียมสนามทดสอบมาตรฐานช่างไฟฟ้าภายในอาคาร'
-          }
-        ]
-      },
-      {
-        floorNumber: 2,
-        floorLabel: 'ชั้น 2 (ไฟฟ้ากำลังและเมคคาทรอนิกส์)',
-        rooms: [
-          {
-            id: 'r-ws-201',
-            roomCode: 'W-201',
-            name: 'ห้องปฏิบัติการไฟฟ้ากำลังและ PLC อุตสาหกรรม',
-            departmentOrGroup: 'แผนกวิชาช่างไฟฟ้ากำลัง',
-            capacity: 40,
-            status: 'IN_USE',
-            roomType: 'ห้องปฏิบัติการ',
-            currentActivity: 'ปฏิบัติการควบคุมมอเตอร์ด้วย PLC ปวส.2'
-          },
-          {
-            id: 'r-ws-202',
-            roomCode: 'W-202',
-            name: 'ห้องปฏิบัติการหุ่นยนต์และระบบอัตโนมัติ (Mechatronics)',
-            departmentOrGroup: 'แผนกเมคคาทรอนิกส์และหุ่นยนต์',
-            capacity: 35,
-            status: 'AVAILABLE',
-            roomType: 'ห้องปฏิบัติการ'
-          }
-        ]
-      }
-    ]
-  },
-  {
-    id: 'bld-library',
-    code: 'TRCT-05',
-    name: 'อาคารห้องสมุดและศูนย์การเรียนรู้ (อาคารเมทัลชีทสีเทาเข้ม)',
-    shortName: 'อาคารห้องสมุด',
-    visualType: 'LIBRARY',
-    category: 'ศูนย์วิทยบริการและเรียนรู้ด้วยตนเอง',
-    description:
-      'อาคารสไตล์โมเดิร์นผนังเมทัลชีทลอนตั้งสีเทาเข้ม-ดำ พร้อมบานเกล็ดระบายอากาศด้านบน เชื่อมต่อติดกับอาคารอำนวยการฝั่งซอย 222 รองรับ Co-Learning Space และ E-Library',
-    position: [31, 0, -4.5],
-    size: [9.5, 7.6, 12],
-    entrancePoint: [25.5, 0.2, 2],
-    cameraOffset: [18, 13, 18],
-    accentColor: '#2d353c',
-    areaSqm: 1450,
-    electricalLoadKw: 85,
-    wifiApCount: 16,
-    cctvCount: 10,
-    floors: [
-      {
-        floorNumber: 1,
-        floorLabel: 'ชั้น 1 (โถงสืบค้นและบริการยืม-คืน)',
-        rooms: [
-          {
-            id: 'r-lib-101',
-            roomCode: 'LIB-01',
-            name: 'เคาน์เตอร์บริการยืม-คืนและสืบค้น OPAC',
-            departmentOrGroup: 'งานวิทยบริการและห้องสมุด',
-            capacity: 60,
-            status: 'IN_USE',
-            roomType: 'บริการนักศึกษา',
-            currentActivity: 'เปิดให้บริการสืบค้นหนังสือและยืม-คืนอัตโนมัติ'
-          },
-          {
-            id: 'r-lib-102',
-            roomCode: 'LIB-02',
-            name: 'โซน Co-Learning Space และมุมนิตยสาร',
-            departmentOrGroup: 'งานวิทยบริการและห้องสมุด',
-            capacity: 80,
-            status: 'AVAILABLE',
-            roomType: 'พื้นที่กลาง'
-          }
-        ]
-      },
-      {
-        floorNumber: 2,
-        floorLabel: 'ชั้น 2 (ห้องอ่านหนังสือเงียบและ E-Library)',
-        rooms: [
-          {
-            id: 'r-lib-201',
-            roomCode: 'LIB-03',
-            name: 'ห้องสมุดดิจิทัล (E-Library & Self-Study)',
-            departmentOrGroup: 'งานวิทยบริการและห้องสมุด',
-            capacity: 50,
-            status: 'AVAILABLE',
-            roomType: 'ห้องปฏิบัติการ'
-          },
-          {
-            id: 'r-lib-202',
-            roomCode: 'LIB-04',
-            name: 'ห้องติวกลุ่มย่อยและประชุมวิชาการ',
-            departmentOrGroup: 'งานวิทยบริการและห้องสมุด',
-            capacity: 24,
-            status: 'IN_USE',
-            roomType: 'พื้นที่กลาง'
-          }
-        ]
-      }
-    ]
-  },
-  {
-    id: 'bld-canteen',
-    code: 'TRCT-06',
-    name: 'โรงอาหาร',
-    shortName: 'โรงอาหาร',
-    visualType: 'CANTEEN',
-    category: 'สวัสดิการและบริการนักศึกษา',
-    description:
-      'ศูนย์อาหารวิทยาลัยฯ โปร่งสบาย ถูกสุขลักษณะ รองรับร้านค้าสวัสดิการ ร้านค้าสหกรณ์ และลานกิจกรรมนักศึกษา',
-    position: [16, 0, -24],
-    size: [16, 6.2, 10],
-    entrancePoint: [16, 0.2, -18],
-    cameraOffset: [16, 14, 20],
-    accentColor: '#b84435',
-    areaSqm: 1320,
-    electricalLoadKw: 95,
-    wifiApCount: 6,
-    cctvCount: 8,
-    floors: [
-      {
-        floorNumber: 1,
-        floorLabel: 'ชั้น 1 (โถงบริการอาหารและสหกรณ์)',
-        rooms: [
-          {
-            id: 'r-cnt-101',
-            roomCode: 'FOOD-01',
-            name: 'โถงรับประทานอาหารกลาง (350 ที่นั่ง)',
-            departmentOrGroup: 'งานสวัสดิการนักเรียน นักศึกษา',
-            capacity: 350,
-            status: 'IN_USE',
-            roomType: 'พื้นที่กลาง',
-            currentActivity: 'เปิดบริการร้านอาหาร 10 ร้าน'
-          },
-          {
-            id: 'r-cnt-102',
-            roomCode: 'COOP-01',
-            name: 'ร้านค้าสวัสดิการและสหกรณ์วิทยาลัยฯ',
-            departmentOrGroup: 'กลุ่มงานบริหารทรัพยากร',
-            capacity: 40,
-            status: 'AVAILABLE',
-            roomType: 'บริการนักศึกษา'
-          }
-        ]
-      }
-    ]
-  },
-  {
-    id: 'zone-football',
-    code: 'TRCT-07',
-    name: 'สนามฟุตบอล',
-    shortName: 'สนามฟุตบอล',
-    visualType: 'FOOTBALL',
-    category: 'สนามกีฬาและกิจกรรมกลางแจ้ง',
-    description:
-      'สนามฟุตบอลมาตรฐานพร้อมลู่วิ่งกรีฑา อัฒจันทร์เชียร์ และไฟส่องสว่างสำหรับกีฬาสีและการฝึกซ้อมตัวแทนอาชีวศึกษา',
-    position: [-10, 0, -34],
-    size: [32, 3.2, 19],
-    entrancePoint: [6, 0.2, -23.5],
-    cameraOffset: [18, 20, 26],
-    accentColor: '#15803D',
-    areaSqm: 5400,
-    electricalLoadKw: 65,
-    wifiApCount: 4,
-    cctvCount: 8,
-    floors: [
-      {
-        floorNumber: 1,
-        floorLabel: 'โซนสนามกีฬาและอัฒจันทร์',
-        rooms: [
-          {
-            id: 'r-fb-01',
-            roomCode: 'STD-01',
-            name: 'สนามฟุตบอลหญ้าจริงมาตรฐานและลู่วิ่ง',
-            departmentOrGroup: 'หมวดวิชาพลศึกษาและกิจกรรมนักศึกษา',
-            capacity: 500,
-            status: 'AVAILABLE',
-            roomType: 'พื้นที่กลาง'
-          },
-          {
-            id: 'r-fb-02',
-            roomCode: 'STD-02',
-            name: 'อัฒจันทร์ผู้ชมและห้องพักนักกีฬา',
-            departmentOrGroup: 'กลุ่มงานพัฒนานักเรียน นักศึกษา',
-            capacity: 300,
-            status: 'AVAILABLE',
-            roomType: 'พื้นที่กลาง'
-          }
-        ]
-      }
-    ]
-  },
-  {
     id: 'zone-parking',
     code: 'TRCT-08',
-    name: 'ลานจอดรถ (หลังคาโค้งสีน้ำเงิน)',
+    name: 'ลานจอดรถกลางแจ้ง',
     shortName: 'ลานจอดรถ',
     visualType: 'PARKING',
     category: 'พื้นที่จอดรถบุคลากรและผู้มาติดต่อ',
     description:
-      'ลานจอดรถกลางแจ้งและโรงจอดรถหลังคาโค้งเมทัลชีทสีน้ำเงินสดติดรั้วซอย 222 สำหรับรถตู้ราชการ รถกระบะวิทยาลัยฯ และรถยนต์บุคลากร',
+      'ลานจอดรถกลางแจ้งบนพื้นคอนกรีตบริเวณลานกลางติดรั้วซอย 222 สำหรับรถตู้ราชการ รถกระบะวิทยาลัยฯ และรถยนต์บุคลากร',
     position: [24, 0, 14],
     size: [18, 3.8, 16],
     entrancePoint: [10, 0.2, 16],
     cameraOffset: [18, 14, 24],
-    accentColor: '#2563eb',
+    accentColor: '#475569',
     areaSqm: 1900,
     electricalLoadKw: 24,
     wifiApCount: 2,
@@ -762,9 +510,9 @@ export const DEFAULT_CAMPUS_PINS: CampusPinData[] = [
   },
   {
     id: 'pin-flag',
-    title: 'ลานหน้าเสาธงและจุดตรวจ รปภ.',
+    title: 'ลานหน้าเสาธงหน้าอาคารอำนวยการ',
     category: 'SERVICE',
-    description: 'พื้นที่เสาธงหน้าอาคารอำนวยการและเต็นท์จุดตรวจคัดกรองบริเวณลานกลาง',
+    description: 'พื้นที่เสาธงและลานคอนกรีตหน้าอาคารอำนวยการ 3 ชั้น',
     position: [12, 0, 3],
     linkedBuildingId: 'bld-admin',
     createdBy: 'ระบบมาตรฐานวิทยาลัย',
@@ -779,22 +527,12 @@ export const DEFAULT_CAMPUS_PINS: CampusPinData[] = [
     linkedBuildingId: 'bld-admin',
     createdBy: 'งานอนามัยโรงเรียน',
     createdAt: '2026-01-01T00:00:00.000Z'
-  },
-  {
-    id: 'pin-ev',
-    title: 'จุดสาธิตยานยนต์ไฟฟ้า (EV Station)',
-    category: 'SERVICE',
-    description: 'ศูนย์เรียนรู้เทคโนโลยียานยนต์สมัยใหม่ หน้าอาคารปฏิบัติการช่างอุตสาหกรรม',
-    position: [-18, 0, -10],
-    linkedBuildingId: 'bld-workshop',
-    createdBy: 'แผนกวิชาช่างยนต์',
-    createdAt: '2026-01-01T00:00:00.000Z'
   }
 ];
 
 export function createDefaultCampusMapSchema(): CampusMapSchema {
   return {
-    schema_version: 'trct-3d-campus-v2.0',
+    schema_version: 'trct-3d-campus-v3.0',
     college_code: 'TRCT-RAYONG',
     college_name_th: 'วิทยาลัยเทคโนโลยีและอาชีวศึกษาตากสินระยอง',
     college_name_en: 'Taksin Rayong College of Technology and Vocational Education',

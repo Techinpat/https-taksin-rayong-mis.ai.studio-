@@ -73,7 +73,7 @@ export const CAMERA_PRESETS: Array<{
   },
   {
     id: 'courtyard',
-    label: 'มุมซอย 222 (ตึกฟ้า-อาคารดำ-ลานจอดฟ้า)',
+    label: 'มุมซอย 222 (อาคารอำนวยการ-ลานจอดรถ)',
     position: [52, 7.2, 16],
     lookAt: [10, 6.5, 4]
   },
@@ -818,16 +818,11 @@ interface RoadSegment {
 
 const INTERNAL_CONCRETE_ROADS: RoadSegment[] = [
   // Main Gate driveway entering along west side of 6-storey bld-edu1
-  { x: -16, z: 32, w: 6.2, d: 22 },
-  // Internal west lane to Workshop & rear football zone
-  { x: -18, z: 4, w: 5.2, d: 52 },
-  // Central concrete courtyard connecting L-buildings, blue carport, and Admin
+  { x: -16, z: 30, w: 6.2, d: 24 },
+  // Central concrete courtyard connecting L-buildings, parking lot, and Admin
   { x: 9, z: 9, w: 34, d: 22 },
   // Drive from courtyard to Side Entrance (Soi 222)
-  { x: 27, z: -8, w: 18, d: 6.2 },
-  // Rear northern connector road (Canteen & Football Pitch)
-  { x: 0, z: -23.5, w: 46, d: 4.8 },
-  { x: 16, z: -15, w: 5.0, d: 18 }
+  { x: 27, z: -8, w: 18, d: 6.2 }
 ];
 
 function CampusTerrainAndRoads({
@@ -1089,28 +1084,8 @@ function CampusTerrainAndRoads({
       </group>
 
       {/* =====================================================================
-          COURTYARD SECURITY TENT & CEREMONIAL FLAGPOLES (Photos 3 & 4)
+          CEREMONIAL FLAGPOLES IN FRONT OF ADMIN BUILDING
           ===================================================================== */}
-      {/* White pyramid security tent inside courtyard (Photo 4) */}
-      <group position={[12.5, 0, 10.5]}>
-        {[
-          [-1.7, -1.7],
-          [1.7, -1.7],
-          [-1.7, 1.7],
-          [1.7, 1.7]
-        ].map(([tx, tz], i) => (
-          <mesh key={`tent-leg-${i}`} position={[tx, 1.15, tz]}>
-            <cylinderGeometry args={[0.05, 0.05, 2.3, 6]} />
-            <meshStandardMaterial color="#94a3b8" metalness={0.5} />
-          </mesh>
-        ))}
-        <mesh position={[0, 2.85, 0]} rotation={[0, Math.PI / 4, 0]} castShadow>
-          <coneGeometry args={[2.8, 1.25, 4]} />
-          <meshStandardMaterial color="#f8fafc" roughness={0.72} />
-        </mesh>
-      </group>
-
-      {/* 3 Flagpoles in front of Admin Building (Photos 3 & 4) */}
       <group position={[15, 0, 2.2]}>
         {[-1.4, 0, 1.4].map((fx, idx) => (
           <group key={`fp-${idx}`} position={[fx, 0, 0]}>
@@ -1277,58 +1252,6 @@ function AdminGableRoof({ width, depth, baseY }: { width: number; depth: number;
     <mesh geometry={gableGeo} position={[0, baseY, 0]} rotation={[0, Math.PI / 2, 0]} castShadow>
       <meshStandardMaterial color="#b84435" roughness={0.62} metalness={0.12} />
     </mesh>
-  );
-}
-
-function BlueArchedCarport({
-  length,
-  width,
-  position
-}: {
-  length: number;
-  width: number;
-  position: [number, number, number];
-}) {
-  const canopyGeo = useMemo(() => {
-    const halfW = width / 2;
-    const shape = new THREE.Shape();
-    shape.moveTo(-halfW, 0);
-    shape.quadraticCurveTo(0, 1.55, halfW, 0);
-    shape.lineTo(halfW, -0.14);
-    shape.quadraticCurveTo(0, 1.41, -halfW, -0.14);
-    shape.closePath();
-
-    const geo = new THREE.ExtrudeGeometry(shape, {
-      depth: length,
-      bevelEnabled: false,
-      curveSegments: 16
-    });
-    geo.translate(0, 0, -length / 2);
-    return geo;
-  }, [length, width]);
-
-  useEffect(() => {
-    return () => {
-      canopyGeo.dispose();
-    };
-  }, [canopyGeo]);
-
-  return (
-    <group position={position}>
-      {/* Steel support columns */}
-      {[-length * 0.42, 0, length * 0.42].map((pz, i) =>
-        [-width * 0.44, width * 0.44].map((px, j) => (
-          <mesh key={`cp-post-${i}-${j}`} position={[px, 1.4, pz]} castShadow>
-            <cylinderGeometry args={[0.09, 0.1, 2.8, 8]} />
-            <meshStandardMaterial color="#334155" metalness={0.5} roughness={0.4} />
-          </mesh>
-        ))
-      )}
-      {/* Bright blue arched corrugated canopy (Photo 4) */}
-      <mesh geometry={canopyGeo} position={[0, 2.75, 0]} castShadow>
-        <meshStandardMaterial color="#1e66c7" roughness={0.45} metalness={0.22} />
-      </mesh>
-    </group>
   );
 }
 
@@ -1722,8 +1645,7 @@ function CampusBuildingMesh({
       )}
 
       {/* ===================================================================
-          PARKING LOT — Concrete Courtyard + Long Bright-Blue Arched Carports
-          Sheltering White College Vans & Pickups (Photos 3 & 4)
+          PARKING LOT — Open Concrete Courtyard Parking (No Carport Tents)
           =================================================================== */}
       {building.visualType === 'PARKING' && (
         <group>
@@ -1731,11 +1653,8 @@ function CampusBuildingMesh({
             <boxGeometry args={[w, 0.16, d]} />
             <meshStandardMaterial map={parkingTex} roughness={0.9} />
           </mesh>
-          {/* Twin Long Blue Arched Metal Carport Roofs along Soi 222 fence */}
-          <BlueArchedCarport length={13.5} width={5.4} position={[4.5, 0, 0]} />
-          <BlueArchedCarport length={12.0} width={5.0} position={[-3.2, 0, 1.0]} />
 
-          {/* Parked White College Vans & Pickups inside the Blue Carports (Photo 4) */}
+          {/* Parked College Vans & Vehicles in open parking bays */}
           {[
             [4.5, -4.2, '#f8fafc', true],
             [4.5, 0, '#e2e8f0', true],
