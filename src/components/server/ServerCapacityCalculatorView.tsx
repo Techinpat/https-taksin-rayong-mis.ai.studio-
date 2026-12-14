@@ -38,6 +38,82 @@ export const ServerCapacityCalculatorView: React.FC<ServerCapacityCalculatorView
   currentUser,
   onShowToast
 }) => {
+  // Access control check
+  const [grantedUsers, setGrantedUsers] = useState<string[]>(() => {
+    try {
+      return JSON.parse(localStorage.getItem('trct_server_calc_granted_users') || '[]');
+    } catch {
+      return [];
+    }
+  });
+
+  const [pendingRequests, setPendingRequests] = useState<Array<{ id: string; name: string; position: string; timestamp: string }>>(() => {
+    try {
+      return JSON.parse(localStorage.getItem('trct_server_calc_pending_requests') || '[]');
+    } catch {
+      return [];
+    }
+  });
+
+  const [hasRequested, setHasRequested] = useState<boolean>(false);
+
+  const isAuthorized = useMemo(() => {
+    if (!currentUser) return false;
+    const roleCode = (currentUser.role_code || '').toUpperCase();
+    const fullName = (currentUser.full_name || '').toLowerCase();
+    const position = (currentUser.position_title || '').toLowerCase();
+    const deptName = (currentUser.department?.name_th || '').toLowerCase();
+
+    const isAdmin1 = roleCode === 'SUPER_ADMIN' || fullName.includes('แอดมิน 1') || fullName.includes('admin 1');
+    const isAdmin2 = roleCode === 'ADMIN' || fullName.includes('แอดมิน 2') || fullName.includes('admin 2');
+    const isProcurement = deptName.includes('พัสดุ') || fullName.includes('พัสดุ');
+    const isFinance = deptName.includes('การเงิน') || fullName.includes('การเงิน');
+    const isDirector = position.includes('ผู้อำนวยการ') || position.includes('ผอ.') || position.includes('director') || fullName.includes('ผู้อำนวยการ');
+
+    const isGranted = grantedUsers.includes(currentUser.id) || grantedUsers.includes(currentUser.username) || grantedUsers.includes(currentUser.full_name || '');
+
+    return isAdmin1 || isAdmin2 || isProcurement || isFinance || isDirector || isGranted || roleCode === 'SUPER_ADMIN';
+  }, [currentUser, grantedUsers]);
+
+  const isAdmin1User = useMemo(() => {
+    if (!currentUser) return false;
+    const roleCode = (currentUser.role_code || '').toUpperCase();
+    const fullName = (currentUser.full_name || '').toLowerCase();
+    return roleCode === 'SUPER_ADMIN' || fullName.includes('แอดมิน 1') || fullName.includes('admin 1');
+  }, [currentUser]);
+
+  const handleRequestAccess = () => {
+    if (!currentUser) return;
+    const newReq = {
+      id: currentUser.id || String(Date.now()),
+      name: currentUser.full_name || currentUser.username || 'ผู้ใช้งาน',
+      position: currentUser.position_title || currentUser.department?.name_th || 'บุคลากร',
+      timestamp: new Date().toLocaleString('th-TH')
+    };
+    const updated = [...pendingRequests.filter(r => r.id !== newReq.id), newReq];
+    setPendingRequests(updated);
+    localStorage.setItem('trct_server_calc_pending_requests', JSON.stringify(updated));
+    setHasRequested(true);
+    onShowToast('ส่งคำขอสิทธิ์การเข้าถึงไปยังแอดมิน 1 เรียบร้อยแล้ว กรุณารอนุมัติ', 'success');
+  };
+
+  const handleApproveUser = (userId: string) => {
+    const updatedGranted = [...new Set([...grantedUsers, userId])];
+    setGrantedUsers(updatedGranted);
+    localStorage.setItem('trct_server_calc_granted_users', JSON.stringify(updatedGranted));
+
+    const updatedPending = pendingRequests.filter(r => r.id !== userId);
+    setPendingRequests(updatedPending);
+    localStorage.setItem('trct_server_calc_pending_requests', JSON.stringify(updatedPending));
+    onShowToast('อนุมัติสิทธิ์การเข้าถึงโมดูลประมาณการ Server สำเร็จ', 'success');
+  };
+
+  const handleRevokeUser = (userId: string) => {
+    const updatedGranted = grantedUsers.filter(id => id !== userId);
+    setGrantedUsers(updatedGranted);
+    localStorage.setItem('trct_server_calc_granted_users', JSON.stringify(updatedGranted));
+    onShowToast('เพิกถอนสิทธิ์สำเร็จ', 'success');
+  };
   // Input parameters for sizing estimation
   const [concurrentUsers, setConcurrentUsers] = useState<number>(120); // ผู้ใช้งานพร้อมกันสูงสุด (Peak Concurrent)
   const [totalRegisteredUsers, setTotalRegisteredUsers] = useState<number>(650); // ผู้ใช้งานในระบบทั้งหมด (นักศึกษา ครู บุคลากร ผู้บริหาร)
@@ -175,25 +251,98 @@ export const ServerCapacityCalculatorView: React.FC<ServerCapacityCalculatorView
           </div>
 
           <div className="flex items-center gap-2.5 flex-wrap shrink-0">
-            <button
-              type="button"
-              onClick={handleExportReport}
-              className="px-4 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-[#0F2C59] text-xs font-extrabold flex items-center gap-2 shadow-sm transition cursor-pointer"
-            >
-              <Download className="w-4 h-4" />
-              <span>ดาวน์โหลดเอกสารประมาณการสเปคส่งผู้รับจ้าง</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => window.print()}
-              className="p-2.5 rounded-xl bg-white/15 hover:bg-white/25 text-white border border-white/20 text-xs font-bold transition cursor-pointer"
-              title="พิมพ์รายงาน"
-            >
-              <Printer className="w-4 h-4" />
-            </button>
+            {isAuthorized && (
+              <>
+                <button
+                  type="button"
+                  onClick={handleExportReport}
+                  className="px-4 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-[#0F2C59] text-xs font-extrabold flex items-center gap-2 shadow-sm transition cursor-pointer"
+                >
+                  <Download className="w-4 h-4" />
+                  <span>ดาวน์โหลดเอกสารประมาณการสเปคส่งผู้รับจ้าง</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => window.print()}
+                  className="p-2.5 rounded-xl bg-white/15 hover:bg-white/25 text-white border border-white/20 text-xs font-bold transition cursor-pointer"
+                  title="พิมพ์รายงาน"
+                >
+                  <Printer className="w-4 h-4" />
+                </button>
+              </>
+            )}
           </div>
         </div>
       </div>
+
+      {!isAuthorized ? (
+        <div className="bg-white rounded-3xl border border-amber-200 p-8 shadow-sm text-center max-w-2xl mx-auto space-y-5 my-10">
+          <div className="w-16 h-16 rounded-2xl bg-amber-50 border border-amber-200 flex items-center justify-center mx-auto text-amber-600 shadow-inner">
+            <ShieldCheck className="w-8 h-8" />
+          </div>
+          <div className="space-y-2">
+            <h2 className="text-xl font-extrabold text-slate-900">
+              จำกัดสิทธิ์การเข้าถึงโมดูลประมาณการสเปค Server
+            </h2>
+            <p className="text-sm text-slate-600 leading-relaxed max-w-lg mx-auto">
+              โมดูลนี้สงวนสิทธิ์เฉพาะ <span className="font-bold text-[#0F2C59]">แอดมิน 1, แอดมิน 2, งานพัสดุ, งานการเงิน และผู้อำนวยการสถานศึกษา</span> เท่านั้น เพื่อความปลอดภัยของข้อมูลโครงสร้างพื้นฐานวิทยาลัยฯ
+            </p>
+          </div>
+
+          <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 text-xs text-slate-600 text-left space-y-1.5 max-w-md mx-auto">
+            <div className="font-bold text-slate-800">ข้อมูลบัญชีผู้ใช้งานปัจจุบันของคุณ:</div>
+            <div>• ชื่อ-นามสกุล: <span className="font-semibold text-slate-900">{currentUser?.full_name || currentUser?.username || 'ผู้ใช้งานทั่วไป'}</span></div>
+            <div>• ตำแหน่ง/ฝ่าย: <span className="font-semibold text-slate-900">{currentUser?.position_title || currentUser?.department?.name_th || 'ไม่ระบุ'}</span></div>
+            <div>• สิทธิ์ปัจจุบัน: <span className="font-semibold text-amber-700">{currentUser?.role_code || 'USER'}</span></div>
+          </div>
+
+          <div className="pt-2 flex flex-col sm:flex-row items-center justify-center gap-3">
+            <button
+              type="button"
+              disabled={hasRequested}
+              onClick={handleRequestAccess}
+              className={`w-full sm:w-auto px-6 py-3 rounded-xl text-xs font-extrabold flex items-center justify-center gap-2 shadow-sm transition ${
+                hasRequested
+                  ? 'bg-emerald-100 text-emerald-800 border border-emerald-300 cursor-default'
+                  : 'bg-[#0F2C59] hover:bg-[#173A73] text-white cursor-pointer'
+              }`}
+            >
+              <Sparkles className="w-4 h-4 text-amber-300" />
+              <span>{hasRequested ? 'ส่งคำขอสิทธิ์ไปยังแอดมิน 1 แล้ว (รอการอนุมัติ)' : 'ส่งคำขอสิทธิ์การเข้าถึงไปยังแอดมิน 1'}</span>
+            </button>
+          </div>
+        </div>
+      ) : (
+        <>
+          {isAdmin1User && pendingRequests.length > 0 && (
+            <div className="bg-amber-50 border border-amber-300 rounded-3xl p-5 space-y-3 shadow-xs">
+              <div className="flex items-center justify-between">
+                <h3 className="text-sm font-extrabold text-amber-900 flex items-center gap-2">
+                  <AlertTriangle className="w-4 h-4 text-amber-700" />
+                  คำขอสิทธิ์การเข้าถึงโมดูลประมาณการ Server รอการอนุมัติจากแอดมิน 1 ({pendingRequests.length} รายการ)
+                </h3>
+              </div>
+              <div className="space-y-2">
+                {pendingRequests.map((req) => (
+                  <div key={req.id} className="bg-white rounded-2xl p-3.5 border border-amber-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-2xs">
+                    <div>
+                      <div className="text-xs font-bold text-slate-900">{req.name} <span className="font-normal text-slate-500">({req.position})</span></div>
+                      <div className="text-[11px] text-slate-400 mt-0.5">ขอสิทธิ์เมื่อ: {req.timestamp}</div>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => handleApproveUser(req.id)}
+                        className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition cursor-pointer"
+                      >
+                        อนุมัติสิทธิ์ (Approve)
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         {/* Left Column: Input Sliders & Parameters */}
@@ -476,6 +625,8 @@ export const ServerCapacityCalculatorView: React.FC<ServerCapacityCalculatorView
           </div>
         </div>
       </div>
+        </>
+      )}
     </div>
   );
 };
