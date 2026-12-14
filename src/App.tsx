@@ -112,6 +112,10 @@ import { ResearchAlumniDormitoryView } from './components/research-alumni/Resear
 import { AcademicTimetableSubstituteView } from './components/academic/AcademicTimetableSubstituteView.tsx';
 import { AcademicFiscalCalendarModule } from './components/AcademicFiscalCalendarModule.tsx';
 import { ServerCapacityCalculatorView } from './components/server/ServerCapacityCalculatorView.tsx';
+import { AlumniIndustryHubView } from './components/AlumniIndustryHubView.tsx';
+import { SmartInventoryQrView } from './components/SmartInventoryQrView.tsx';
+import { SmartEnergyIotView } from './components/SmartEnergyIotView.tsx';
+import { SmartStudentDisciplineModule } from './components/SmartStudentDisciplineModule.tsx';
 import { CentralVehicleManagementView } from './components/CentralVehicleManagementView.tsx';
 import {
   ExternalAppIframeView,
@@ -331,6 +335,9 @@ export function getAllowedTabsForUser(
         'student_portal',
         'academic_fiscal_calendar',
         'server_capacity_calculator',
+        'alumni_industry_hub',
+        'smart_inventory_qr',
+        'smart_energy_iot',
         'profile',
         'system_settings',
         ...dynamicExternalIdsForRole
@@ -421,6 +428,9 @@ export function getAllowedTabsForUser(
         'role_task_delegation',
         'academic_fiscal_calendar',
         'server_capacity_calculator',
+        'alumni_industry_hub',
+        'smart_inventory_qr',
+        'smart_energy_iot',
         'users',
         'profile',
         ...dynamicExternalIdsForRole
@@ -1759,6 +1769,27 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
             {effectiveTab === 'server_capacity_calculator' && (
               <ServerCapacityCalculatorView
+                currentUser={effectiveUser}
+                onShowToast={showToast}
+              />
+            )}
+
+            {effectiveTab === 'alumni_industry_hub' && (
+              <AlumniIndustryHubView
+                currentUser={effectiveUser}
+                onShowToast={showToast}
+              />
+            )}
+
+            {effectiveTab === 'smart_inventory_qr' && (
+              <SmartInventoryQrView
+                currentUser={effectiveUser}
+                onShowToast={showToast}
+              />
+            )}
+
+            {effectiveTab === 'smart_energy_iot' && (
+              <SmartEnergyIotView
                 currentUser={effectiveUser}
                 onShowToast={showToast}
               />

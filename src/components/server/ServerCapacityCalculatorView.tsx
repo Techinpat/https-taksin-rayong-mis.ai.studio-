@@ -25,7 +25,9 @@ import {
   Building2,
   TrendingUp,
   Layers,
-  Sparkles
+  Sparkles,
+  Video,
+  MessageSquare
 } from 'lucide-react';
 import type { EnrichedAuthUser } from '../AuthLoginView.tsx';
 
@@ -118,6 +120,8 @@ export const ServerCapacityCalculatorView: React.FC<ServerCapacityCalculatorView
   const [concurrentUsers, setConcurrentUsers] = useState<number>(120); // ผู้ใช้งานพร้อมกันสูงสุด (Peak Concurrent)
   const [totalRegisteredUsers, setTotalRegisteredUsers] = useState<number>(650); // ผู้ใช้งานในระบบทั้งหมด (นักศึกษา ครู บุคลากร ผู้บริหาร)
   const [dailyDocumentUploadsGB, setDailyDocumentUploadsGB] = useState<number>(1.5); // ปริมาณเอกสาร/ไฟล์แนบ/รูปภาพ ต่อวัน (GB)
+  const [dailyVideoUploadsGB, setDailyVideoUploadsGB] = useState<number>(3.0); // ปริมาณคลิปวิดีโอการเรียนการสอน/กิจกรรม ต่อวัน (GB)
+  const [dailyLineArchiveGB, setDailyLineArchiveGB] = useState<number>(1.0); // ปริมาณบันทึกข้อมูลประวัติแชทและรูปภาพจากกลุ่มไลน์/LINE OA ต่อวัน (GB)
   const [retentionYears, setRetentionYears] = useState<number>(5); // ระยะเวลาจัดเก็บข้อมูลสำรอง (ปี)
   const [useCloudSupabase, setUseCloudSupabase] = useState<boolean>(true); // ใช้ Supabase Cloud (Managed DB) หรือไม่
   const [highAvailabilityHA, setHighAvailabilityHA] = useState<boolean>(false); // ทำระบบ High Availability (Failover Cluster)
@@ -125,33 +129,32 @@ export const ServerCapacityCalculatorView: React.FC<ServerCapacityCalculatorView
   // Calculations
   const sizingReport = useMemo(() => {
     // 1. CPU Sizing (vCPU Cores)
-    // ฐาน: พื้นฐาน 2 vCPU รองรับ 50 concurrent users ทุกๆ 80 users เพิ่ม 1 vCPU
     let baseCpu = 2;
     if (concurrentUsers > 50) {
       baseCpu = Math.ceil(2 + (concurrentUsers - 50) / 75);
     }
-    if (highAvailabilityHA) baseCpu *= 2; // HA needs redundant nodes
+    if (dailyVideoUploadsGB > 2) baseCpu += 1; // Extra CPU for video encoding/streaming buffer
+    if (highAvailabilityHA) baseCpu *= 2;
 
     // 2. RAM Sizing (GB)
-    // ฐาน: OS & Node.js base 2GB + 35MB per concurrent user + DB buffer
-    let baseRamGB = Math.ceil(2 + (concurrentUsers * 35) / 1024 + (useCloudSupabase ? 1 : 3));
+    let baseRamGB = Math.ceil(2 + (concurrentUsers * 35) / 1024 + (useCloudSupabase ? 1 : 3) + (dailyVideoUploadsGB > 2 ? 2 : 0));
     if (highAvailabilityHA) baseRamGB *= 2;
 
     // 3. Storage Sizing (GB / TB)
-    // DB size estimate: ~250KB per active user record + audit logs + documents
     const dbSizeGB = Math.max(15, Math.ceil((totalRegisteredUsers * 2.5 + dailyDocumentUploadsGB * 365 * retentionYears) / 10) / 10);
     const documentStorageGB = Math.round(dailyDocumentUploadsGB * 365 * retentionYears * 10) / 10;
-    const backupStorageGB = Math.round((dbSizeGB + documentStorageGB) * 2 * 10) / 10; // Full + incremental backups
-    const totalStorageGB = Math.round((dbSizeGB + documentStorageGB + backupStorageGB) * 10) / 10;
+    const videoStorageGB = Math.round(dailyVideoUploadsGB * 365 * retentionYears * 10) / 10;
+    const lineArchiveStorageGB = Math.round(dailyLineArchiveGB * 365 * retentionYears * 10) / 10;
+    const backupStorageGB = Math.round((dbSizeGB + documentStorageGB + videoStorageGB + lineArchiveStorageGB) * 2 * 10) / 10; // Full + incremental backups
+    const totalStorageGB = Math.round((dbSizeGB + documentStorageGB + videoStorageGB + lineArchiveStorageGB + backupStorageGB) * 10) / 10;
 
     // 4. Bandwidth / Network Throughput (Mbps)
-    // เฉลี่ย 120 KB ต่อ HTTP request, 8 requests / minute / active user
     const peakRequestsPerSec = Math.ceil((concurrentUsers * 8) / 60);
-    const estimatedBandwidthMbps = Math.max(5, Math.ceil((peakRequestsPerSec * 1.2 * 8) / 10)); // Mbps
+    const videoStreamingBandwidth = Math.ceil(dailyVideoUploadsGB * 0.6);
+    const estimatedBandwidthMbps = Math.max(10, Math.ceil((peakRequestsPerSec * 1.2 * 8) / 10) + videoStreamingBandwidth); // Mbps
 
-    // 5. Cost Estimation (Estimated Thai Baht / Month or Year)
-    // Cloud VPS (e.g. AWS EC2 / Google Cloud / Local IDC)
-    let monthlyServerCost = 1500; // vCPU & RAM baseline
+    // 5. Cost Estimation
+    let monthlyServerCost = 1500;
     if (baseCpu <= 2 && baseRamGB <= 4) monthlyServerCost = 1800;
     else if (baseCpu <= 4 && baseRamGB <= 8) monthlyServerCost = 3800;
     else if (baseCpu <= 8 && baseRamGB <= 16) monthlyServerCost = 7500;
@@ -159,7 +162,7 @@ export const ServerCapacityCalculatorView: React.FC<ServerCapacityCalculatorView
 
     if (highAvailabilityHA) monthlyServerCost *= 2.1;
 
-    const monthlyStorageCost = Math.ceil(totalStorageGB * 2.5); // ~2.5 THB per GB per month on SSD cloud
+    const monthlyStorageCost = Math.ceil(totalStorageGB * 2.5);
     const estimatedMonthlyTotal = monthlyServerCost + (useCloudSupabase ? 0 : monthlyStorageCost);
     const estimatedAnnualTotal = estimatedMonthlyTotal * 12;
 
@@ -168,6 +171,8 @@ export const ServerCapacityCalculatorView: React.FC<ServerCapacityCalculatorView
       recommendedRamGB: Math.max(4, baseRamGB),
       dbSizeGB,
       documentStorageGB,
+      videoStorageGB,
+      lineArchiveStorageGB,
       backupStorageGB,
       totalStorageGB,
       peakRequestsPerSec,
@@ -177,7 +182,7 @@ export const ServerCapacityCalculatorView: React.FC<ServerCapacityCalculatorView
       estimatedMonthlyTotal,
       estimatedAnnualTotal
     };
-  }, [concurrentUsers, totalRegisteredUsers, dailyDocumentUploadsGB, retentionYears, useCloudSupabase, highAvailabilityHA]);
+  }, [concurrentUsers, totalRegisteredUsers, dailyDocumentUploadsGB, dailyVideoUploadsGB, dailyLineArchiveGB, retentionYears, useCloudSupabase, highAvailabilityHA]);
 
   const handleExportReport = () => {
     const reportText = `
@@ -185,27 +190,31 @@ export const ServerCapacityCalculatorView: React.FC<ServerCapacityCalculatorView
 วิทยาลัยเทคโนโลยีและอาชีวศึกษาตากสินระยอง สังกัดองค์การบริหารส่วนจังหวัดระยอง
 วันที่ประเมิน: ${new Date().toLocaleDateString('th-TH', { dateStyle: 'full' })}
 
-[1. ตัวแปรและสมมติฐานการใช้งาน]
+[1. ตัวแปรและสมมติฐานการใช้งาน (รวมคลิปวิดีโอ & คลังข้อมูลกลุ่มไลน์)]
 - ผู้ใช้งานพร้อมกันสูงสุด (Peak Concurrent Users): ${concurrentUsers} คน
 - ผู้ใช้งานในระบบทั้งหมด (Total Registered Users): ${totalRegisteredUsers} คน
-- ปริมาณเอกสาร/ไฟล์แนบใหม่ต่อวัน: ${dailyDocumentUploadsGB} GB/วัน
+- ปริมาณเอกสารและภาพถ่ายใหม่ต่อวัน: ${dailyDocumentUploadsGB} GB/วัน
+- ปริมาณคลิปวิดีโอบันทึกการเรียนการสอน/กิจกรรมต่อวัน: ${dailyVideoUploadsGB} GB/วัน
+- ปริมาณบันทึกประวัติแชทและสื่อจากกลุ่มไลน์ต่างๆ / LINE OA ต่อวัน: ${dailyLineArchiveGB} GB/วัน
 - ระยะเวลาจัดเก็บข้อมูลสำรอง (Retention): ${retentionYears} ปี
 - สถาปัตยกรรมฐานข้อมูล: ${useCloudSupabase ? 'Supabase Managed Cloud PostgreSQL (แนะนำ)' : 'Self-Hosted PostgreSQL on Server'}
 - ระบบสำรองความพร้อมสูง (High Availability / Failover): ${highAvailabilityHA ? 'เปิดใช้งาน (HA Cluster 2 โหนด)' : 'โหนดเดี่ยว (Standard Single Node)'}
 
 [2. สเปค Server แนะนำสำหรับผู้รับจ้าง / จัดซื้อ]
-- หน่วยประมวลผล (CPU): อย่างน้อย ${sizingReport.recommendedCpu} vCPU Cores (แนะนำ Intel Xeon / AMD EPYC หรือ vCPU บน Cloud)
+- หน่วยประมวลผล (CPU): อย่างน้อย ${sizingReport.recommendedCpu} vCPU Cores (รองรับการประมวลผลวิดีโอสตรีมมิ่งและระบบฐานข้อมูล)
 - หน่วยความจำหลัก (RAM): อย่างน้อย ${sizingReport.recommendedRamGB} GB RAM (DDR4 / DDR5 ECC)
 - พื้นที่จัดเก็บข้อมูล (Storage):
   * พื้นที่ฐานข้อมูล (Database SSD): ${sizingReport.dbSizeGB} GB
-  * พื้นที่จัดเก็บไฟล์เอกสารและภาพถ่าย (Document Storage): ${sizingReport.documentStorageGB} GB
+  * พื้นที่เอกสารและรูปภาพทั่วไป: ${sizingReport.documentStorageGB} GB
+  * พื้นที่จัดเก็บคลิปวิดีโอ (Video Streaming Storage): ${sizingReport.videoStorageGB} GB
+  * พื้นที่คลังข้อมูลแชทและสื่อจากกลุ่มไลน์ (LINE Archive Storage): ${sizingReport.lineArchiveStorageGB} GB
   * พื้นที่สำรองข้อมูล (Backup & Snapshot): ${sizingReport.backupStorageGB} GB
   * รวมพื้นที่ขั้นต่ำที่ต้องจัดเตรียม: ${sizingReport.totalStorageGB} GB (แนะนำ NVMe SSD ความเร็วสูง)
-- ระบบเครือข่าย (Network Bandwidth): รองรับ Peak Throughput ${sizingReport.peakRequestsPerSec} req/sec (${sizingReport.estimatedBandwidthMbps} Mbps หรือสูงกว่า)
+- ระบบเครือข่าย (Network Bandwidth): รองรับ Peak Throughput และ Video Streaming ${sizingReport.estimatedBandwidthMbps} Mbps หรือสูงกว่า
 
 [3. ประมาณการงบประมาณค่าใช้จ่ายระบบ (Infrastructure Cost)]
 - ค่าเช่า Server / Cloud Compute: ~${sizingReport.monthlyServerCost.toLocaleString()} บาท/เดือน
-- ค่าพื้นที่จัดเก็บข้อมูล (Storage SSD): ~${sizingReport.monthlyStorageCost.toLocaleString()} บาท/เดือน
+- ค่าพื้นที่จัดเก็บข้อมูล (Storage SSD สำหรับวิดีโอและคลังไลน์): ~${sizingReport.monthlyStorageCost.toLocaleString()} บาท/เดือน
 - ประมาณการรวมค่าใช้จ่ายรายเดือน: ~${sizingReport.estimatedMonthlyTotal.toLocaleString()} บาท/เดือน
 - ประมาณการงบประมาณรายปี: ~${sizingReport.estimatedAnnualTotal.toLocaleString()} บาท/ปี
 ================================================================================
@@ -223,6 +232,54 @@ export const ServerCapacityCalculatorView: React.FC<ServerCapacityCalculatorView
     onShowToast('ส่งออกเอกสารประมาณการสเปค Server เป็นไฟล์ข้อความสำเร็จ', 'success');
   };
 
+  const handleExportExcel = () => {
+    const csvContent = [
+      ['=== TRCT MIS Server & Infrastructure Sizing Specification ==='],
+      ['วันที่ประเมิน', new Date().toLocaleDateString('th-TH', { dateStyle: 'full' })],
+      ['วิทยาลัยเทคโนโลยีและอาชีวศึกษาตากสินระยอง', 'สังกัดองค์การบริหารส่วนจังหวัดระยอง'],
+      [],
+      ['พารามิเตอร์ / ตัวแปรระบบ', 'ค่าที่กำหนด', 'หน่วย'],
+      ['ผู้ใช้งานพร้อมกันสูงสุด (Peak Concurrent Users)', concurrentUsers, 'คน'],
+      ['ผู้ใช้งานในระบบทั้งหมด (Total Registered Users)', totalRegisteredUsers, 'บัญชี'],
+      ['ปริมาณไฟล์เอกสารและภาพถ่ายต่อวัน', dailyDocumentUploadsGB, 'GB/วัน'],
+      ['ปริมาณคลิปวิดีโอการสอน/CCTV ต่อวัน', dailyVideoUploadsGB, 'GB/วัน'],
+      ['ปริมาณบันทึกกลุ่มไลน์/LINE OA ต่อวัน', dailyLineArchiveGB, 'GB/วัน'],
+      ['ระยะเวลาจัดเก็บข้อมูลสำรอง (Retention)', retentionYears, 'ปี'],
+      ['รูปแบบฐานข้อมูล', useCloudSupabase ? 'Supabase Cloud PostgreSQL' : 'Self-Hosted PostgreSQL', '-'],
+      ['High Availability (HA Cluster)', highAvailabilityHA ? 'เปิดใช้งาน (2 โหนด)' : 'โหนดเดี่ยว', '-'],
+      [],
+      ['สเปคฮาร์ดแวร์แนะนำ (Hardware Specifications)', 'ค่าแนะนำ', 'หน่วย'],
+      ['หน่วยประมวลผล (CPU vCores)', sizingReport.recommendedCpu, 'vCPU Cores'],
+      ['หน่วยความจำหลัก (RAM)', sizingReport.recommendedRamGB, 'GB RAM'],
+      ['พื้นที่ฐานข้อมูล (Database SSD)', sizingReport.dbSizeGB, 'GB'],
+      ['พื้นที่เอกสารและรูปภาพทั่วไป', sizingReport.documentStorageGB, 'GB'],
+      ['พื้นที่จัดเก็บคลิปวิดีโอสตรีมมิ่ง', sizingReport.videoStorageGB, 'GB'],
+      ['พื้นที่คลังข้อมูลกลุ่มไลน์ / LINE OA', sizingReport.lineArchiveStorageGB, 'GB'],
+      ['พื้นที่สำรองข้อมูล (Backup)', sizingReport.backupStorageGB, 'GB'],
+      ['รวมพื้นที่จัดเก็บ SSD ทั้งหมด', sizingReport.totalStorageGB, 'GB'],
+      ['ความเร็วเครือข่าย (Bandwidth)', sizingReport.estimatedBandwidthMbps, 'Mbps'],
+      [],
+      ['ประมาณการงบประมาณ (Infrastructure Cost)', 'มูลค่า', 'หน่วย'],
+      ['ค่าเช่า Server / Cloud Compute', sizingReport.monthlyServerCost, 'บาท/เดือน'],
+      ['ค่าพื้นที่จัดเก็บ Storage', sizingReport.monthlyStorageCost, 'บาท/เดือน'],
+      ['รวมงบประมาณรายเดือน', sizingReport.estimatedMonthlyTotal, 'บาท/เดือน'],
+      ['รวมงบประมาณรายปี', sizingReport.estimatedAnnualTotal, 'บาท/ปี']
+    ]
+      .map((e) => e.join('\t'))
+      .join('\n');
+
+    const blob = new Blob(['\uFEFF' + csvContent], { type: 'application/vnd.ms-excel;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `TRCT_MIS_Server_Sizing_Report_${new Date().toISOString().slice(0, 10)}.xls`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+    onShowToast('ส่งออกไฟล์ Excel (.xls) สำเร็จ', 'success');
+  };
+
   return (
     <div className="space-y-6 font-sans">
       {/* Top Banner */}
@@ -238,36 +295,47 @@ export const ServerCapacityCalculatorView: React.FC<ServerCapacityCalculatorView
                   งานศูนย์เทคโนโลยีสารสนเทศ • IT Infrastructure & Sizing
                 </span>
                 <span className="px-2.5 py-0.5 rounded-md bg-white/15 text-amber-200 border border-white/20 text-[11px] font-mono font-bold">
-                  Server Capacity & Cost Estimator v2.0
+                  Server Capacity & Cost Estimator v2.5 (Video & LINE Archive)
                 </span>
               </div>
               <h1 className="text-xl sm:text-2xl font-extrabold tracking-tight mt-1">
                 ระบบคำนวณและประมาณการสเปค Server สำหรับผู้รับจ้างและผู้บริหาร
               </h1>
               <p className="text-xs sm:text-sm text-slate-200 mt-0.5">
-                วิทยาลัยเทคโนโลยีและอาชีวศึกษาตากสินระยอง • กำหนดสเปคฮาร์ดแวร์ CPU, RAM, Storage และ Bandwidth ได้อย่างแม่นยำ ป้องกันปัญหาล่มหรือหน่วงเมื่อใช้งานจริง
+                วิทยาลัยเทคโนโลยีและอาชีวศึกษาตากสินระยอง • กำหนดสเปคฮาร์ดแวร์ CPU, RAM, Storage, วิดีโอ และคลังกลุ่มไลน์ ได้อย่างแม่นยำ
               </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-2.5 flex-wrap shrink-0">
+          <div className="flex items-center gap-2 flex-wrap shrink-0">
             {isAuthorized && (
               <>
                 <button
                   type="button"
-                  onClick={handleExportReport}
-                  className="px-4 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-[#0F2C59] text-xs font-extrabold flex items-center gap-2 shadow-sm transition cursor-pointer"
+                  onClick={handleExportExcel}
+                  className="px-3.5 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-white text-xs font-extrabold flex items-center gap-1.5 shadow-sm transition cursor-pointer"
+                  title="ส่งออกเป็นไฟล์ Excel"
                 >
                   <Download className="w-4 h-4" />
-                  <span>ดาวน์โหลดเอกสารประมาณการสเปคส่งผู้รับจ้าง</span>
+                  <span>Excel (.xls)</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleExportReport}
+                  className="px-3.5 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-[#0F2C59] text-xs font-extrabold flex items-center gap-1.5 shadow-sm transition cursor-pointer"
+                  title="ส่งออกเป็นไฟล์ข้อความ"
+                >
+                  <Download className="w-4 h-4" />
+                  <span>รายงาน (.txt)</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => window.print()}
-                  className="p-2.5 rounded-xl bg-white/15 hover:bg-white/25 text-white border border-white/20 text-xs font-bold transition cursor-pointer"
-                  title="พิมพ์รายงาน"
+                  className="p-2.5 rounded-xl bg-white/15 hover:bg-white/25 text-white border border-white/20 text-xs font-bold transition cursor-pointer flex items-center gap-1"
+                  title="พิมพ์ / บันทึก PDF"
                 >
                   <Printer className="w-4 h-4" />
+                  <span className="text-[11px]">PDF</span>
                 </button>
               </>
             )}
@@ -428,6 +496,56 @@ export const ServerCapacityCalculatorView: React.FC<ServerCapacityCalculatorView
             />
             <p className="text-[11px] text-slate-500">
               เช่น ไฟล์แนบสารบรรณ, รูปภาพกิจกรรม, เอกสารการเรียนการสอน และรายงานพัสดุ
+            </p>
+          </div>
+
+          {/* 3.1 Daily Video Uploads (คลิปวิดีโอ) */}
+          <div className="space-y-2">
+            <div className="flex items-center justify-between text-xs">
+              <label className="font-bold text-slate-800 flex items-center gap-1.5">
+                <Video className="w-4 h-4 text-rose-600" />
+                <span>คลิปวิดีโอการเรียนการสอน & CCTV ต่อวัน (GB / วัน)</span>
+              </label>
+              <span className="font-mono font-extrabold text-rose-700 text-sm">
+                {dailyVideoUploadsGB} GB/วัน
+              </span>
+            </div>
+            <input
+              type="range"
+              min="0.5"
+              max="30"
+              step="0.5"
+              value={dailyVideoUploadsGB}
+              onChange={(e) => setDailyVideoUploadsGB(Number(e.target.value))}
+              className="w-full accent-rose-600 cursor-pointer"
+            />
+            <p className="text-[11px] text-slate-500">
+              วิดีโอบันทึกการสอน 10 สาขา, คลิปกิจกรรมวิทยาลัยฯ และไฟล์บันทึกภาพกล้องวงจรปิด (CCTV Streams)
+            </p>
+          </div>
+
+          {/* 3.2 Daily LINE Group & LINE OA Archive (บันทึกกลุ่มไลน์) */}
+          <div className="space-y-2">
+            <div className="flex items-center justify-between text-xs">
+              <label className="font-bold text-slate-800 flex items-center gap-1.5">
+                <MessageSquare className="w-4 h-4 text-emerald-600" />
+                <span>บันทึกประวัติแชทและสื่อจากกลุ่มไลน์ต่างๆ / LINE OA (GB / วัน)</span>
+              </label>
+              <span className="font-mono font-extrabold text-emerald-700 text-sm">
+                {dailyLineArchiveGB} GB/วัน
+              </span>
+            </div>
+            <input
+              type="range"
+              min="0.2"
+              max="10"
+              step="0.2"
+              value={dailyLineArchiveGB}
+              onChange={(e) => setDailyLineArchiveGB(Number(e.target.value))}
+              className="w-full accent-emerald-600 cursor-pointer"
+            />
+            <p className="text-[11px] text-slate-500">
+              ข้อความแชท, รูปภาพ, ไฟล์ PDF และเอกสารที่ซิงค์จากกลุ่มไลน์งานวิทยาลัยฯ และ LINE OA
             </p>
           </div>
 
