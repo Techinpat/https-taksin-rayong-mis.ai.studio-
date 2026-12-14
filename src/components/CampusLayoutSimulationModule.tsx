@@ -11,6 +11,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Building2,
+  Camera,
   CheckCircle2,
   Clock,
   Compass,
@@ -18,6 +19,7 @@ import {
   Edit3,
   Eye,
   EyeOff,
+  Globe,
   HelpCircle,
   Layers,
   MapPin,
@@ -46,6 +48,7 @@ import {
   type RoomStatus
 } from './campus3d/campusMapData.ts';
 import {
+  CAMERA_PRESETS,
   CampusScene3D,
   OVERVIEW_CAMERA_POS,
   OVERVIEW_LOOK_AT,
@@ -99,6 +102,8 @@ export const CampusLayoutSimulationModule: React.FC<CampusLayoutSimulationModule
 
   const [infraLayer, setInfraLayer] = useState<InfraOverlayLayer>('NONE');
   const [showLabels, setShowLabels] = useState<boolean>(true);
+  const [viewMode, setViewMode] = useState<'3D' | 'SATELLITE'>('3D');
+  const [activePresetId, setActivePresetId] = useState<string>('overview');
 
   const [navigationRoute, setNavigationRoute] = useState<{
     targetLabel: string;
@@ -262,9 +267,23 @@ export const CampusLayoutSimulationModule: React.FC<CampusLayoutSimulationModule
   }, []);
 
   const handleResetOverview = useCallback(() => {
+    setActivePresetId('overview');
+    setViewMode('3D');
     setCameraRequest((prev) => ({
       position: OVERVIEW_CAMERA_POS,
       lookAt: OVERVIEW_LOOK_AT,
+      version: prev.version + 1
+    }));
+  }, []);
+
+  const handleSelectCameraPreset = useCallback((presetId: string) => {
+    const preset = CAMERA_PRESETS.find((p) => p.id === presetId);
+    if (!preset) return;
+    setActivePresetId(preset.id);
+    setViewMode('3D');
+    setCameraRequest((prev) => ({
+      position: preset.position,
+      lookAt: preset.lookAt,
       version: prev.version + 1
     }));
   }, []);
@@ -482,7 +501,7 @@ export const CampusLayoutSimulationModule: React.FC<CampusLayoutSimulationModule
     const exportPayload = {
       ...campusSchema,
       exported_at: new Date().toISOString(),
-      supabase_table_hint: 'system_settings (key: trct_campus_3d_map_v1)'
+      supabase_table_hint: 'system_settings (key: trct_campus_3d_map_v2_real_trct)'
     };
     const blob = new Blob([JSON.stringify(exportPayload, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
@@ -757,77 +776,107 @@ export const CampusLayoutSimulationModule: React.FC<CampusLayoutSimulationModule
             selectedBuilding || selectedPin ? 'xl:col-span-8' : 'xl:col-span-12'
           } flex flex-col bg-white rounded-2xl border-2 border-[#0A192F]/15 shadow-lg overflow-hidden`}
         >
-          {/* Active 3D Viewport */}
+          {/* Active 3D / Google Satellite Viewport */}
           <div className="relative h-[540px] lg:h-[620px] w-full bg-[#dbe6f2]">
-            {isLoadingData && (
-              <div className="absolute top-3 left-3 z-20 px-3 py-1.5 rounded-lg bg-[#0A192F] text-white text-xs font-bold border border-[#D4AF37]">
-                กำลังซิงค์ข้อมูลแผนที่ 3 มิติ...
-              </div>
-            )}
-
-            {isPlacingPin && (
-              <div className="absolute top-3 left-1/2 -translate-x-1/2 z-20 px-4 py-2 rounded-xl bg-[#800000] text-white text-xs font-bold border-2 border-[#D4AF37] shadow-lg">
-                โหมดปักหมุดทำงาน: คลิกบนพื้นสนามหรือถนนในฉาก 3 มิติเพื่อวางจุดสนใจใหม่
-              </div>
-            )}
-
-            {/* Active Navigation Status Banner (No backdrop-blur over WebGL) */}
-            {navigationRoute && (
-              <div className="absolute top-3 right-3 z-20 max-w-sm bg-[#0A192F] text-white rounded-xl border-2 border-[#D4AF37] px-3.5 py-2.5 shadow-xl flex items-center justify-between gap-3">
-                <div className="flex items-start gap-2.5">
-                  <Navigation className="w-4 h-4 text-[#D4AF37] shrink-0 mt-0.5" />
-                  <div>
-                    <div className="text-[11px] text-[#D4AF37] font-bold">
-                      เส้นทางนำทาง 3 มิติ (จากประตูทางเข้าหลัก)
-                    </div>
-                    <div className="text-xs font-bold text-white">
-                      ปลายทาง: {navigationRoute.targetLabel}
-                    </div>
-                    <div className="text-[11px] text-slate-300 mt-0.5">
-                      ระยะทางประมาณ {navigationRoute.distanceMeters} เมตร · เดิน{' '}
-                      {Math.max(1, Math.ceil(navigationRoute.distanceMeters / 70))} นาที
-                    </div>
+            {viewMode === 'SATELLITE' ? (
+              <iframe
+                title="แผนที่ดาวเทียมจริง วิทยาลัยเทคโนโลยีและอาชีวศึกษาตากสินระยอง (Google Maps)"
+                src="https://www.google.com/maps/embed?pb=!1m14!1m12!1m3!1d714.9641573201447!2d101.2852917719513!3d12.690633783659395!2m3!1f0!2f0!3f0!3m2!1i1024!2i768!4f13.1!5e1!3m2!1sth!2sth!4v1797240230678!5m2!1sth!2sth"
+                className="w-full h-full border-0"
+                allowFullScreen
+                loading="lazy"
+                referrerPolicy="strict-origin-when-cross-origin"
+              />
+            ) : (
+              <>
+                {isLoadingData && (
+                  <div className="absolute top-3 left-3 z-20 px-3 py-1.5 rounded-lg bg-[#0A192F] text-white text-xs font-bold border border-[#D4AF37]">
+                    กำลังซิงค์ข้อมูลแผนที่ 3 มิติ...
                   </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setNavigationRoute(null)}
-                  className="p-1 rounded-lg bg-white/10 hover:bg-[#800000] text-white transition"
-                  aria-label="ปิดเส้นทางนำทาง"
-                >
-                  <X className="w-4 h-4" />
-                </button>
-              </div>
-            )}
+                )}
 
-            <CampusScene3D
-              buildings={campusSchema.buildings}
-              pins={campusSchema.pins}
-              selectedBuildingId={selectedBuildingId}
-              selectedPinId={selectedPinId}
-              navigationPoints={navigationRoute?.points || null}
-              cameraRequest={cameraRequest}
-              infraLayer={infraLayer}
-              showLabels={showLabels}
-              isAdminMode={isAdminMode}
-              isPlacingPin={isPlacingPin}
-              onSelectBuilding={(id) => handleSelectBuilding(id)}
-              onSelectPin={(id) => handleSelectPin(id)}
-              onPlacePinAt={handlePlacePinAt}
-            />
+                {isPlacingPin && (
+                  <div className="absolute top-3 left-1/2 -translate-x-1/2 z-20 px-4 py-2 rounded-xl bg-[#800000] text-white text-xs font-bold border-2 border-[#D4AF37] shadow-lg">
+                    โหมดปักหมุดทำงาน: คลิกบนพื้นสนามหรือถนนในฉาก 3 มิติเพื่อวางจุดสนใจใหม่
+                  </div>
+                )}
+
+                {/* Active Navigation Status Banner (No backdrop-blur over WebGL) */}
+                {navigationRoute && (
+                  <div className="absolute top-3 right-3 z-20 max-w-sm bg-[#0A192F] text-white rounded-xl border-2 border-[#D4AF37] px-3.5 py-2.5 shadow-xl flex items-center justify-between gap-3">
+                    <div className="flex items-start gap-2.5">
+                      <Navigation className="w-4 h-4 text-[#D4AF37] shrink-0 mt-0.5" />
+                      <div>
+                        <div className="text-[11px] text-[#D4AF37] font-bold">
+                          เส้นทางนำทาง 3 มิติ (จากประตูทางเข้าหลัก)
+                        </div>
+                        <div className="text-xs font-bold text-white">
+                          ปลายทาง: {navigationRoute.targetLabel}
+                        </div>
+                        <div className="text-[11px] text-slate-300 mt-0.5">
+                          ระยะทางประมาณ {navigationRoute.distanceMeters} เมตร · เดิน{' '}
+                          {Math.max(1, Math.ceil(navigationRoute.distanceMeters / 70))} นาที
+                        </div>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setNavigationRoute(null)}
+                      className="p-1 rounded-lg bg-white/10 hover:bg-[#800000] text-white transition"
+                      aria-label="ปิดเส้นทางนำทาง"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                  </div>
+                )}
+
+                <CampusScene3D
+                  buildings={campusSchema.buildings}
+                  pins={campusSchema.pins}
+                  selectedBuildingId={selectedBuildingId}
+                  selectedPinId={selectedPinId}
+                  navigationPoints={navigationRoute?.points || null}
+                  cameraRequest={cameraRequest}
+                  infraLayer={infraLayer}
+                  showLabels={showLabels}
+                  isAdminMode={isAdminMode}
+                  isPlacingPin={isPlacingPin}
+                  onSelectBuilding={(id) => handleSelectBuilding(id)}
+                  onSelectPin={(id) => handleSelectPin(id)}
+                  onPlacePinAt={handlePlacePinAt}
+                />
+              </>
+            )}
           </div>
 
           {/* Bottom Control Dock & Infrastructure Layers */}
-          <div className="bg-[#0A192F] text-white px-4 py-3 border-t-2 border-[#D4AF37] space-y-3">
+          <div className="bg-[#0A192F] text-white px-4 py-3 border-t-2 border-[#D4AF37] space-y-2.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex flex-wrap items-center gap-2">
                 <button
                   type="button"
                   onClick={handleResetOverview}
-                  className="px-3 py-1.5 rounded-lg bg-[#800000] hover:bg-[#991b1b] text-white text-xs font-bold border border-[#D4AF37] flex items-center gap-1.5 transition"
+                  className={`px-3 py-1.5 rounded-lg text-xs font-bold border flex items-center gap-1.5 transition ${
+                    viewMode === '3D' && activePresetId === 'overview'
+                      ? 'bg-[#800000] text-white border-[#D4AF37]'
+                      : 'bg-white/10 hover:bg-[#800000] text-white border-white/20'
+                  }`}
                 >
                   <Compass className="w-3.5 h-3.5 text-[#D4AF37]" />
-                  มุมมองภาพรวมวิทยาลัย
+                  มุมมองภาพรวม 3D
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setViewMode((v) => (v === '3D' ? 'SATELLITE' : '3D'))}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-bold border flex items-center gap-1.5 transition ${
+                    viewMode === 'SATELLITE'
+                      ? 'bg-[#D4AF37] text-[#0A192F] border-white'
+                      : 'bg-white/10 hover:bg-white/20 text-white border-white/20'
+                  }`}
+                >
+                  <Globe className="w-3.5 h-3.5" />
+                  {viewMode === 'SATELLITE' ? 'กลับสู่มุมมอง 3 มิติ' : 'เทียบภาพดาวเทียมจริง (Google Maps)'}
                 </button>
 
                 <button
@@ -840,7 +889,7 @@ export const CampusLayoutSimulationModule: React.FC<CampusLayoutSimulationModule
                 </button>
               </div>
 
-              {/* Infrastructure Layer Switcher (Preserving existing module telemetry) */}
+              {/* Infrastructure Layer Switcher */}
               <div className="flex flex-wrap items-center gap-1.5">
                 <span className="text-[11px] font-bold text-[#D4AF37] flex items-center gap-1 mr-1">
                   <Layers className="w-3.5 h-3.5" />
@@ -873,8 +922,33 @@ export const CampusLayoutSimulationModule: React.FC<CampusLayoutSimulationModule
               </div>
             </div>
 
+            {/* Real Street-View Camera Presets Strip */}
+            <div className="flex flex-wrap items-center gap-1.5 pt-1.5 border-t border-white/10">
+              <span className="text-[11px] text-[#D4AF37] font-bold flex items-center gap-1 mr-1">
+                <Camera className="w-3.5 h-3.5" />
+                มุมกล้องจำลองตามสถานที่จริง:
+              </span>
+              {CAMERA_PRESETS.map((preset) => {
+                const isActive = viewMode === '3D' && activePresetId === preset.id;
+                return (
+                  <button
+                    key={preset.id}
+                    type="button"
+                    onClick={() => handleSelectCameraPreset(preset.id)}
+                    className={`px-2.5 py-1 rounded-md text-[11px] font-bold transition border ${
+                      isActive
+                        ? 'bg-[#D4AF37] text-[#0A192F] border-white'
+                        : 'bg-white/10 text-slate-100 border-white/15 hover:bg-[#800000] hover:border-[#D4AF37]'
+                    }`}
+                  >
+                    {preset.label}
+                  </button>
+                );
+              })}
+            </div>
+
             {/* Quick Building Navigation Strip */}
-            <div className="flex flex-wrap items-center gap-1.5 pt-1 border-t border-white/10">
+            <div className="flex flex-wrap items-center gap-1.5 pt-1.5 border-t border-white/10">
               <span className="text-[11px] text-slate-300 font-bold mr-1">ทางลัดอาคาร:</span>
               {campusSchema.buildings.map((b) => {
                 const selected = b.id === selectedBuildingId;
@@ -882,7 +956,10 @@ export const CampusLayoutSimulationModule: React.FC<CampusLayoutSimulationModule
                   <button
                     key={b.id}
                     type="button"
-                    onClick={() => handleSelectBuilding(b.id)}
+                    onClick={() => {
+                      setViewMode('3D');
+                      handleSelectBuilding(b.id);
+                    }}
                     className={`px-2.5 py-1 rounded-md text-[11px] font-bold transition border ${
                       selected
                         ? 'bg-[#D4AF37] text-[#0A192F] border-white'

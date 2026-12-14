@@ -19,7 +19,7 @@ import {
   type CampusMapSchema
 } from '../components/campus3d/campusMapData.ts';
 
-export const CAMPUS_3D_MAP_SETTING_KEY = 'trct_campus_3d_map_v1';
+export const CAMPUS_3D_MAP_SETTING_KEY = 'trct_campus_3d_map_v2_real_trct';
 
 export interface Campus3dMapRouterDeps {
   getAuthUser: (req: Request) => EnrichedUser | null;
