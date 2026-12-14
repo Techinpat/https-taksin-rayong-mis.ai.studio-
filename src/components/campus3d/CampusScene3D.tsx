@@ -1086,7 +1086,7 @@ function CampusTerrainAndRoads({
       {/* =====================================================================
           CEREMONIAL FLAGPOLES IN FRONT OF ADMIN BUILDING
           ===================================================================== */}
-      <group position={[15, 0, 2.2]}>
+      <group position={[15, 0, 5.2]}>
         {[-1.4, 0, 1.4].map((fx, idx) => (
           <group key={`fp-${idx}`} position={[fx, 0, 0]}>
             <mesh position={[0, 4.6, 0]} castShadow>
@@ -1255,6 +1255,137 @@ function AdminGableRoof({ width, depth, baseY }: { width: number; depth: number;
   );
 }
 
+/**
+ * สะพานเชื่อมชั้น 2 โครงสร้างสีดำ + หลังคาสีแดง เชื่อมระหว่างอาคารเรียน 2 (6 ชั้น) และอาคารอำนวยการ (4 ชั้น)
+ */
+function SkybridgeConnector3D({
+  onSelectSkybridge
+}: {
+  onSelectSkybridge: () => void;
+}) {
+  const [hovered, setHovered] = useState(false);
+
+  const spanLength = 9.0; // Connects x = -5.0 (ACADEMIC_2) to x = +3.5 (ADMIN)
+  const bridgeWidth = 3.6;
+
+  const redRoofGeo = useMemo(() => {
+    const halfW = bridgeWidth / 2 + 0.55;
+    const peakH = 1.35;
+    const shape = new THREE.Shape();
+    shape.moveTo(-halfW, 0);
+    shape.lineTo(0, peakH);
+    shape.lineTo(halfW, 0);
+    shape.closePath();
+
+    const geo = new THREE.ExtrudeGeometry(shape, {
+      depth: spanLength + 0.4,
+      bevelEnabled: false
+    });
+    geo.translate(0, 0, -(spanLength + 0.4) / 2);
+    return geo;
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      redRoofGeo.dispose();
+    };
+  }, [redRoofGeo]);
+
+  useEffect(() => {
+    if (hovered) {
+      document.body.style.cursor = 'pointer';
+      return () => {
+        document.body.style.cursor = 'auto';
+      };
+    }
+    return undefined;
+  }, [hovered]);
+
+  return (
+    <group
+      position={[-0.75, 0, -1.0]}
+      onClick={(e) => {
+        e.stopPropagation();
+        onSelectSkybridge();
+      }}
+      onPointerOver={(e) => {
+        e.stopPropagation();
+        setHovered(true);
+      }}
+      onPointerOut={() => setHovered(false)}
+    >
+      {/* Supporting Black Steel Columns anchored to courtyard */}
+      {[-3.1, 3.1].map((px, i) =>
+        [-bridgeWidth / 2 + 0.25, bridgeWidth / 2 - 0.25].map((pz, j) => (
+          <group key={`sb-col-${i}-${j}`} position={[px, 0, pz]}>
+            <mesh position={[0, 1.55, 0]} castShadow>
+              <boxGeometry args={[0.26, 3.1, 0.26]} />
+              <meshStandardMaterial color="#18181b" metalness={0.55} roughness={0.4} />
+            </mesh>
+            <mesh position={[0, 0.15, 0]} receiveShadow>
+              <boxGeometry args={[0.45, 0.3, 0.45]} />
+              <meshStandardMaterial color="#94a3b8" roughness={0.85} />
+            </mesh>
+          </group>
+        ))
+      )}
+
+      {/* Black Structural Steel Underside Girder & 2F Deck */}
+      <mesh position={[0, 3.22, 0]} castShadow receiveShadow>
+        <boxGeometry args={[spanLength, 0.44, bridgeWidth]} />
+        <meshStandardMaterial color="#18181b" metalness={0.5} roughness={0.45} />
+      </mesh>
+
+      {/* Walkable Interior Floor Surface (2nd floor level y=3.45) */}
+      <mesh position={[0, 3.47, 0]} receiveShadow>
+        <boxGeometry args={[spanLength - 0.1, 0.08, bridgeWidth - 0.35]} />
+        <meshStandardMaterial color="#cbd5e1" roughness={0.8} />
+      </mesh>
+
+      {/* Black Side Balustrade Walls (+Z and -Z faces) */}
+      {[-bridgeWidth / 2 + 0.12, bridgeWidth / 2 - 0.12].map((pz, idx) => (
+        <group key={`sb-side-${idx}`} position={[0, 0, pz]}>
+          {/* Solid lower black safety wall */}
+          <mesh position={[0, 4.02, 0]} castShadow>
+            <boxGeometry args={[spanLength, 1.12, 0.18]} />
+            <meshStandardMaterial color={hovered ? '#27272a' : '#18181b'} metalness={0.45} roughness={0.45} />
+          </mesh>
+          {/* Upper black steel eave beam */}
+          <mesh position={[0, 5.95, 0]} castShadow>
+            <boxGeometry args={[spanLength + 0.2, 0.24, 0.24]} />
+            <meshStandardMaterial color="#111827" metalness={0.5} roughness={0.4} />
+          </mesh>
+          {/* Vertical black steel mullions along walkway */}
+          {[-3.6, -2.4, -1.2, 0, 1.2, 2.4, 3.6].map((mx, mi) => (
+            <mesh key={`sb-mull-${mi}`} position={[mx, 5.2, 0]} castShadow>
+              <boxGeometry args={[0.14, 1.45, 0.14]} />
+              <meshStandardMaterial color="#18181b" metalness={0.5} roughness={0.4} />
+            </mesh>
+          ))}
+          {/* Subtle tinted glass upper rail */}
+          <mesh position={[0, 5.15, 0]}>
+            <boxGeometry args={[spanLength - 0.3, 1.15, 0.05]} />
+            <meshStandardMaterial color="#0f172a" transparent opacity={0.28} metalness={0.6} roughness={0.15} />
+          </mesh>
+        </group>
+      ))}
+
+      {/* Building Entrance Portal Frames at both 2nd-floor connections */}
+      {[-spanLength / 2 + 0.15, spanLength / 2 - 0.15].map((ex, idx) => (
+        <mesh key={`sb-portal-${idx}`} position={[ex, 4.7, 0]}>
+          <boxGeometry args={[0.25, 2.5, bridgeWidth - 0.4]} />
+          <meshStandardMaterial color="#111827" roughness={0.6} />
+        </mesh>
+      ))}
+
+      {/* Red Pitched Roof (หลังคาสีแดง) spanning entire skybridge */}
+      <mesh geometry={redRoofGeo} position={[0, 6.07, 0]} rotation={[0, Math.PI / 2, 0]} castShadow>
+        <meshStandardMaterial color="#c0392b" roughness={0.55} metalness={0.14} />
+      </mesh>
+    </group>
+  );
+}
+
 /* ============================================================================
    Main Campus Building Mesh Switcher
    ============================================================================ */
@@ -1359,7 +1490,7 @@ function CampusBuildingMesh({
       )}
 
       {/* ===================================================================
-          ADMIN BUILDING — 3-Storey Sky-Blue & White with Terracotta Gable Roof
+          ADMIN BUILDING — 4-Storey Elongated Sky-Blue & White with Terracotta Gable Roof
           + Semi-Circular Cantilevered Corner Balcony (Photos 3 & 4)
           =================================================================== */}
       {building.visualType === 'ADMIN' && (
@@ -1369,45 +1500,43 @@ function CampusBuildingMesh({
             <boxGeometry args={[w + 1.0, 0.5, d + 1.0]} />
             <meshStandardMaterial color="#cbd5e1" roughness={0.85} />
           </mesh>
-          {/* 3-storey off-white body */}
-          <mesh position={[0, 5.2, 0]} castShadow receiveShadow>
-            <boxGeometry args={[w, 9.4, d]} />
+          {/* 4-storey off-white elongated body */}
+          <mesh position={[0, 6.45, 0]} castShadow receiveShadow>
+            <boxGeometry args={[w, 12.1, d]} />
             <meshStandardMaterial color="#f1f5f9" roughness={0.78} />
           </mesh>
-          {/* Vivid Sky-Blue Horizontal Floor Fascia Bands (2nd & 3rd floors + eave trim) */}
-          {[3.55, 6.65, 9.75].map((by, i) => (
+          {/* Vivid Sky-Blue Horizontal Floor Fascia Bands (Floors 2, 3, 4 & Eave Trim) */}
+          {[3.4, 6.4, 9.4, 12.4].map((by, i) => (
             <mesh key={`admin-blue-band-${i}`} position={[0, by, 0]} castShadow>
-              <boxGeometry args={[w + 0.55, 0.65, d + 0.55]} />
+              <boxGeometry args={[w + 0.55, 0.62, d + 0.55]} />
               <meshStandardMaterial color="#38bdf8" roughness={0.55} />
             </mesh>
           ))}
           {/* Long Deep-Blue College Signboard across 2nd floor courtyard front (+z) */}
-          <mesh position={[-1.2, 5.1, d / 2 + 0.34]}>
-            <planeGeometry args={[w * 0.72, 1.35]} />
+          <mesh position={[-1.0, 4.95, d / 2 + 0.34]}>
+            <planeGeometry args={[w * 0.68, 1.35]} />
             <meshStandardMaterial map={adminSignTex} roughness={0.45} />
           </mesh>
           {/* Large Terracotta-Red Pitched Gable Roof */}
-          <AdminGableRoof width={w} depth={d} baseY={10.05} />
-          {/* Iconic Semi-Circular Cantilevered Corner Balcony on +x/+z corner (Photos 3 & 4) */}
+          <AdminGableRoof width={w} depth={d} baseY={12.7} />
+          {/* Iconic Semi-Circular Cantilevered Corner Balcony on +x/+z corner */}
           <group position={[w / 2 - 0.6, 0, d / 2 - 0.6]}>
-            {/* Sky-blue curved 2nd/3rd floor balcony deck & railing */}
-            <mesh position={[0, 6.7, 0]} castShadow>
+            <mesh position={[0, 9.45, 0]} castShadow>
               <cylinderGeometry args={[2.35, 2.35, 0.9, 24]} />
               <meshStandardMaterial color="#38bdf8" roughness={0.55} />
             </mesh>
-            <mesh position={[0, 7.6, 0]}>
+            <mesh position={[0, 10.35, 0]}>
               <cylinderGeometry args={[2.05, 2.05, 1.35, 24]} />
               <meshStandardMaterial color="#0f172a" metalness={0.5} roughness={0.2} />
             </mesh>
-            {/* Curved terracotta-red canopy awning above balcony */}
-            <mesh position={[0, 8.75, 0]} castShadow>
+            <mesh position={[0, 11.5, 0]} castShadow>
               <cylinderGeometry args={[1.4, 2.55, 0.85, 24]} />
               <meshStandardMaterial color="#b84435" roughness={0.58} />
             </mesh>
           </group>
-          {/* 3-floor dark aluminum window grids */}
-          <RealisticWindowRow span={w} floors={3} offset={d / 2 + 0.05} axis="z" yStart={2.0} floorHeight={3.05} />
-          <RealisticWindowRow span={w} floors={3} offset={-d / 2 - 0.05} axis="z" yStart={2.0} floorHeight={3.05} />
+          {/* 4-floor dark aluminum window grids */}
+          <RealisticWindowRow span={w} floors={4} offset={d / 2 + 0.05} axis="z" yStart={1.9} floorHeight={3.0} />
+          <RealisticWindowRow span={w} floors={4} offset={-d / 2 - 0.05} axis="z" yStart={1.9} floorHeight={3.0} />
         </group>
       )}
 
@@ -1720,7 +1849,7 @@ function NavigationPath3D({ points }: { points: [number, number, number][] }) {
   const moverRef = useRef<THREE.Mesh>(null);
 
   const { curve, tubeGeo } = useMemo(() => {
-    const vectors = points.map((p) => new THREE.Vector3(p[0], 0.42, p[2]));
+    const vectors = points.map((p) => new THREE.Vector3(p[0], Math.max(0.42, p[1]), p[2]));
     const c = new THREE.CatmullRomCurve3(vectors, false, 'catmullrom', 0.12);
     const geo = new THREE.TubeGeometry(c, Math.max(32, vectors.length * 16), 0.34, 10, false);
     return { curve: c, tubeGeo: geo };
@@ -1766,7 +1895,7 @@ function NavigationPath3D({ points }: { points: [number, number, number][] }) {
         <meshStandardMaterial color="#10b981" emissive="#10b981" emissiveIntensity={0.6} side={THREE.DoubleSide} />
       </mesh>
       {endPt && (
-        <group position={[endPt[0], 0.18, endPt[2]]}>
+        <group position={[endPt[0], Math.max(0.18, endPt[1] - 0.1), endPt[2]]}>
           <mesh rotation={[-Math.PI / 2, 0, 0]}>
             <ringGeometry args={[1.15, 1.75, 32]} />
             <meshStandardMaterial color="#800000" emissive="#D4AF37" emissiveIntensity={0.75} side={THREE.DoubleSide} />
@@ -1815,10 +1944,11 @@ function CampusPinsLayer({
       {pins.map((pin) => {
         const selected = pin.id === selectedPinId;
         const color = getPinColor(pin.category);
+        const baseY = Math.max(0, pin.position[1]);
         return (
           <group
             key={pin.id}
-            position={[pin.position[0], 0, pin.position[2]]}
+            position={[pin.position[0], baseY, pin.position[2]]}
             onClick={(e) => {
               e.stopPropagation();
               onSelectPin(pin.id);
@@ -1971,6 +2101,9 @@ export const CampusScene3D: React.FC<CampusScene3DProps> = ({
               onSelect={onSelectBuilding}
             />
           ))}
+
+          {/* 2nd-Floor Black Steel & Red-Roof Skybridge connecting ACADEMIC_2 and ADMIN */}
+          <SkybridgeConnector3D onSelectSkybridge={() => onSelectPin('pin-skybridge')} />
 
           <CampusPinsLayer
             pins={pins}

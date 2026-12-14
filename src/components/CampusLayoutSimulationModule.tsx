@@ -501,7 +501,7 @@ export const CampusLayoutSimulationModule: React.FC<CampusLayoutSimulationModule
     const exportPayload = {
       ...campusSchema,
       exported_at: new Date().toISOString(),
-      supabase_table_hint: 'system_settings (key: trct_campus_3d_map_v3_clean_trct)'
+      supabase_table_hint: 'system_settings (key: trct_campus_3d_map_v4_skybridge)'
     };
     const blob = new Blob([JSON.stringify(exportPayload, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);

@@ -98,10 +98,11 @@ export const CAMPUS_ROAD_GRAPH: CampusRoadWaypoint[] = [
   { id: 'wp-entry-drive', label: 'ถนนทางเข้าฝั่งอาคารเรียน', position: [-16, 0.18, 33], neighbors: ['wp-gate', 'wp-edu1-ent', 'wp-edu2-ent'] },
   { id: 'wp-edu1-ent', label: 'ทางเข้าอาคารเรียน 1 (6 ชั้น)', position: [-11, 0.18, 26], neighbors: ['wp-entry-drive', 'wp-courtyard-sw'] },
   { id: 'wp-courtyard-sw', label: 'ลานกลางเชื่อมอาคารเรียน 1-2', position: [-1, 0.18, 17], neighbors: ['wp-edu1-ent', 'wp-edu2-ent', 'wp-courtyard-center', 'wp-parking-ent'] },
-  { id: 'wp-edu2-ent', label: 'ทางเข้าอาคารเรียน 2 (6 ชั้น)', position: [-4, 0.18, 11], neighbors: ['wp-entry-drive', 'wp-courtyard-sw', 'wp-courtyard-center'] },
+  { id: 'wp-edu2-ent', label: 'ทางเข้าอาคารเรียน 2 (6 ชั้น)', position: [-4, 0.18, 10], neighbors: ['wp-entry-drive', 'wp-courtyard-sw', 'wp-courtyard-center', 'wp-skybridge-2f'] },
+  { id: 'wp-skybridge-2f', label: 'สะพานเชื่อมชั้น 2 (อาคารเรียน 2 ↔ อาคารอำนวยการ)', position: [-0.8, 3.65, -1], neighbors: ['wp-edu2-ent', 'wp-admin-ent'] },
   { id: 'wp-courtyard-center', label: 'ลานกลางหน้าอาคารอำนวยการ', position: [7, 0.18, 10], neighbors: ['wp-courtyard-sw', 'wp-edu2-ent', 'wp-parking-ent', 'wp-admin-ent'] },
-  { id: 'wp-parking-ent', label: 'ทางเข้าลานจอดรถกลางแจ้ง', position: [10, 0.18, 16], neighbors: ['wp-courtyard-sw', 'wp-courtyard-center'] },
-  { id: 'wp-admin-ent', label: 'หน้าอาคารอำนวยการ (เสาธง)', position: [17, 0.18, 2], neighbors: ['wp-courtyard-center', 'wp-side-drive'] },
+  { id: 'wp-parking-ent', label: 'ทางเข้าลานจอดรถกลางแจ้ง', position: [12, 0.18, 16], neighbors: ['wp-courtyard-sw', 'wp-courtyard-center'] },
+  { id: 'wp-admin-ent', label: 'หน้าอาคารอำนวยการ (เสาธง)', position: [15.5, 0.18, 4.2], neighbors: ['wp-courtyard-center', 'wp-skybridge-2f', 'wp-side-drive'] },
   { id: 'wp-side-drive', label: 'ถนนเชื่อมประตูซอย 222', position: [28, 0.18, -10], neighbors: ['wp-admin-ent'] }
 ];
 
@@ -109,21 +110,21 @@ export const DEFAULT_CAMPUS_BUILDINGS: CampusBuildingData[] = [
   {
     id: 'bld-admin',
     code: 'TRCT-01',
-    name: 'อาคารอำนวยการ (อาคาร 3 ชั้น หลังคาแดง-ฟ้า)',
+    name: 'อาคารอำนวยการ (อาคาร 4 ชั้น หลังคาแดง-ฟ้า)',
     shortName: 'อาคารอำนวยการ',
     visualType: 'ADMIN',
     category: 'บริหารและบริการกลาง',
     description:
-      'อาคารบริหาร 3 ชั้น โทนขาว-ฟ้า หลังคาจั่วสีแดงอิฐ พร้อมระเบียงโค้งครึ่งวงกลมอันเป็นเอกลักษณ์ ศูนย์กลางงานสารบรรณ ทะเบียน การเงิน และห้องประชุมผู้บริหาร',
-    position: [17, 0, -4],
-    size: [18, 11.5, 10],
-    entrancePoint: [17, 0.2, 2],
-    cameraOffset: [22, 16, 24],
+      'อาคารบริหาร 4 ชั้น ทรงยาวโทนขาว-ฟ้า หลังคาจั่วสีแดงอิฐ พร้อมระเบียงโค้งครึ่งวงกลมและทางเดินสะพานเชื่อมชั้น 2 ไปยังอาคารเรียน 2',
+    position: [15.5, 0, -2.0],
+    size: [24, 14.0, 10.5],
+    entrancePoint: [15.5, 0.2, 4.2],
+    cameraOffset: [22, 17, 25],
     accentColor: '#b84435',
-    areaSqm: 2150,
-    electricalLoadKw: 135,
-    wifiApCount: 14,
-    cctvCount: 16,
+    areaSqm: 2850,
+    electricalLoadKw: 155,
+    wifiApCount: 16,
+    cctvCount: 18,
     floors: [
       {
         floorNumber: 1,
@@ -196,7 +197,7 @@ export const DEFAULT_CAMPUS_BUILDINGS: CampusBuildingData[] = [
       },
       {
         floorNumber: 3,
-        floorLabel: 'ชั้น 3 (ห้องผู้บริหารและห้องประชุมใหญ่)',
+        floorLabel: 'ชั้น 3 (ห้องผู้บริหารและห้องประชุม)',
         rooms: [
           {
             id: 'r-adm-301',
@@ -210,9 +211,24 @@ export const DEFAULT_CAMPUS_BUILDINGS: CampusBuildingData[] = [
           {
             id: 'r-adm-302',
             roomCode: '302',
+            name: 'ห้องประชุมรองผู้อำนวยการ',
+            departmentOrGroup: 'ส่วนกลางวิทยาลัยฯ',
+            capacity: 40,
+            status: 'AVAILABLE',
+            roomType: 'พื้นที่กลาง'
+          }
+        ]
+      },
+      {
+        floorNumber: 4,
+        floorLabel: 'ชั้น 4 (ห้องประชุมใหญ่และศูนย์ข้อมูล)',
+        rooms: [
+          {
+            id: 'r-adm-401',
+            roomCode: '401',
             name: 'ห้องประชุมใหญ่ อบจ.ระยอง',
             departmentOrGroup: 'ส่วนกลางวิทยาลัยฯ',
-            capacity: 150,
+            capacity: 180,
             status: 'AVAILABLE',
             roomType: 'พื้นที่กลาง'
           }
@@ -337,10 +353,10 @@ export const DEFAULT_CAMPUS_BUILDINGS: CampusBuildingData[] = [
     visualType: 'ACADEMIC_2',
     category: 'อาคารเทคโนโลยีดิจิทัลและพาณิชยกรรม',
     description:
-      'อาคารเรียน 6 ชั้นเชื่อมต่อกับอาคารเรียน 1 เป็นรูปตัว L โอบล้อมลานจอดรถกลาง ศูนย์เทคโนโลยีดิจิทัล ห้องปฏิบัติการคอมพิวเตอร์ บัญชี และศูนย์ MIS',
-    position: [-11, 0, 11],
-    size: [12, 19.5, 22],
-    entrancePoint: [-4, 0.2, 11],
+      'อาคารเรียน 6 ชั้นเชื่อมต่อกับอาคารเรียน 1 เป็นรูปตัว L และเชื่อมต่อไปยังอาคารอำนวยการ 4 ชั้นด้วยสะพานลอยฟ้าชั้น 2',
+    position: [-11, 0, 9.5],
+    size: [12, 19.5, 25],
+    entrancePoint: [-4, 0.2, 10],
     cameraOffset: [26, 22, 26],
     accentColor: '#475569',
     areaSqm: 2380,
@@ -449,9 +465,9 @@ export const DEFAULT_CAMPUS_BUILDINGS: CampusBuildingData[] = [
     category: 'พื้นที่จอดรถบุคลากรและผู้มาติดต่อ',
     description:
       'ลานจอดรถกลางแจ้งบนพื้นคอนกรีตบริเวณลานกลางติดรั้วซอย 222 สำหรับรถตู้ราชการ รถกระบะวิทยาลัยฯ และรถยนต์บุคลากร',
-    position: [24, 0, 14],
-    size: [18, 3.8, 16],
-    entrancePoint: [10, 0.2, 16],
+    position: [24, 0, 15.5],
+    size: [18, 3.8, 14],
+    entrancePoint: [12, 0.2, 16],
     cameraOffset: [18, 14, 24],
     accentColor: '#475569',
     areaSqm: 1900,
@@ -512,8 +528,18 @@ export const DEFAULT_CAMPUS_PINS: CampusPinData[] = [
     id: 'pin-flag',
     title: 'ลานหน้าเสาธงหน้าอาคารอำนวยการ',
     category: 'SERVICE',
-    description: 'พื้นที่เสาธงและลานคอนกรีตหน้าอาคารอำนวยการ 3 ชั้น',
-    position: [12, 0, 3],
+    description: 'พื้นที่เสาธงและลานคอนกรีตหน้าอาคารอำนวยการ 4 ชั้น',
+    position: [15, 0, 5.2],
+    linkedBuildingId: 'bld-admin',
+    createdBy: 'ระบบมาตรฐานวิทยาลัย',
+    createdAt: '2026-01-01T00:00:00.000Z'
+  },
+  {
+    id: 'pin-skybridge',
+    title: 'สะพานเชื่อมชั้น 2 (เดินเชื่อมอาคารเรียน 2 ↔ อาคารอำนวยการ)',
+    category: 'SERVICE',
+    description: 'สะพานทางเดินเชื่อมอาคารชั้น 2 โครงสร้างสีดำหลังคาสีแดง สำหรับเดินสัญจรระหว่างอาคารเรียน 6 ชั้นและอาคารอำนวยการ 4 ชั้น',
+    position: [-0.8, 3.65, -1],
     linkedBuildingId: 'bld-admin',
     createdBy: 'ระบบมาตรฐานวิทยาลัย',
     createdAt: '2026-01-01T00:00:00.000Z'
@@ -523,7 +549,7 @@ export const DEFAULT_CAMPUS_PINS: CampusPinData[] = [
     title: 'ห้องพยาบาลและจุดปฐมพยาบาลเบื้องต้น',
     category: 'SAFETY',
     description: 'ให้บริการปฐมพยาบาล ยาสามัญ และการส่งต่อเหตุฉุกเฉิน (ชั้น 1 อาคารอำนวยการ)',
-    position: [8, 0, -2],
+    position: [8, 0, 0],
     linkedBuildingId: 'bld-admin',
     createdBy: 'งานอนามัยโรงเรียน',
     createdAt: '2026-01-01T00:00:00.000Z'
@@ -532,7 +558,7 @@ export const DEFAULT_CAMPUS_PINS: CampusPinData[] = [
 
 export function createDefaultCampusMapSchema(): CampusMapSchema {
   return {
-    schema_version: 'trct-3d-campus-v3.0',
+    schema_version: 'trct-3d-campus-v4.0',
     college_code: 'TRCT-RAYONG',
     college_name_th: 'วิทยาลัยเทคโนโลยีและอาชีวศึกษาตากสินระยอง',
     college_name_en: 'Taksin Rayong College of Technology and Vocational Education',
@@ -615,13 +641,13 @@ export function computeCampusNavigationPath(
   let cursor: string | null = endNode.id;
   while (cursor) {
     const n = nodeById.get(cursor);
-    if (n) routePoints.unshift([n.position[0], 0.35, n.position[2]]);
+    if (n) routePoints.unshift([n.position[0], Math.max(0.35, n.position[1]), n.position[2]]);
     cursor = previous.get(cursor) ?? null;
   }
 
   // Append final entrance point if noticeably distinct
   const lastPt = routePoints[routePoints.length - 1];
-  const destPt: [number, number, number] = [targetPoint[0], 0.35, targetPoint[2]];
+  const destPt: [number, number, number] = [targetPoint[0], Math.max(0.35, targetPoint[1]), targetPoint[2]];
   if (!lastPt || dist3(lastPt, destPt) > 0.8) {
     routePoints.push(destPt);
   }
