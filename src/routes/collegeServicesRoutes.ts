@@ -144,6 +144,31 @@ function canManageCollegeServices(user: EnrichedUser): boolean {
   return false;
 }
 
+async function canManageCollegeServicesAsync(
+  user: EnrichedUser,
+  area: 'IT_MIS' | 'LINE_OA' | 'DOCUMENTS'
+): Promise<boolean> {
+  if (canManageCollegeServices(user)) return true;
+  try {
+    const delegations = await dbGetSetting<Record<string, any>>('role_task_delegations_v1', {});
+    const prof = delegations[user.id] || delegations[user.username] || delegations[user.full_name];
+    const tabs: string[] = Array.isArray(prof?.assigned_sidebar_tabs) ? prof.assigned_sidebar_tabs : [];
+    const mods: string[] = Array.isArray(prof?.assigned_module_codes) ? prof.assigned_module_codes : [];
+    if (area === 'IT_MIS') {
+      return tabs.includes('it_mis_center') || mods.includes('MOD-PLAN-03');
+    }
+    if (area === 'LINE_OA') {
+      return tabs.includes('line_oa_channels') || tabs.includes('pr_oit_center');
+    }
+    if (area === 'DOCUMENTS') {
+      return tabs.includes('document_form_center') || mods.includes('MOD-RESC-02');
+    }
+    return false;
+  } catch {
+    return false;
+  }
+}
+
 function getSeedItTickets(): ItServiceTicket[] {
   const now = new Date().toISOString();
   const earlier = new Date(Date.now() - 5 * 3600 * 1000).toISOString();
@@ -718,13 +743,15 @@ export function createCollegeServicesRouter(deps: CollegeServicesRouterDeps) {
         }
       ];
 
+      const canManageIt = await canManageCollegeServicesAsync(caller, 'IT_MIS');
+
       return res.json({
         success: true,
         data: {
           servers,
           tickets: [...tickets].sort((a, b) => b.created_at.localeCompare(a.created_at)),
           directory,
-          can_manage: canManageCollegeServices(caller)
+          can_manage: canManageIt
         }
       });
     } catch (err: any) {
@@ -805,7 +832,7 @@ export function createCollegeServicesRouter(deps: CollegeServicesRouterDeps) {
   router.patch('/college-services/it-mis/tickets/:id/status', async (req: Request, res: Response) => {
     const caller = requireStaff(req, res);
     if (!caller) return;
-    if (!canManageCollegeServices(caller)) {
+    if (!(await canManageCollegeServicesAsync(caller, 'IT_MIS'))) {
       return res.status(403).json({
         success: false,
         error: 'สิทธิ์อัปเดตสถานะงานไอทีสงวนไว้สำหรับศูนย์เทคโนโลยีสารสนเทศและผู้ดูแลระบบ'
@@ -846,7 +873,7 @@ export function createCollegeServicesRouter(deps: CollegeServicesRouterDeps) {
   router.post('/college-services/it-mis/directory', async (req: Request, res: Response) => {
     const caller = requireStaff(req, res);
     if (!caller) return;
-    if (!canManageCollegeServices(caller)) {
+    if (!(await canManageCollegeServicesAsync(caller, 'IT_MIS'))) {
       return res.status(403).json({ success: false, error: 'สิทธิ์เพิ่มทะเบียนระบบสารสนเทศสงวนไว้สำหรับผู้ดูแลระบบและศูนย์ไอที' });
     }
     try {
@@ -888,11 +915,12 @@ export function createCollegeServicesRouter(deps: CollegeServicesRouterDeps) {
     if (!caller) return;
     try {
       const channels = await loadLineOaChannels();
+      const canEditLine = await canManageCollegeServicesAsync(caller, 'LINE_OA');
       return res.json({
         success: true,
         data: {
           channels,
-          can_edit: canManageCollegeServices(caller)
+          can_edit: canEditLine
         }
       });
     } catch (err: any) {
@@ -903,7 +931,7 @@ export function createCollegeServicesRouter(deps: CollegeServicesRouterDeps) {
   router.patch('/college-services/line-oa/:id', async (req: Request, res: Response) => {
     const caller = requireStaff(req, res);
     if (!caller) return;
-    if (!canManageCollegeServices(caller)) {
+    if (!(await canManageCollegeServicesAsync(caller, 'LINE_OA'))) {
       return res.status(403).json({ success: false, error: 'สิทธิ์แก้ไขข้อมูล LINE OA สงวนไว้สำหรับหัวหน้ากลุ่มงานและผู้ดูแลระบบ' });
     }
     try {
@@ -951,12 +979,15 @@ export function createCollegeServicesRouter(deps: CollegeServicesRouterDeps) {
     const caller = requireStaff(req, res);
     if (!caller) return;
     try {
-      const documents = await loadOfficialForms();
+      const [documents, canUploadForms] = await Promise.all([
+        loadOfficialForms(),
+        canManageCollegeServicesAsync(caller, 'DOCUMENTS')
+      ]);
       return res.json({
         success: true,
         data: {
           documents,
-          can_upload: canManageCollegeServices(caller)
+          can_upload: canUploadForms
         }
       });
     } catch (err: any) {
@@ -967,7 +998,7 @@ export function createCollegeServicesRouter(deps: CollegeServicesRouterDeps) {
   router.post('/college-services/documents', async (req: Request, res: Response) => {
     const caller = requireStaff(req, res);
     if (!caller) return;
-    if (!canManageCollegeServices(caller)) {
+    if (!(await canManageCollegeServicesAsync(caller, 'DOCUMENTS'))) {
       return res.status(403).json({ success: false, error: 'สิทธิ์อัปโหลดแบบฟอร์มราชการสงวนไว้สำหรับหัวหน้ากลุ่มงานและผู้ดูแลระบบ' });
     }
     try {
@@ -1040,10 +1071,115 @@ export function createCollegeServicesRouter(deps: CollegeServicesRouterDeps) {
     }
   });
 
+  router.patch('/college-services/documents/:id', async (req: Request, res: Response) => {
+    const caller = requireStaff(req, res);
+    if (!caller) return;
+    if (!(await canManageCollegeServicesAsync(caller, 'DOCUMENTS'))) {
+      return res.status(403).json({ success: false, error: 'สิทธิ์แก้ไขและอัปเดตแบบฟอร์มสงวนไว้สำหรับผู้ดูแลระบบ รองผู้ดูแลระบบ และหัวหน้ากลุ่มงาน' });
+    }
+    try {
+      const docId = String(req.params.id || '').trim();
+      const docs = await loadOfficialForms();
+      const idx = docs.findIndex((d) => d.id === docId);
+      if (idx === -1) {
+        return res.status(404).json({ success: false, error: 'ไม่พบแบบฟอร์มเอกสารที่ต้องการแก้ไข' });
+      }
+      const cur = docs[idx];
+      const nextCategory = (req.body?.category ? String(req.body.category) : cur.category) as DocumentFormCategory;
+      if (!FORM_CATEGORY_LABELS[nextCategory]) {
+        return res.status(400).json({ success: false, error: 'หมวดหมู่แบบฟอร์มไม่ถูกต้อง' });
+      }
+      const nextTitle = req.body?.title !== undefined ? String(req.body.title).trim() : cur.title;
+      if (!nextTitle) {
+        return res.status(400).json({ success: false, error: 'กรุณาระบุชื่อแบบฟอร์มราชการ' });
+      }
+      const nextDesc = req.body?.description !== undefined ? String(req.body.description).trim() : cur.description;
+      const nextDeptOwner =
+        req.body?.department_owner !== undefined
+          ? String(req.body.department_owner).trim() || cur.department_owner
+          : cur.department_owner;
+
+      const hasNewFile = typeof req.body?.data_url === 'string' && req.body.data_url.length > 0;
+      const nextFileName =
+        req.body?.file_name !== undefined && String(req.body.file_name).trim()
+          ? String(req.body.file_name).trim()
+          : cur.file_name;
+      const nextExt = nextFileName.toLowerCase().endsWith('.pdf')
+        ? 'PDF'
+        : nextFileName.toLowerCase().endsWith('.xlsx') || nextFileName.toLowerCase().endsWith('.xls')
+        ? 'XLSX'
+        : hasNewFile || req.body?.file_name !== undefined
+        ? 'DOCX'
+        : cur.file_type;
+
+      const nextTemplateFields = Array.isArray(req.body?.template_fields)
+        ? req.body.template_fields.map((f: unknown) => String(f).trim()).filter(Boolean)
+        : cur.template_fields;
+
+      const now = new Date().toISOString();
+      const updated: OfficialFormDocument = {
+        ...cur,
+        category: nextCategory,
+        category_label: FORM_CATEGORY_LABELS[nextCategory],
+        title: nextTitle,
+        description: nextDesc,
+        department_owner: nextDeptOwner,
+        file_type: nextExt,
+        file_name: nextFileName,
+        mime_type:
+          req.body?.mime_type !== undefined && String(req.body.mime_type).trim()
+            ? String(req.body.mime_type).trim()
+            : cur.mime_type,
+        file_size_label:
+          req.body?.file_size_label !== undefined && String(req.body.file_size_label).trim()
+            ? String(req.body.file_size_label).trim()
+            : cur.file_size_label,
+        data_url: hasNewFile ? String(req.body.data_url).slice(0, 3_000_000) : cur.data_url,
+        template_fields: nextTemplateFields,
+        updated_at: now
+      };
+
+      const nextList = [...docs];
+      nextList[idx] = updated;
+      await dbSetSetting(KEY_OFFICIAL_FORMS, nextList);
+
+      await deps
+        .addAuditLog({
+          id: `log-doc-upd-${Date.now()}`,
+          user_id: caller.id,
+          user_name: caller.full_name,
+          user_role: caller.role_code,
+          action: 'OFFICIAL_FORM_UPDATED',
+          target_type: 'DATA_RECORD',
+          target_id: updated.id,
+          details: {
+            form_code: updated.form_code,
+            title: updated.title,
+            category: updated.category_label,
+            file_replaced: hasNewFile
+          },
+          ip_address: req.ip || '127.0.0.1',
+          user_agent: req.headers['user-agent'] || 'Web-Client',
+          severity: 'INFO',
+          is_immutable: true,
+          created_at: now
+        })
+        .catch(() => {});
+
+      return res.json({
+        success: true,
+        message: `อัปเดตแบบฟอร์ม "${updated.title}" (${updated.form_code}) เรียบร้อยแล้ว`,
+        data: updated
+      });
+    } catch (err: any) {
+      return res.status(500).json({ success: false, error: err?.message || 'ไม่สามารถแก้ไขแบบฟอร์มเอกสารได้' });
+    }
+  });
+
   router.delete('/college-services/documents/:id', async (req: Request, res: Response) => {
     const caller = requireStaff(req, res);
     if (!caller) return;
-    if (!canManageCollegeServices(caller)) {
+    if (!(await canManageCollegeServicesAsync(caller, 'DOCUMENTS'))) {
       return res.status(403).json({ success: false, error: 'สิทธิ์ลบแบบฟอร์มสงวนไว้สำหรับผู้ดูแลระบบและหัวหน้ากลุ่มงาน' });
     }
     try {

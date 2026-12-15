@@ -872,7 +872,7 @@ async function bootstrapStructureAndSuperAdmin(client: pg.PoolClient): Promise<b
       }
     }
 
-    // 3. Ensure default Super Admin account exists (admin@trct.ac.th / Admin@1234)
+    // 3. Ensure default Super Admin account exists (admin@trct.ac.th) + designated college team accounts
     const defaultAdminHash = hashPassword('Admin@1234');
     const existingAdmin = await client.query(
       `SELECT id, password_hash FROM users WHERE email = 'admin@trct.ac.th' OR id = 'usr-admin' LIMIT 1`
@@ -904,6 +904,167 @@ async function bootstrapStructureAndSuperAdmin(client: pg.PoolClient): Promise<b
           superAdminId
         ]);
       }
+    }
+
+    // 3b. Ensure designated Owner, Deputy Admin, and Module Lead accounts exist idempotently (never overwrite existing passwords)
+    const teamInitHash = hashPassword(getEnvStringOrDefault('TRCT_TEAM_INIT_PASSWORD', 'Trct@2569!'));
+    const designatedTeamAccounts = [
+      {
+        id: 'usr-owner-techinpat',
+        username: 'techinpat.s',
+        full_name: 'นายเตชินทร์พัฒน์ แสงประจักร (Owner)',
+        position_title: 'ผู้ดูแลระบบสูงสุด (Owner) · หัวหน้ากลุ่มงานแผนงานและงบประมาณ',
+        email: 'techinpatsangprajuk@gmail.com',
+        phone: '',
+        role_id: 'role-super-admin',
+        department_id: 'dept-plan'
+      },
+      {
+        id: 'usr-deputy-thanadol',
+        username: 'thanadollek13',
+        full_name: 'นายธนดล (ผู้ดูแลระบบรอง / Deputy Admin)',
+        position_title: 'ผู้ดูแลระบบรองจาก Owner · แก้ไขและอัปเดตแบบฟอร์มต่างๆ และงานที่ได้รับมอบหมาย',
+        email: 'thanadollek13@gmail.com',
+        phone: '',
+        role_id: 'role-deputy-admin',
+        department_id: 'dept-plan'
+      },
+      {
+        id: 'usr-lead-bamee',
+        username: 'bamee.timsom',
+        full_name: 'ผู้รับผิดชอบงานห้องสมุด ประชาสัมพันธ์ และเทคโนโลยีสารสนเทศ',
+        position_title: 'หัวหน้างานห้องสมุดทั้งหมด งานประชาสัมพันธ์ และงานเทคโนโลยีและสารสนเทศ (IT & MIS)',
+        email: 'bamee.timsom@gmail.com',
+        phone: '',
+        role_id: 'role-module-lead',
+        department_id: 'dept-acad'
+      }
+    ];
+
+    const resolvedTeamIds: Record<string, { id: string; username: string; full_name: string; position_title: string }> = {};
+    for (const acc of designatedTeamAccounts) {
+      const existingByEmail = await client.query(
+        `SELECT id, username, full_name, position_title FROM users WHERE LOWER(email) = LOWER($1) AND deleted_at IS NULL LIMIT 1`,
+        [acc.email]
+      );
+      if (existingByEmail.rows.length === 0) {
+        await client.query(
+          `INSERT INTO users (id, username, password_hash, full_name, position_title, email, phone, role_id, department_id, is_active)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, TRUE)
+           ON CONFLICT (id) DO NOTHING`,
+          [
+            acc.id,
+            acc.username,
+            teamInitHash,
+            acc.full_name,
+            acc.position_title,
+            acc.email.toLowerCase(),
+            acc.phone,
+            acc.role_id,
+            acc.department_id
+          ]
+        );
+        resolvedTeamIds[acc.email.toLowerCase()] = {
+          id: acc.id,
+          username: acc.username,
+          full_name: acc.full_name,
+          position_title: acc.position_title
+        };
+        bootstrapped = true;
+      } else {
+        const row = existingByEmail.rows[0];
+        await client.query(
+          `UPDATE users SET is_active = TRUE, role_id = $1 WHERE id = $2 AND role_id <> $1`,
+          [acc.role_id, row.id]
+        );
+        resolvedTeamIds[acc.email.toLowerCase()] = {
+          id: row.id,
+          username: row.username,
+          full_name: row.full_name,
+          position_title: row.position_title
+        };
+      }
+    }
+
+    // 3c. Seed default module & sidebar delegations for designated team members (only if not yet configured)
+    const delegationSettingRes = await client.query(
+      `SELECT value FROM system_settings WHERE key = 'role_task_delegations_v1' LIMIT 1`
+    );
+    const existingDelegations: Record<string, any> =
+      (delegationSettingRes.rows[0]?.value && typeof delegationSettingRes.rows[0].value === 'object'
+        ? delegationSettingRes.rows[0].value
+        : {}) || {};
+    let delegationChanged = false;
+    const nowIso = new Date().toISOString();
+
+    const bameeInfo = resolvedTeamIds['bamee.timsom@gmail.com'];
+    if (bameeInfo && !existingDelegations[bameeInfo.id] && !existingDelegations[bameeInfo.username]) {
+      const bameeProfile = {
+        person_key: bameeInfo.id,
+        user_id: bameeInfo.id,
+        username: bameeInfo.username,
+        full_name: bameeInfo.full_name,
+        position_title: bameeInfo.position_title,
+        assigned_department_ids: ['dept-acad', 'dept-plan', 'dept-strategy'],
+        assigned_sidebar_tabs: [
+          'smart_library',
+          'pr_oit_center',
+          'it_mis_center',
+          'server_capacity_calculator',
+          'line_oa_channels',
+          'operations'
+        ],
+        assigned_module_codes: ['MOD-ACAD-06', 'MOD-PLAN-03', 'MOD-STRAT-PR'],
+        is_group_admin: false,
+        group_admin_department_ids: [],
+        updated_by: 'System Owner Assignment',
+        updated_at: nowIso
+      };
+      existingDelegations[bameeInfo.id] = bameeProfile;
+      existingDelegations[bameeInfo.username] = bameeProfile;
+      existingDelegations[bameeInfo.full_name] = bameeProfile;
+      delegationChanged = true;
+    }
+
+    const thanadolInfo = resolvedTeamIds['thanadollek13@gmail.com'];
+    if (thanadolInfo && !existingDelegations[thanadolInfo.id] && !existingDelegations[thanadolInfo.username]) {
+      const thanadolProfile = {
+        person_key: thanadolInfo.id,
+        user_id: thanadolInfo.id,
+        username: thanadolInfo.username,
+        full_name: thanadolInfo.full_name,
+        position_title: thanadolInfo.position_title,
+        assigned_department_ids: ['dept-resource', 'dept-plan', 'dept-acad', 'dept-student', 'dept-strategy'],
+        assigned_sidebar_tabs: [
+          'document_form_center',
+          'e_saraban_audit',
+          'smart_library',
+          'pr_oit_center',
+          'it_mis_center',
+          'role_task_delegation',
+          'operations',
+          'workflow',
+          'departments'
+        ],
+        assigned_module_codes: ['MOD-RESC-02', 'MOD-PLAN-01', 'MOD-PLAN-03', 'MOD-ACAD-06'],
+        is_group_admin: true,
+        group_admin_department_ids: ['dept-resource', 'dept-plan', 'dept-acad', 'dept-student', 'dept-strategy'],
+        updated_by: 'System Owner Assignment',
+        updated_at: nowIso
+      };
+      existingDelegations[thanadolInfo.id] = thanadolProfile;
+      existingDelegations[thanadolInfo.username] = thanadolProfile;
+      existingDelegations[thanadolInfo.full_name] = thanadolProfile;
+      delegationChanged = true;
+    }
+
+    if (delegationChanged) {
+      await client.query(
+        `INSERT INTO system_settings (key, value, updated_at)
+         VALUES ('role_task_delegations_v1', $1::jsonb, NOW())
+         ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = NOW()`,
+        [JSON.stringify(existingDelegations)]
+      );
     }
 
     // 4. Clean up legacy placeholder mock rows from earlier demo seeds (only rows with bcrypt_placeholder_seed)

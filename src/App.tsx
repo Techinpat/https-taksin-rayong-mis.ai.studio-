@@ -433,7 +433,8 @@ export function getAllowedTabsForUser(
         'smart_energy_iot',
         'users',
         'profile',
-        ...dynamicExternalIdsForRole
+        ...dynamicExternalIdsForRole,
+        ...delegatedTabs
       ])
     );
   }

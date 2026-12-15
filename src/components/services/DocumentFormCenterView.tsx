@@ -20,6 +20,7 @@ import {
   Upload,
   Trash2,
   FolderOpen,
+  Edit3,
   X
 } from 'lucide-react';
 import type { EnrichedAuthUser } from '../../App.tsx';
@@ -121,12 +122,14 @@ export const DocumentFormCenterView: React.FC<DocumentFormCenterViewProps> = ({
   const [activeCategory, setActiveCategory] = useState<'ALL' | DocumentFormCategory>('ALL');
   const [searchQuery, setSearchQuery] = useState('');
   const [showUploadModal, setShowUploadModal] = useState(false);
+  const [editingDoc, setEditingDoc] = useState<OfficialFormDocument | null>(null);
 
-  // Upload form state
+  // Upload / Edit form state
   const [upCategory, setUpCategory] = useState<DocumentFormCategory>('HR_LEAVE');
   const [upTitle, setUpTitle] = useState('');
   const [upDesc, setUpDesc] = useState('');
   const [upDeptOwner, setUpDeptOwner] = useState('กลุ่มงานบริหารทรัพยากร');
+  const [upTemplateFieldsText, setUpTemplateFieldsText] = useState('');
   const [upFileName, setUpFileName] = useState('');
   const [upMimeType, setUpMimeType] = useState('application/msword');
   const [upSizeLabel, setUpSizeLabel] = useState('64 KB');
@@ -248,44 +251,121 @@ export const DocumentFormCenterView: React.FC<DocumentFormCenterViewProps> = ({
     [onShowToast]
   );
 
+  const handleOpenCreateModal = useCallback(() => {
+    setEditingDoc(null);
+    setUpCategory('HR_LEAVE');
+    setUpTitle('');
+    setUpDesc('');
+    setUpDeptOwner('กลุ่มงานบริหารทรัพยากร');
+    setUpTemplateFieldsText('');
+    setUpFileName('');
+    setUpMimeType('application/msword');
+    setUpSizeLabel('64 KB');
+    setUpDataUrl(null);
+    setShowUploadModal(true);
+  }, []);
+
+  const handleOpenEditModal = useCallback((doc: OfficialFormDocument) => {
+    setEditingDoc(doc);
+    setUpCategory(doc.category);
+    setUpTitle(doc.title);
+    setUpDesc(doc.description || '');
+    setUpDeptOwner(doc.department_owner || 'กลุ่มงานบริหารทรัพยากร');
+    setUpTemplateFieldsText((doc.template_fields || []).join('\n'));
+    setUpFileName(doc.file_name || '');
+    setUpMimeType(doc.mime_type || 'application/msword');
+    setUpSizeLabel(doc.file_size_label || '64 KB');
+    setUpDataUrl(null);
+    setShowUploadModal(true);
+  }, []);
+
   const handleUploadForm = useCallback(
     async (e: React.FormEvent) => {
       e.preventDefault();
       setSubmitting(true);
       try {
-        const res = await fetch('/api/college-services/documents', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          credentials: 'include',
-          body: JSON.stringify({
-            category: upCategory,
-            title: upTitle,
-            description: upDesc,
-            department_owner: upDeptOwner,
-            file_name: upFileName || `${upTitle.slice(0, 40)}.doc`,
-            mime_type: upMimeType,
-            file_size_label: upSizeLabel,
-            data_url: upDataUrl
-          })
-        });
-        const json = await res.json();
-        if (!res.ok || !json.success) {
-          throw new Error(json.error || 'ไม่สามารถเพิ่มแบบฟอร์มเอกสารได้');
+        const parsedFields = upTemplateFieldsText
+          .split('\n')
+          .map((line) => line.trim())
+          .filter(Boolean);
+
+        if (editingDoc) {
+          const res = await fetch(`/api/college-services/documents/${editingDoc.id}`, {
+            method: 'PATCH',
+            headers: { 'Content-Type': 'application/json' },
+            credentials: 'include',
+            body: JSON.stringify({
+              category: upCategory,
+              title: upTitle,
+              description: upDesc,
+              department_owner: upDeptOwner,
+              ...(parsedFields.length > 0 ? { template_fields: parsedFields } : {}),
+              ...(upDataUrl
+                ? {
+                    file_name: upFileName || editingDoc.file_name,
+                    mime_type: upMimeType,
+                    file_size_label: upSizeLabel,
+                    data_url: upDataUrl
+                  }
+                : {})
+            })
+          });
+          const json = await res.json();
+          if (!res.ok || !json.success) {
+            throw new Error(json.error || 'ไม่สามารถแก้ไขแบบฟอร์มเอกสารได้');
+          }
+          onShowToast(json.message || 'อัปเดตแบบฟอร์มเอกสารเรียบร้อยแล้ว', 'success');
+        } else {
+          const res = await fetch('/api/college-services/documents', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            credentials: 'include',
+            body: JSON.stringify({
+              category: upCategory,
+              title: upTitle,
+              description: upDesc,
+              department_owner: upDeptOwner,
+              file_name: upFileName || `${upTitle.slice(0, 40)}.doc`,
+              mime_type: upMimeType,
+              file_size_label: upSizeLabel,
+              data_url: upDataUrl
+            })
+          });
+          const json = await res.json();
+          if (!res.ok || !json.success) {
+            throw new Error(json.error || 'ไม่สามารถเพิ่มแบบฟอร์มเอกสารได้');
+          }
+          onShowToast(json.message || 'เพิ่มแบบฟอร์มเอกสารเรียบร้อยแล้ว', 'success');
         }
-        onShowToast(json.message || 'เพิ่มแบบฟอร์มเอกสารเรียบร้อยแล้ว', 'success');
+
+        setEditingDoc(null);
         setUpTitle('');
         setUpDesc('');
+        setUpTemplateFieldsText('');
         setUpFileName('');
         setUpDataUrl(null);
         setShowUploadModal(false);
         await fetchDocuments();
       } catch (err: any) {
-        onShowToast(err?.message || 'เกิดข้อผิดพลาดในการเพิ่มแบบฟอร์ม', 'error');
+        onShowToast(err?.message || 'เกิดข้อผิดพลาดในการบันทึกแบบฟอร์ม', 'error');
       } finally {
         setSubmitting(false);
       }
     },
-    [upCategory, upTitle, upDesc, upDeptOwner, upFileName, upMimeType, upSizeLabel, upDataUrl, fetchDocuments, onShowToast]
+    [
+      editingDoc,
+      upCategory,
+      upTitle,
+      upDesc,
+      upDeptOwner,
+      upTemplateFieldsText,
+      upFileName,
+      upMimeType,
+      upSizeLabel,
+      upDataUrl,
+      fetchDocuments,
+      onShowToast
+    ]
   );
 
   const handleDeleteForm = useCallback(
@@ -337,7 +417,7 @@ export const DocumentFormCenterView: React.FC<DocumentFormCenterViewProps> = ({
           {canUpload && (
             <button
               type="button"
-              onClick={() => setShowUploadModal(true)}
+              onClick={handleOpenCreateModal}
               className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-emerald-700 text-white text-xs font-semibold hover:bg-emerald-800 cursor-pointer whitespace-nowrap shrink-0"
             >
               <Upload className="w-4 h-4" />
@@ -439,6 +519,16 @@ export const DocumentFormCenterView: React.FC<DocumentFormCenterViewProps> = ({
                         >
                           <FileDown className="w-3.5 h-3.5" /> ดาวน์โหลดทันที
                         </button>
+                        {canUpload && (
+                          <button
+                            type="button"
+                            onClick={() => handleOpenEditModal(doc)}
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-amber-50 hover:border-amber-300 hover:text-amber-800 text-xs font-semibold cursor-pointer whitespace-nowrap"
+                            title="แก้ไข / อัปเดตแบบฟอร์ม"
+                          >
+                            <Edit3 className="w-3.5 h-3.5" /> แก้ไข
+                          </button>
+                        )}
                         {canUpload && doc.id.startsWith('frm-17') && (
                           <button
                             type="button"
@@ -459,20 +549,29 @@ export const DocumentFormCenterView: React.FC<DocumentFormCenterViewProps> = ({
         )}
       </section>
 
-      {/* Upload Official Form Modal */}
+      {/* Upload / Edit Official Form Modal */}
       {showUploadModal && (
-        <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white border border-slate-200 rounded-xl w-full max-w-lg shadow-xl">
+        <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
+          <div className="bg-white border border-slate-200 rounded-xl w-full max-w-lg shadow-xl my-8">
             <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between">
               <div>
-                <h2 className="text-base font-bold text-slate-900">เพิ่มแบบฟอร์มเอกสารเข้าคลังกลาง</h2>
+                <h2 className="text-base font-bold text-slate-900">
+                  {editingDoc
+                    ? `แก้ไข / อัปเดตแบบฟอร์ม (${editingDoc.form_code})`
+                    : 'เพิ่มแบบฟอร์มเอกสารเข้าคลังกลาง'}
+                </h2>
                 <p className="text-xs text-slate-500 mt-0.5">
-                  อัปโหลดไฟล์แบบฟอร์มราชการ (PDF, DOCX, XLSX) ให้บุคลากรดาวน์โหลดได้ทันที
+                  {editingDoc
+                    ? 'ปรับปรุงข้อมูลแบบฟอร์ม ช่องกรอกมาตรฐาน หรืออัปโหลดไฟล์เวอร์ชันใหม่แทนที่ไฟล์เดิม'
+                    : 'อัปโหลดไฟล์แบบฟอร์มราชการ (PDF, DOCX, XLSX) ให้บุคลากรดาวน์โหลดได้ทันที'}
                 </p>
               </div>
               <button
                 type="button"
-                onClick={() => setShowUploadModal(false)}
+                onClick={() => {
+                  setShowUploadModal(false);
+                  setEditingDoc(null);
+                }}
                 className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 cursor-pointer"
               >
                 <X className="w-4 h-4" />
@@ -522,9 +621,25 @@ export const DocumentFormCenterView: React.FC<DocumentFormCenterViewProps> = ({
                   className="w-full px-3 py-2 rounded-lg border border-slate-200 text-sm text-slate-900"
                 />
               </div>
+              {editingDoc && (
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                    หัวข้อช่องกรอกในแบบฟอร์มมาตรฐาน (บรรทัดละ 1 รายการ)
+                  </label>
+                  <textarea
+                    rows={3}
+                    value={upTemplateFieldsText}
+                    onChange={(e) => setUpTemplateFieldsText(e.target.value)}
+                    placeholder="เช่น ชื่อ-สกุล / ตำแหน่ง / สังกัด"
+                    className="w-full px-3 py-2 rounded-lg border border-slate-200 text-xs text-slate-900"
+                  />
+                </div>
+              )}
               <div>
                 <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                  แนบไฟล์ต้นฉบับ (PDF, DOCX, XLSX · ไม่บังคับ หากไม่แนบระบบสร้างแบบฟอร์มมาตรฐานให้อัตโนมัติ)
+                  {editingDoc
+                    ? 'อัปโหลดไฟล์ใหม่ทับไฟล์เดิม (PDF, DOCX, XLSX · เว้นว่างหากคงไฟล์เดิม)'
+                    : 'แนบไฟล์ต้นฉบับ (PDF, DOCX, XLSX · ไม่บังคับ หากไม่แนบระบบสร้างแบบฟอร์มมาตรฐานให้อัตโนมัติ)'}
                 </label>
                 <input ref={fileInputRef} type="file" onChange={handleSelectUploadFile} className="hidden" />
                 <button
@@ -533,13 +648,22 @@ export const DocumentFormCenterView: React.FC<DocumentFormCenterViewProps> = ({
                   className="w-full flex items-center justify-center gap-2 px-4 py-3 rounded-lg border border-dashed border-slate-300 bg-slate-50 text-xs font-semibold text-slate-700 hover:bg-slate-100 cursor-pointer"
                 >
                   <Upload className="w-4 h-4 text-slate-500" />
-                  {upFileName ? `เลือกไฟล์แล้ว: ${upFileName} (${upSizeLabel})` : 'คลิกเพื่อเลือกไฟล์จากเครื่อง'}
+                  {upDataUrl
+                    ? `เลือกไฟล์ใหม่แล้ว: ${upFileName} (${upSizeLabel})`
+                    : editingDoc
+                    ? `ไฟล์ปัจจุบัน: ${editingDoc.file_name} (คลิกเพื่ออัปโหลดไฟล์ใหม่)`
+                    : upFileName
+                    ? `เลือกไฟล์แล้ว: ${upFileName} (${upSizeLabel})`
+                    : 'คลิกเพื่อเลือกไฟล์จากเครื่อง'}
                 </button>
               </div>
               <div className="pt-3 border-t border-slate-100 flex justify-end gap-2">
                 <button
                   type="button"
-                  onClick={() => setShowUploadModal(false)}
+                  onClick={() => {
+                    setShowUploadModal(false);
+                    setEditingDoc(null);
+                  }}
                   className="px-4 py-2 rounded-lg border border-slate-200 text-xs font-semibold text-slate-700 cursor-pointer"
                 >
                   ยกเลิก
@@ -549,7 +673,11 @@ export const DocumentFormCenterView: React.FC<DocumentFormCenterViewProps> = ({
                   disabled={submitting}
                   className="px-4 py-2 rounded-lg bg-emerald-700 text-white text-xs font-semibold hover:bg-emerald-800 disabled:opacity-50 cursor-pointer"
                 >
-                  {submitting ? 'กำลังบันทึก...' : 'เพิ่มเข้าศูนย์ดาวน์โหลด'}
+                  {submitting
+                    ? 'กำลังบันทึก...'
+                    : editingDoc
+                    ? 'บันทึกการแก้ไขแบบฟอร์ม'
+                    : 'เพิ่มเข้าศูนย์ดาวน์โหลด'}
                 </button>
               </div>
             </form>

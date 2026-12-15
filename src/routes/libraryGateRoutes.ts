@@ -15,7 +15,7 @@ import crypto from 'crypto';
 import { Router } from 'express';
 import type { Request, Response } from 'express';
 import { pgPool } from '../db/postgresPool.ts';
-import type { EnrichedUser } from '../db/pgRepository.ts';
+import { dbGetSetting, type EnrichedUser } from '../db/pgRepository.ts';
 import type { SystemAuditLog } from '../types/schema.ts';
 
 export interface LibraryGateRouterDeps {
@@ -55,7 +55,7 @@ function canManageLibraryGate(user: EnrichedUser | null): boolean {
   if (['SUPER_ADMIN', 'DEPUTY_ADMIN', 'ADMIN', 'LIBRARIAN'].includes(roleCode)) {
     return true;
   }
-  const titleText = `${user.position_title || ''} ${user.username || ''} ${user.full_name || ''}`;
+  const titleText = `${user.position_title || ''} ${user.username || ''} ${user.full_name || ''} ${user.email || ''}`;
   const isLibrarianTitle = /บรรณารักษ์|ห้องสมุด|วิทยบริการ|librarian|library/i.test(titleText);
   const isAcadStaff =
     user.department_id === 'dept-acad' &&
@@ -65,6 +65,20 @@ function canManageLibraryGate(user: EnrichedUser | null): boolean {
     return true;
   }
   return isAcadStaff;
+}
+
+async function canManageLibraryGateAsync(user: EnrichedUser | null): Promise<boolean> {
+  if (!user) return false;
+  if (canManageLibraryGate(user)) return true;
+  try {
+    const delegations = await dbGetSetting<Record<string, any>>('role_task_delegations_v1', {});
+    const prof = delegations[user.id] || delegations[user.username] || delegations[user.full_name];
+    const tabs: string[] = Array.isArray(prof?.assigned_sidebar_tabs) ? prof.assigned_sidebar_tabs : [];
+    const mods: string[] = Array.isArray(prof?.assigned_module_codes) ? prof.assigned_module_codes : [];
+    return tabs.includes('smart_library') || mods.includes('MOD-ACAD-06');
+  } catch {
+    return false;
+  }
 }
 
 function resolvePublicSupabaseEnv(): {
@@ -723,7 +737,7 @@ export function createLibraryGateRouter(deps: LibraryGateRouterDeps): Router {
     if (!authUser) {
       return res.status(401).json({ success: false, error: 'กรุณาเข้าสู่ระบบก่อนใช้งาน' });
     }
-    if (!canManageLibraryGate(authUser)) {
+    if (!(await canManageLibraryGateAsync(authUser))) {
       return res.status(403).json({
         success: false,
         error: 'สิทธิ์ไม่เพียงพอ: เฉพาะ Role Admin หรือ Librarian เท่านั้นที่สามารถส่งคำสั่งควบคุมประตูได้'
@@ -832,7 +846,7 @@ export function createLibraryGateRouter(deps: LibraryGateRouterDeps): Router {
     if (!authUser) {
       return res.status(401).json({ success: false, error: 'กรุณาเข้าสู่ระบบก่อนใช้งาน' });
     }
-    if (!canManageLibraryGate(authUser)) {
+    if (!(await canManageLibraryGateAsync(authUser))) {
       return res.status(403).json({
         success: false,
         error: 'สิทธิ์ไม่เพียงพอ: เฉพาะ Role Admin หรือ Librarian เท่านั้นที่แก้ไข test_books ได้'
@@ -886,7 +900,7 @@ export function createLibraryGateRouter(deps: LibraryGateRouterDeps): Router {
     if (!authUser) {
       return res.status(401).json({ success: false, error: 'กรุณาเข้าสู่ระบบก่อนใช้งาน' });
     }
-    if (!canManageLibraryGate(authUser)) {
+    if (!(await canManageLibraryGateAsync(authUser))) {
       return res.status(403).json({
         success: false,
         error: 'สิทธิ์ไม่เพียงพอ: เฉพาะ Role Admin หรือ Librarian เท่านั้น'
@@ -939,7 +953,7 @@ export function createLibraryGateRouter(deps: LibraryGateRouterDeps): Router {
     if (!authUser) {
       return res.status(401).json({ success: false, error: 'กรุณาเข้าสู่ระบบก่อนใช้งาน' });
     }
-    if (!canManageLibraryGate(authUser)) {
+    if (!(await canManageLibraryGateAsync(authUser))) {
       return res.status(403).json({ success: false, error: 'สิทธิ์ไม่เพียงพอ' });
     }
     try {
@@ -983,7 +997,7 @@ export function createLibraryGateRouter(deps: LibraryGateRouterDeps): Router {
     if (!authUser) {
       return res.status(401).json({ success: false, error: 'กรุณาเข้าสู่ระบบก่อนใช้งาน' });
     }
-    if (!canManageLibraryGate(authUser)) {
+    if (!(await canManageLibraryGateAsync(authUser))) {
       return res.status(403).json({
         success: false,
         error: 'สิทธิ์ไม่เพียงพอ: เฉพาะ Role Admin หรือ Librarian เท่านั้นที่แก้ไข test_members ได้'
@@ -1040,7 +1054,7 @@ export function createLibraryGateRouter(deps: LibraryGateRouterDeps): Router {
     if (!authUser) {
       return res.status(401).json({ success: false, error: 'กรุณาเข้าสู่ระบบก่อนใช้งาน' });
     }
-    if (!canManageLibraryGate(authUser)) {
+    if (!(await canManageLibraryGateAsync(authUser))) {
       return res.status(403).json({ success: false, error: 'สิทธิ์ไม่เพียงพอ' });
     }
     try {
@@ -1083,7 +1097,7 @@ export function createLibraryGateRouter(deps: LibraryGateRouterDeps): Router {
     if (!authUser) {
       return res.status(401).json({ success: false, error: 'กรุณาเข้าสู่ระบบก่อนใช้งาน' });
     }
-    if (!canManageLibraryGate(authUser)) {
+    if (!(await canManageLibraryGateAsync(authUser))) {
       return res.status(403).json({ success: false, error: 'สิทธิ์ไม่เพียงพอ' });
     }
     try {
@@ -1106,7 +1120,7 @@ export function createLibraryGateRouter(deps: LibraryGateRouterDeps): Router {
     if (!authUser) {
       return res.status(401).json({ success: false, error: 'กรุณาเข้าสู่ระบบก่อนใช้งาน' });
     }
-    if (!canManageLibraryGate(authUser)) {
+    if (!(await canManageLibraryGateAsync(authUser))) {
       return res.status(403).json({
         success: false,
         error: 'สิทธิ์ไม่เพียงพอ: เฉพาะ Role Admin หรือ Librarian เท่านั้นที่จำลองเหตุการณ์ประตูได้'

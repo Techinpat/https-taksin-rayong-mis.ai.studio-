@@ -33,7 +33,11 @@ import {
   BookOpen,
   PackageCheck,
   Mail,
-  MessageSquare
+  MessageSquare,
+  Megaphone,
+  Server,
+  FileDown,
+  QrCode
 } from 'lucide-react';
 import { Department, SystemModule, User } from '../../types/schema.ts';
 import { EnrichedAuthUser } from '../AuthLoginView.tsx';
@@ -67,6 +71,7 @@ export interface UnifiedPersonnelRow {
   person_key: string;
   user_id?: string;
   username?: string;
+  email?: string;
   full_name: string;
   position_title: string;
   base_role_code: string;
@@ -209,6 +214,51 @@ export const DELEGATABLE_SIDEBAR_MENUS: DelegatableSidebarMenu[] = [
     icon: BookOpen
   },
   {
+    tab_id: 'pr_oit_center',
+    label: 'ประชาสัมพันธ์และศูนย์ข้อมูลข่าวสาร (OIT)',
+    description: 'ลงข่าวประชาสัมพันธ์ ปักหมุดหน้าแรก อัปโหลดประกาศ PDF และเผยแพร่ข้อมูล OIT มาตรา 7/9',
+    dept_id: 'dept-strategy',
+    dept_name: 'กลุ่มงานกลยุทธ์และความร่วมมือ / ประชาสัมพันธ์',
+    is_strict_restricted: false,
+    icon: Megaphone
+  },
+  {
+    tab_id: 'it_mis_center',
+    label: 'ศูนย์เทคโนโลยีสารสนเทศ (IT & MIS Center)',
+    description: 'ตรวจสอบสถานะเซิร์ฟเวอร์ รับแจ้งซ่อม/คำขอไอที และจัดการทะเบียนระบบสารสนเทศภายใน',
+    dept_id: 'dept-plan',
+    dept_name: 'กลุ่มงานแผนงานและงบประมาณ / ศูนย์ไอที',
+    is_strict_restricted: false,
+    icon: Server
+  },
+  {
+    tab_id: 'server_capacity_calculator',
+    label: 'ประมาณการสเปค Server และทรัพยากร',
+    description: 'คำนวณและวางแผนทรัพยากรระบบเครือข่ายและเครื่องแม่ข่ายวิทยาลัยฯ',
+    dept_id: 'dept-plan',
+    dept_name: 'ศูนย์เทคโนโลยีสารสนเทศ',
+    is_strict_restricted: false,
+    icon: Server
+  },
+  {
+    tab_id: 'line_oa_channels',
+    label: 'ช่องทางติดต่อ LINE OA แยกตามกลุ่มงาน',
+    description: 'อัปเดตลิงก์เชิญ QR Code และข้อมูลเจ้าหน้าที่ประจำช่องทาง LINE OA',
+    dept_id: 'dept-resource',
+    dept_name: 'งานประชาสัมพันธ์และสื่อสารองค์กร',
+    is_strict_restricted: false,
+    icon: QrCode
+  },
+  {
+    tab_id: 'document_form_center',
+    label: 'ศูนย์ดาวน์โหลดและแก้ไขแบบฟอร์มเอกสาร',
+    description: 'เพิ่ม แก้ไข อัปเดตไฟล์เวอร์ชันใหม่ และจัดการคลังแบบฟอร์มราชการกลาง',
+    dept_id: 'dept-resource',
+    dept_name: 'กลุ่มงานบริหารทรัพยากร / ส่วนกลาง',
+    is_strict_restricted: false,
+    icon: FileDown
+  },
+  {
     tab_id: 'operations',
     label: 'ระบบงานกลุ่มงาน (Operations Console)',
     description: 'ระบบปฏิบัติการภายใน 5 กลุ่มงานหลัก และระบบออกคำสั่งราชการ .docx',
@@ -277,7 +327,8 @@ export const BUILTIN_DEPARTMENT_MODULES: {
   { code: 'MOD-STRAT-01', name_th: 'งานความร่วมมือภาครัฐ-เอกชน (MOU เขตพัฒนาพิเศษ EEC)', dept_id: 'dept-strategy' },
   { code: 'MOD-STRAT-02', name_th: 'งานศูนย์ทดสอบมาตรฐานฝีมือแรงงานแห่งชาติ', dept_id: 'dept-strategy' },
   { code: 'MOD-STRAT-03', name_th: 'งานศูนย์บ่มเพาะผู้ประกอบการอาชีวศึกษา (Incubator)', dept_id: 'dept-strategy' },
-  { code: 'MOD-STRAT-04', name_th: 'งานวิจัยพัฒนานวัตกรรมและสิ่งประดิษฐ์คนรุ่นใหม่', dept_id: 'dept-strategy' }
+  { code: 'MOD-STRAT-04', name_th: 'งานวิจัยพัฒนานวัตกรรมและสิ่งประดิษฐ์คนรุ่นใหม่', dept_id: 'dept-strategy' },
+  { code: 'MOD-STRAT-PR', name_th: 'งานประชาสัมพันธ์และศูนย์ข้อมูลข่าวสาร (PR & OIT)', dept_id: 'dept-strategy', linked_tab_id: 'pr_oit_center' }
 ];
 
 export function resolveDelegationForUser(
@@ -395,6 +446,7 @@ export const RoleTaskDelegationView: React.FC<RoleTaskDelegationViewProps> = ({
         person_key: u.id,
         user_id: u.id,
         username: u.username,
+        email: u.email,
         full_name: cleanName,
         position_title: u.position_title || 'บุคลากรวิทยาลัยฯ',
         base_role_code: u.role_code,
@@ -405,6 +457,8 @@ export const RoleTaskDelegationView: React.FC<RoleTaskDelegationViewProps> = ({
             ? 'แอดมินรอง (Deputy Admin)'
             : u.role_code === 'DEPARTMENT_ADMIN'
             ? 'แอดมินประจำกลุ่มงาน (Group Admin)'
+            : u.role_code === 'MODULE_LEAD'
+            ? 'หัวหน้างานประจำโมดูล (Module Lead)'
             : 'บุคลากร / ครูผู้สอน',
         default_department_ids: u.department_id ? [u.department_id] : ['dept-acad'],
         unit_label: u.position_title || 'บุคลากรวิทยาลัยฯ'
@@ -565,6 +619,8 @@ export const RoleTaskDelegationView: React.FC<RoleTaskDelegationViewProps> = ({
       if (!q) return true;
       return (
         row.full_name.toLowerCase().includes(q) ||
+        (row.email || '').toLowerCase().includes(q) ||
+        (row.username || '').toLowerCase().includes(q) ||
         row.position_title.toLowerCase().includes(q) ||
         row.unit_label.toLowerCase().includes(q)
       );
@@ -1005,6 +1061,11 @@ export const RoleTaskDelegationView: React.FC<RoleTaskDelegationViewProps> = ({
                       <div className="font-extrabold text-slate-900 text-sm">
                         {row.full_name}
                       </div>
+                      {row.email && (
+                        <div className="text-[11px] font-mono font-semibold text-emerald-700">
+                          {row.email}
+                        </div>
+                      )}
                       <div className="text-[11px] font-semibold text-slate-600">
                         {row.position_title}
                       </div>
