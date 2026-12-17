@@ -33,9 +33,8 @@ import type {
   User
 } from '../types/schema.ts';
 import type { EnrichedAuthUser } from '../components/AuthLoginView.tsx';
-import { hashScryptPassword, verifyScryptPassword } from './browserScrypt.ts';
 
-const SESSION_USER_KEY = 'trct_supabase_session_user_v1';
+const LEGACY_SESSION_USER_KEY = 'trct_supabase_session_user_v1';
 const SETTINGS_CACHE_PREFIX = 'trct_supabase_setting_v1:';
 const ENTRIES_CACHE_PREFIX = 'trct_supabase_entries_v1:';
 
@@ -55,8 +54,18 @@ const DESIGNATED_TEAM_DEFAULTS: Array<{
   email: string;
   role_id: string;
   role_code: User['role_code'];
-  department_id: string;
+  department_id: string | null;
 }> = [
+  {
+    id: 'usr-admin',
+    username: 'admin',
+    full_name: 'ผู้ดูแลระบบสูงสุด (Super Admin)',
+    position_title: 'ผู้ดูแลระบบสารสนเทศ (Admin)',
+    email: 'admin@trct.ac.th',
+    role_id: 'role-super-admin',
+    role_code: 'SUPER_ADMIN',
+    department_id: null
+  },
   {
     id: 'usr-owner-techinpat',
     username: 'techinpat.s',
@@ -130,29 +139,13 @@ function buildDefaultDelegationsMap() {
 let inMemorySessionUser: EnrichedAuthUser | null = null;
 
 function readCachedSessionUser(): EnrichedAuthUser | null {
-  if (inMemorySessionUser) return inMemorySessionUser;
-  try {
-    const raw = window.sessionStorage.getItem(SESSION_USER_KEY);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as EnrichedAuthUser;
-    if (parsed && parsed.id) {
-      inMemorySessionUser = parsed;
-      return parsed;
-    }
-  } catch {
-    // Ignore storage errors
-  }
-  return null;
+  return inMemorySessionUser;
 }
 
 function writeCachedSessionUser(user: EnrichedAuthUser | null): void {
   inMemorySessionUser = user;
   try {
-    if (user) {
-      window.sessionStorage.setItem(SESSION_USER_KEY, JSON.stringify(user));
-    } else {
-      window.sessionStorage.removeItem(SESSION_USER_KEY);
-    }
+    window.sessionStorage.removeItem(LEGACY_SESSION_USER_KEY);
   } catch {
     // Ignore storage errors
   }
@@ -488,13 +481,100 @@ export async function fetchUsersDirect(): Promise<EnrichedAuthUser[]> {
         phone: '',
         role_id: t.role_id,
         role_code: t.role_code,
-        department_id: t.department_id,
+        department_id: t.department_id ?? undefined,
         is_active: true,
         created_at: new Date().toISOString()
       });
     }
   }
   return merged.map((u) => enrichUserRecord(u, roles, depts));
+}
+
+const SAFE_USER_PROFILE_COLUMNS =
+  'id,username,full_name,position_title,email,phone,role_id,department_id,avatar_url,is_active,created_at,status,deleted_at';
+const SAFE_USER_PROFILE_COLUMNS_BASE =
+  'id,username,full_name,position_title,email,phone,role_id,department_id,avatar_url,is_active,created_at';
+
+async function fetchSafeUserProfileByEmail(
+  client: SupabaseClient,
+  email: string
+): Promise<Record<string, any> | null> {
+  const cleanEmail = email.trim().toLowerCase();
+  if (!cleanEmail) return null;
+  try {
+    const { data, error } = await client
+      .from('users')
+      .select(SAFE_USER_PROFILE_COLUMNS)
+      .ilike('email', cleanEmail)
+      .is('deleted_at', null)
+      .limit(1);
+    if (!error) {
+      const row = Array.isArray(data) && data.length > 0 ? data[0] : null;
+      return row && row.status !== 'deleted' ? row : null;
+    }
+    // Retry without soft-delete columns if schema doesn't define deleted_at/status yet
+    if (/deleted_at|status|column/i.test(error.message || '')) {
+      const fallback = await client
+        .from('users')
+        .select(SAFE_USER_PROFILE_COLUMNS_BASE)
+        .ilike('email', cleanEmail)
+        .limit(1);
+      if (!fallback.error && Array.isArray(fallback.data) && fallback.data.length > 0) {
+        return fallback.data[0];
+      }
+    }
+  } catch {
+    // Table may not exist or be protected by RLS; caller falls back to Supabase Auth metadata
+  }
+  return null;
+}
+
+function resolveTrustedAppRole(appMeta: Record<string, any>): User['role_code'] | undefined {
+  const raw = String(appMeta.role || '').toUpperCase();
+  if (raw === 'ADMIN') return 'SUPER_ADMIN';
+  if (
+    ['SUPER_ADMIN', 'DEPUTY_ADMIN', 'DEPARTMENT_ADMIN', 'MODULE_LEAD', 'STAFF', 'TEACHER'].includes(
+      raw
+    )
+  ) {
+    return raw as User['role_code'];
+  }
+  return undefined;
+}
+
+function buildAuthenticatedUser(
+  supaUser: { id?: string; email?: string | null; user_metadata?: Record<string, any>; app_metadata?: Record<string, any> },
+  dbUserRow: Record<string, any> | null,
+  roles: Role[],
+  depts: Department[]
+): EnrichedAuthUser {
+  if (dbUserRow) {
+    return enrichUserRecord(dbUserRow, roles, depts);
+  }
+  const meta = (supaUser.user_metadata || {}) as Record<string, any>;
+  const appMeta = (supaUser.app_metadata || {}) as Record<string, any>;
+  const rawEmail = String(supaUser.email || '').toLowerCase();
+  const matchedTeam = DESIGNATED_TEAM_DEFAULTS.find(
+    (t) => t.email.toLowerCase() === rawEmail
+  );
+  const trustedAppRole = resolveTrustedAppRole(appMeta);
+  const roleCode: User['role_code'] = matchedTeam?.role_code || trustedAppRole || 'STAFF';
+
+  return enrichUserRecord(
+    {
+      id: matchedTeam?.id || supaUser.id || `usr-${Date.now()}`,
+      username: matchedTeam?.username || rawEmail.split('@')[0],
+      full_name: matchedTeam?.full_name || meta.full_name || rawEmail,
+      position_title:
+        matchedTeam?.position_title || meta.position_title || 'บุคลากร (Supabase Auth)',
+      email: rawEmail,
+      role_code: roleCode,
+      department_id: matchedTeam ? matchedTeam.department_id : meta.department_id || 'dept-acad',
+      is_active: true
+    },
+    roles,
+    depts
+  );
 }
 
 export async function loginWithSupabase(params: {
@@ -514,109 +594,76 @@ export async function loginWithSupabase(params: {
     );
   }
 
-  const [roles, depts] = await Promise.all([fetchRolesDirect(), fetchDepartmentsDirect()]);
+  const cleanLower = identifier.toLowerCase();
+  let emailToTry = '';
 
-  // 1) Resolve matching row in public.users (if readable via ANON_KEY)
-  let dbUserRow: Record<string, any> | null = null;
-  try {
-    const cleanLower = identifier.toLowerCase();
-    const { data: usersByEmail } = await client
-      .from('users')
-      .select('*')
-      .ilike('email', cleanLower)
-      .is('deleted_at', null)
-      .limit(1);
-    if (usersByEmail && usersByEmail.length > 0) {
-      dbUserRow = usersByEmail[0];
+  if (cleanLower.includes('@')) {
+    emailToTry = cleanLower;
+  } else {
+    const matchedByUsername = DESIGNATED_TEAM_DEFAULTS.find(
+      (t) => t.username.toLowerCase() === cleanLower
+    );
+    if (matchedByUsername) {
+      emailToTry = matchedByUsername.email.toLowerCase();
     } else {
-      const { data: usersByUsername } = await client
-        .from('users')
-        .select('*')
-        .ilike('username', cleanLower)
-        .is('deleted_at', null)
-        .limit(1);
-      if (usersByUsername && usersByUsername.length > 0) {
-        dbUserRow = usersByUsername[0];
+      try {
+        const { data, error } = await client
+          .from('users')
+          .select('email')
+          .ilike('username', cleanLower)
+          .limit(1);
+        if (!error && Array.isArray(data) && data.length > 0 && data[0]?.email) {
+          emailToTry = String(data[0].email).toLowerCase();
+        }
+      } catch {
+        // Ignore; ask user to enter full email below
       }
     }
-  } catch {
-    // Table might be protected by RLS; continue with Supabase Auth
   }
 
-  // 2) Try Supabase Auth signInWithPassword using the email (from input or matched dbUserRow)
-  const emailToTry =
-    dbUserRow?.email || (identifier.includes('@') ? identifier.toLowerCase() : '');
+  if (!emailToTry) {
+    throw new Error(
+      'ไม่พบชื่อผู้ใช้งานนี้ กรุณากรอกเป็นอีเมลเต็ม (เช่น admin@trct.ac.th)'
+    );
+  }
 
-  let supabaseAuthUser: any = null;
-  let supabaseAuthErrorMsg = '';
+  const { data: authData, error: authError } = await client.auth.signInWithPassword({
+    email: emailToTry,
+    password
+  });
 
-  if (emailToTry) {
-    const { data, error } = await client.auth.signInWithPassword({
-      email: emailToTry,
-      password
-    });
-    if (!error && data?.user) {
-      supabaseAuthUser = data.user;
-    } else if (error) {
-      supabaseAuthErrorMsg = error.message;
+  if (authError || !authData?.user) {
+    const msg = String(authError?.message || '');
+    if (/email not confirmed/i.test(msg)) {
+      throw new Error(
+        'บัญชีนี้ยังไม่ได้ยืนยันอีเมล — กรุณาไปที่ Supabase → Authentication → Users แล้วเปิด Auto Confirm User หรือกดยืนยันในอีเมล'
+      );
     }
-  }
-
-  // 3) If Supabase Auth did not authenticate directly, verify scrypt hash from public.users
-  let scryptVerified = false;
-  if (!supabaseAuthUser && dbUserRow?.password_hash) {
-    scryptVerified = await verifyScryptPassword(password, String(dbUserRow.password_hash));
-  }
-
-  if (!supabaseAuthUser && !scryptVerified) {
-    if (supabaseAuthErrorMsg && /email not confirmed/i.test(supabaseAuthErrorMsg)) {
-      throw new Error('กรุณายืนยันอีเมลในกล่องข้อความก่อนเข้าสู่ระบบ (Email not confirmed)');
+    if (/email logins are disabled|provider/i.test(msg)) {
+      throw new Error(
+        'ยังไม่ได้เปิดใช้งานการล็อกอินด้วยอีเมลใน Supabase (Authentication → Providers → Email)'
+      );
     }
-    throw new Error('อีเมล/ชื่อผู้ใช้งาน หรือรหัสผ่านไม่ถูกต้อง');
+    if (/invalid login credentials/i.test(msg)) {
+      throw new Error(
+        'อีเมลหรือรหัสผ่านไม่ถูกต้อง — หรือยังไม่ได้สร้างบัญชีนี้ใน Supabase → Authentication → Users (หากเพิ่งย้ายขึ้น Vercel กรุณาเพิ่มอีเมลนี้และติ๊ก Auto Confirm User ในหน้า Supabase ก่อน)'
+      );
+    }
+    throw new Error(msg ? `ไม่สามารถเข้าสู่ระบบได้: ${msg}` : 'อีเมล/ชื่อผู้ใช้งาน หรือรหัสผ่านไม่ถูกต้อง');
   }
+
+  const [roles, depts, dbUserRow] = await Promise.all([
+    fetchRolesDirect(),
+    fetchDepartmentsDirect(),
+    fetchSafeUserProfileByEmail(client, authData.user.email || emailToTry)
+  ]);
 
   if (dbUserRow && dbUserRow.is_active === false) {
+    await client.auth.signOut().catch(() => {});
     throw new Error('บัญชีผู้ใช้งานนี้ถูกระงับการใช้งานชั่วคราว กรุณาติดต่อผู้ดูแลระบบ');
   }
 
-  let enriched: EnrichedAuthUser;
-  if (dbUserRow) {
-    enriched = enrichUserRecord(dbUserRow, roles, depts);
-  } else {
-    const meta = (supabaseAuthUser?.user_metadata || {}) as Record<string, any>;
-    const appMeta = (supabaseAuthUser?.app_metadata || {}) as Record<string, any>;
-    const rawEmail = String(supabaseAuthUser?.email || emailToTry || '').toLowerCase();
-    const matchedTeam = DESIGNATED_TEAM_DEFAULTS.find(
-      (t) => t.email.toLowerCase() === rawEmail
-    );
-    const metaRole = String(appMeta.role || meta.role || '').toUpperCase();
-    const roleCode =
-      matchedTeam?.role_code ||
-      (['SUPER_ADMIN', 'DEPUTY_ADMIN', 'DEPARTMENT_ADMIN', 'MODULE_LEAD', 'STAFF', 'TEACHER', 'ADMIN'].includes(
-        metaRole
-      )
-        ? metaRole === 'ADMIN'
-          ? 'SUPER_ADMIN'
-          : (metaRole as User['role_code'])
-        : 'STAFF');
-
-    enriched = enrichUserRecord(
-      {
-        id: matchedTeam?.id || supabaseAuthUser?.id || `usr-${Date.now()}`,
-        username: matchedTeam?.username || rawEmail.split('@')[0],
-        full_name: matchedTeam?.full_name || meta.full_name || rawEmail,
-        position_title:
-          matchedTeam?.position_title || meta.position_title || 'บุคลากร (Supabase Auth)',
-        email: rawEmail,
-        role_code: roleCode,
-        department_id: matchedTeam?.department_id || meta.department_id || 'dept-acad',
-        is_active: true
-      },
-      roles,
-      depts
-    );
-  }
-
+  const enriched = buildAuthenticatedUser(authData.user, dbUserRow, roles, depts);
   writeCachedSessionUser(enriched);
 
   // Best-effort login log insert
@@ -659,6 +706,15 @@ export async function registerStaffWithSupabase(params: {
     .trim()
     .toLowerCase();
 
+  const isReservedAccount = DESIGNATED_TEAM_DEFAULTS.some(
+    (t) => t.email.toLowerCase() === cleanEmail || t.username.toLowerCase() === cleanUsername
+  );
+  if (isReservedAccount) {
+    throw new Error(
+      'บัญชีผู้ดูแลหลักนี้สงวนสิทธิ์ให้สร้างโดยตรงในหน้า Supabase → Authentication → Users เท่านั้น'
+    );
+  }
+
   const { data: signUpData, error: signUpError } = await client.auth.signUp({
     email: cleanEmail,
     password: params.password,
@@ -667,8 +723,7 @@ export async function registerStaffWithSupabase(params: {
         full_name: params.full_name.trim(),
         username: cleanUsername,
         position_title: params.position_title?.trim() || 'บุคลากร / ผู้ปฏิบัติงาน',
-        department_id: params.department_id || null,
-        role: 'STAFF'
+        department_id: params.department_id || null
       }
     }
   });
@@ -677,13 +732,12 @@ export async function registerStaffWithSupabase(params: {
   }
 
   const newId = signUpData.user?.id || `usr-${Date.now().toString().slice(-6)}`;
-  const passwordHash = await hashScryptPassword(params.password);
 
   try {
     await client.from('users').insert({
       id: newId,
       username: cleanUsername,
-      password_hash: passwordHash,
+      password_hash: 'supabase_auth_managed',
       full_name: params.full_name.trim(),
       position_title: params.position_title?.trim() || 'บุคลากร / ผู้ปฏิบัติงาน',
       email: cleanEmail,
@@ -693,7 +747,7 @@ export async function registerStaffWithSupabase(params: {
       is_active: false
     });
   } catch {
-    // Non-fatal if RLS prevents anon insert into users
+    // Non-fatal if RLS prevents insert into users
   }
 
   return {
@@ -886,31 +940,19 @@ export async function getCurrentSessionUser(): Promise<EnrichedAuthUser | null> 
     const supaUser = data.session?.user;
     if (!supaUser) return null;
 
-    const [roles, depts] = await Promise.all([fetchRolesDirect(), fetchDepartmentsDirect()]);
     const email = String(supaUser.email || '').toLowerCase();
-    const { data: userRows } = await client
-      .from('users')
-      .select('*')
-      .ilike('email', email)
-      .is('deleted_at', null)
-      .limit(1);
+    const [roles, depts, dbUserRow] = await Promise.all([
+      fetchRolesDirect(),
+      fetchDepartmentsDirect(),
+      fetchSafeUserProfileByEmail(client, email)
+    ]);
 
-    const enriched =
-      userRows && userRows.length > 0
-        ? enrichUserRecord(userRows[0], roles, depts)
-        : enrichUserRecord(
-            {
-              id: supaUser.id,
-              email,
-              username: email.split('@')[0],
-              full_name: (supaUser.user_metadata as any)?.full_name || email,
-              role_code: (supaUser.app_metadata as any)?.role || 'STAFF',
-              department_id: (supaUser.user_metadata as any)?.department_id || 'dept-acad'
-            },
-            roles,
-            depts
-          );
+    if (dbUserRow && dbUserRow.is_active === false) {
+      await client.auth.signOut().catch(() => {});
+      return null;
+    }
 
+    const enriched = buildAuthenticatedUser(supaUser, dbUserRow, roles, depts);
     writeCachedSessionUser(enriched);
     return enriched;
   } catch {

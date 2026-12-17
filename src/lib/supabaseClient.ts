@@ -128,15 +128,7 @@ export function isLibraryAdminOrLibrarian(
     const appRole = String(
       (supabaseUser.app_metadata as Record<string, unknown> | undefined)?.role || ''
     ).toLowerCase();
-    const userRole = String(
-      (supabaseUser.user_metadata as Record<string, unknown> | undefined)?.role || ''
-    ).toLowerCase();
-    if (
-      appRole === 'admin' ||
-      appRole === 'librarian' ||
-      userRole === 'admin' ||
-      userRole === 'librarian'
-    ) {
+    if (appRole === 'admin' || appRole === 'librarian') {
       return true;
     }
   }
