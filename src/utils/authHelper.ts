@@ -16,14 +16,15 @@ function resolveJwtSecret(): string {
     return envSecret;
   }
 
-  // If JWT_SECRET is unset in Cloud Run / production, derive deterministically from another configured server-side secret env var (never hardcoded)
+  // If JWT_SECRET is unset in Cloud Run / preview, derive deterministically from another configured server-side secret env var (never hardcoded or written to disk)
   const fallbackParentSecret =
     getEnvString('ENCRYPTION_MASTER_KEY') ||
     getEnvString('SUPABASE_SERVICE_ROLE_KEY') ||
-    getEnvString('SESSION_SECRET');
+    getEnvString('SESSION_SECRET') ||
+    getEnvString('DATABASE_URL');
 
   if (fallbackParentSecret) {
-    if (getEnvString('NODE_ENV') === 'production') {
+    if (getEnvString('NODE_ENV') === 'production' && !getEnvString('DATABASE_URL')) {
       console.warn(
         '[SECURITY WARNING] JWT_SECRET is not explicitly set in production; deriving signing key from configured server secret env.'
       );

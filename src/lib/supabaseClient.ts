@@ -39,8 +39,20 @@ function isValidAnonKey(value: string): boolean {
 
 export function getEnvSupabasePublicConfig(): SupabasePublicConfig {
   const env = (import.meta as unknown as { env?: Record<string, string | undefined> }).env || {};
-  const rawUrl = (env.VITE_SUPABASE_URL || env.SUPABASE_URL || '').trim().replace(/\/+$/, '');
-  const rawAnonKey = (env.VITE_SUPABASE_ANON_KEY || env.SUPABASE_ANON_KEY || '').trim();
+  const rawUrl = (
+    env.VITE_SUPABASE_URL ||
+    env.NEXT_PUBLIC_SUPABASE_URL ||
+    env.SUPABASE_URL ||
+    ''
+  )
+    .trim()
+    .replace(/\/+$/, '');
+  const rawAnonKey = (
+    env.VITE_SUPABASE_ANON_KEY ||
+    env.NEXT_PUBLIC_SUPABASE_ANON_KEY ||
+    env.SUPABASE_ANON_KEY ||
+    ''
+  ).trim();
 
   const configured = isValidHttpUrl(rawUrl) && isValidAnonKey(rawAnonKey);
   return {
@@ -50,33 +62,8 @@ export function getEnvSupabasePublicConfig(): SupabasePublicConfig {
   };
 }
 
-let fetchedPublicConfig: SupabasePublicConfig | null = null;
-
 export async function resolveSupabasePublicConfig(): Promise<SupabasePublicConfig> {
-  const fromEnv = getEnvSupabasePublicConfig();
-  if (fromEnv.configured) return fromEnv;
-  if (fetchedPublicConfig) return fetchedPublicConfig;
-
-  try {
-    const res = await fetch('/api/library-gate/public-config', { credentials: 'include' });
-    if (res.ok) {
-      const json = await res.json();
-      const rawUrl = String(json?.data?.supabaseUrl || '').trim().replace(/\/+$/, '');
-      const rawAnon = String(json?.data?.supabaseAnonKey || '').trim();
-      const configured = isValidHttpUrl(rawUrl) && isValidAnonKey(rawAnon);
-      fetchedPublicConfig = {
-        supabaseUrl: configured ? rawUrl : '',
-        supabaseAnonKey: configured ? rawAnon : '',
-        configured
-      };
-      return fetchedPublicConfig;
-    }
-  } catch {
-    // Fallback gracefully when backend public-config isn't reachable
-  }
-
-  fetchedPublicConfig = { supabaseUrl: '', supabaseAnonKey: '', configured: false };
-  return fetchedPublicConfig;
+  return getEnvSupabasePublicConfig();
 }
 
 export async function getSupabaseClient(): Promise<SupabaseClient | null> {

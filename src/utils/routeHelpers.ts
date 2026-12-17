@@ -35,19 +35,42 @@ export function getEffectiveUserId(req: Request): string {
   return 'usr-admin';
 }
 
-export function setAuthCookie(res: Response, token: string) {
-  const isProd = getEnvString('NODE_ENV') === 'production';
-  res.cookie(AUTH_COOKIE_NAME, token, {
-    httpOnly: true,
-    sameSite: isProd ? 'none' : 'lax',
-    secure: isProd,
-    maxAge: 24 * 60 * 60 * 1000,
-    path: '/'
-  });
+function isHttpsRequest(req?: Request): boolean {
+  if (getEnvString('NODE_ENV') === 'production') return true;
+  if (req?.secure) return true;
+  const proto = String(req?.headers['x-forwarded-proto'] || '').toLowerCase();
+  if (proto.includes('https')) return true;
+  const appUrl = getEnvString('APP_URL');
+  return Boolean(appUrl && appUrl.startsWith('https://'));
 }
 
-export function clearAuthCookie(res: Response) {
-  res.clearCookie(AUTH_COOKIE_NAME, { path: '/' });
+export function setAuthCookie(res: Response, token: string, req?: Request) {
+  const isHttps = isHttpsRequest(req);
+  const options: Record<string, unknown> = {
+    httpOnly: true,
+    sameSite: isHttps ? 'none' : 'lax',
+    secure: isHttps,
+    maxAge: 24 * 60 * 60 * 1000,
+    path: '/'
+  };
+  if (isHttps) {
+    options.partitioned = true;
+  }
+  res.cookie(AUTH_COOKIE_NAME, token, options as any);
+}
+
+export function clearAuthCookie(res: Response, req?: Request) {
+  const isHttps = isHttpsRequest(req);
+  const options: Record<string, unknown> = {
+    httpOnly: true,
+    sameSite: isHttps ? 'none' : 'lax',
+    secure: isHttps,
+    path: '/'
+  };
+  if (isHttps) {
+    options.partitioned = true;
+  }
+  res.clearCookie(AUTH_COOKIE_NAME, options as any);
 }
 
 export function requireAuth(req: Request, res: Response, next: NextFunction) {

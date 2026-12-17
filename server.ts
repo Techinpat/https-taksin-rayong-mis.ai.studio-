@@ -214,19 +214,42 @@ function getEffectiveUserId(req: Request): string {
   return 'usr-admin';
 }
 
-function setAuthCookie(res: Response, token: string) {
-  const isProd = getEnvString('NODE_ENV') === 'production';
-  res.cookie(AUTH_COOKIE_NAME, token, {
-    httpOnly: true,
-    sameSite: 'lax',
-    secure: isProd,
-    maxAge: 24 * 60 * 60 * 1000,
-    path: '/'
-  });
+function isHttpsRequest(req?: Request): boolean {
+  if (getEnvString('NODE_ENV') === 'production') return true;
+  if (req?.secure) return true;
+  const proto = String(req?.headers['x-forwarded-proto'] || '').toLowerCase();
+  if (proto.includes('https')) return true;
+  const appUrl = getEnvString('APP_URL');
+  return Boolean(appUrl && appUrl.startsWith('https://'));
 }
 
-function clearAuthCookie(res: Response) {
-  res.clearCookie(AUTH_COOKIE_NAME, { path: '/' });
+function setAuthCookie(res: Response, token: string, req?: Request) {
+  const isHttps = isHttpsRequest(req);
+  const options: Record<string, unknown> = {
+    httpOnly: true,
+    sameSite: isHttps ? 'none' : 'lax',
+    secure: isHttps,
+    maxAge: 24 * 60 * 60 * 1000,
+    path: '/'
+  };
+  if (isHttps) {
+    options.partitioned = true;
+  }
+  res.cookie(AUTH_COOKIE_NAME, token, options as any);
+}
+
+function clearAuthCookie(res: Response, req?: Request) {
+  const isHttps = isHttpsRequest(req);
+  const options: Record<string, unknown> = {
+    httpOnly: true,
+    sameSite: isHttps ? 'none' : 'lax',
+    secure: isHttps,
+    path: '/'
+  };
+  if (isHttps) {
+    options.partitioned = true;
+  }
+  res.clearCookie(AUTH_COOKIE_NAME, options as any);
 }
 
 // Behind Cloud Run / reverse proxy, trust X-Forwarded-* headers
@@ -813,10 +836,46 @@ app.use('/api', (req: Request, res: Response, next: NextFunction) => {
   if (PUBLIC_API_EXACT.has(fullPath) || fullPath.startsWith('/api/avatars/')) {
     return next();
   }
-  const authed = (req as AuthedRequest).authUser;
+
+  // Allow Raspberry Pi / hardware gate controller routes under /api/gate/* and /api/flap/*
+  // to reach libraryGateControllerRouter, which strictly enforces X-Gate-Api-Key or Staff session.
   if (
-    authed?.login_mode === 'SANDBOX_DEMO' &&
-    ['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method.toUpperCase())
+    (fullPath.startsWith('/api/gate/') || fullPath.startsWith('/api/flap/')) &&
+    (req.headers['x-gate-api-key'] || req.query.api_key || req.headers.authorization)
+  ) {
+    return next();
+  }
+
+  const authed = (req as AuthedRequest).authUser;
+  if (!authed) {
+    return requireAuth(req, res, next);
+  }
+
+  // Verify CSRF defense (custom header or same-origin Host match) on cookie-authenticated mutations
+  const isMutation = ['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method.toUpperCase());
+  if (isMutation && !String(req.headers.authorization || '').startsWith('Bearer ')) {
+    const hasCustomHeader = Boolean(req.headers['x-requested-with']);
+    const expectedHost = String(req.headers['x-forwarded-host'] || req.headers.host || '').split(',')[0].trim();
+    const originHeader = String(req.headers.origin || '').trim();
+    let originHost = '';
+    if (originHeader) {
+      try {
+        originHost = new URL(originHeader).host;
+      } catch {
+        originHost = '';
+      }
+    }
+    if (!hasCustomHeader && (!originHost || !expectedHost || originHost !== expectedHost)) {
+      return res.status(403).json({
+        success: false,
+        error: 'ปฏิเสธคำขอข้ามโดเมน (CSRF Origin/Header Check Failed)'
+      });
+    }
+  }
+
+  if (
+    authed.login_mode === 'SANDBOX_DEMO' &&
+    isMutation
   ) {
     return res.status(200).json({
       success: true,
@@ -826,7 +885,7 @@ app.use('/api', (req: Request, res: Response, next: NextFunction) => {
       data: req.body?.directory || req.body?.library || req.body || {}
     });
   }
-  return requireAuth(req, res, next);
+  return next();
 });
 
 // -----------------------------------------------------------------------------
@@ -883,7 +942,7 @@ app.post('/api/auth/login', async (req: Request, res: Response) => {
       departmentId: found.user.department_id || null
     });
 
-    setAuthCookie(res, token);
+    setAuthCookie(res, token, req);
 
     await dbAddAuditLog({
       id: `log-login-${Date.now()}`,
@@ -1113,7 +1172,7 @@ app.post('/api/auth/student-login', async (req: Request, res: Response) => {
       loginMode: loginType
     });
 
-    setAuthCookie(res, token);
+    setAuthCookie(res, token, req);
 
     await dbAddAuditLog({
       id: `log-stdlogin-${Date.now()}`,
@@ -1224,7 +1283,7 @@ app.post('/api/auth/demo-login', async (req: Request, res: Response) => {
       loginMode: 'SANDBOX_DEMO'
     });
 
-    setAuthCookie(res, token);
+    setAuthCookie(res, token, req);
 
     return res.json({
       success: true,
@@ -1263,8 +1322,8 @@ app.put('/api/auth/profile', async (req: Request, res: Response) => {
   }
 });
 
-app.post('/api/auth/logout', (_req: Request, res: Response) => {
-  clearAuthCookie(res);
+app.post('/api/auth/logout', (req: Request, res: Response) => {
+  clearAuthCookie(res, req);
   res.json({ success: true, message: 'ออกจากระบบเรียบร้อยแล้ว' });
 });
 
@@ -2011,6 +2070,7 @@ const libraryGateControllerRouter = createLibraryGateControllerRouter({
   addAuditLog: dbAddAuditLog
 });
 app.use('/', libraryGateControllerRouter);
+app.use('/api', libraryGateControllerRouter);
 
 // -----------------------------------------------------------------------------
 // Core Decoupled Architecture & RBAC Endpoints (100% PostgreSQL)

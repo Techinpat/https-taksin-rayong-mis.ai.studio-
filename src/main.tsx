@@ -1,10 +1,23 @@
 import {createRoot} from 'react-dom/client';
 import App from './App.tsx';
 import './index.css';
+import { dispatchClientApi } from './services/supabaseApiBridge.ts';
 
 export const AUTH_TOKEN_STORAGE_KEY = 'trct_mis_token';
 
-// Attach stored JWT Bearer token and cookies to all same-origin /api/* requests
+// In-memory session token holder (kept for compatibility; auth uses Supabase session)
+let inMemoryAuthToken: string | null = null;
+
+export function setInMemoryAuthToken(token: string | null | undefined): void {
+  const clean = typeof token === 'string' ? token.trim() : '';
+  inMemoryAuthToken = clean || null;
+}
+
+export function getInMemoryAuthToken(): string | null {
+  return inMemoryAuthToken;
+}
+
+// Intercept same-origin /api/* calls and resolve directly via @supabase/supabase-js
 const nativeFetch = window.fetch.bind(window);
 
 export const apiFetch = (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
@@ -24,20 +37,7 @@ export const apiFetch = (input: RequestInfo | URL, init?: RequestInit): Promise<
     return nativeFetch(input, init);
   }
 
-  const token = window.localStorage.getItem(AUTH_TOKEN_STORAGE_KEY);
-  const headers = new Headers(
-    init?.headers || (input instanceof Request ? input.headers : undefined)
-  );
-
-  if (token && !headers.has('Authorization')) {
-    headers.set('Authorization', `Bearer ${token}`);
-  }
-
-  return nativeFetch(input, {
-    ...init,
-    credentials: init?.credentials || 'include',
-    headers
-  });
+  return dispatchClientApi(url, init);
 };
 
 // Safely install global fetch wrapper without crashing when Window.fetch is a getter-only property

@@ -11,7 +11,14 @@
 
 import React, { useState, useEffect } from 'react';
 import { Department, User } from '../types/schema.ts';
-import { AUTH_TOKEN_STORAGE_KEY } from '../main.tsx';
+import { AUTH_TOKEN_STORAGE_KEY, setInMemoryAuthToken } from '../main.tsx';
+import {
+  enterSandboxDemo,
+  fetchDepartmentsDirect,
+  loginStudentOrParentWithSupabase,
+  loginWithSupabase,
+  registerStaffWithSupabase
+} from '../services/supabaseApiBridge.ts';
 import {
   COLLEGE_LOGO_SRC,
   PAO_RAYONG_LOGO_SRC,
@@ -106,15 +113,12 @@ export const AuthLoginView: React.FC<AuthLoginViewProps> = ({ onAuthenticated })
   const [infoMessage, setInfoMessage] = useState<string | null>(null);
 
   useEffect(() => {
-    fetch('/api/departments')
-      .then((r) => r.json())
-      .then((json) => {
-        if (json.success && Array.isArray(json.data)) {
-          setDepartments(json.data);
-        }
+    fetchDepartmentsDirect()
+      .then((rows) => {
+        if (Array.isArray(rows)) setDepartments(rows);
       })
       .catch(() => {
-        // Handled cleanly if DB temporarily unavailable
+        // Handled cleanly
       });
   }, []);
 
@@ -124,7 +128,7 @@ export const AuthLoginView: React.FC<AuthLoginViewProps> = ({ onAuthenticated })
     setInfoMessage(null);
   };
 
-  // Tab 1: Staff & Admin Login
+  // Tab 1: Staff & Admin Login (Direct Supabase Auth / public.users)
   const handleStaffLoginSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
@@ -137,31 +141,13 @@ export const AuthLoginView: React.FC<AuthLoginViewProps> = ({ onAuthenticated })
 
     setSubmitting(true);
     try {
-      const res = await fetch('/api/auth/login', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          identifier: identifier.trim(),
-          password: loginPassword
-        })
+      const result = await loginWithSupabase({
+        identifier: identifier.trim(),
+        password: loginPassword
       });
-      const json = await res.json();
-      if (!res.ok || !json.success || !json.data) {
-        throw new Error(json.error || 'เข้าสู่ระบบไม่สำเร็จ');
-      }
-
-      if (json.pending_approval) {
-        setInfoMessage(
-          json.message ||
-            'ลงทะเบียนสำเร็จแล้ว กรุณารอผู้ดูแลระบบ (SUPER_ADMIN) อนุมัติเปิดใช้งานก่อนเข้าสู่ระบบ'
-        );
-        setStaffSubMode('login');
-        return;
-      }
-
-      // Rely on HttpOnly; SameSite=Lax Cookie set by server; clear any legacy localStorage token
+      setInMemoryAuthToken(null);
       window.localStorage.removeItem(AUTH_TOKEN_STORAGE_KEY);
-      onAuthenticated(json.data);
+      onAuthenticated(result.user);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'เกิดข้อผิดพลาดในการเข้าสู่ระบบ');
     } finally {
@@ -182,28 +168,19 @@ export const AuthLoginView: React.FC<AuthLoginViewProps> = ({ onAuthenticated })
 
     setSubmitting(true);
     try {
-      const res = await fetch('/api/auth/student-login', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          student_code: studentCode.trim(),
-          credential: studentCredential.trim(),
-          login_type: 'STUDENT',
-          is_register: studentSubMode === 'register',
-          full_name: studentRegName.trim() || undefined,
-          major_name: studentRegMajor,
-          level: studentRegLevel
-        })
+      const result = await loginStudentOrParentWithSupabase({
+        student_code: studentCode.trim(),
+        credential: studentCredential.trim(),
+        login_type: 'STUDENT',
+        is_register: studentSubMode === 'register',
+        full_name: studentRegName.trim() || undefined,
+        major_name: studentRegMajor,
+        level: studentRegLevel
       });
-      const json = await res.json();
-      if (!res.ok || !json.success || !json.data) {
-        throw new Error(json.error || 'รหัสนักศึกษา หรือเลขบัตรประชาชน/วันเกิดไม่ถูกต้อง');
-      }
-
-      // Rely on HttpOnly; SameSite=Lax Cookie set by server; clear any legacy localStorage token
+      setInMemoryAuthToken(null);
       window.localStorage.removeItem(AUTH_TOKEN_STORAGE_KEY);
       onAuthenticated({
-        ...json.data,
+        ...result.user,
         role_code: 'STUDENT',
         login_mode: 'STUDENT'
       });
@@ -227,27 +204,18 @@ export const AuthLoginView: React.FC<AuthLoginViewProps> = ({ onAuthenticated })
 
     setSubmitting(true);
     try {
-      const res = await fetch('/api/auth/student-login', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          student_code: parentStudentCode.trim(),
-          credential: parentCredential.trim(),
-          login_type: 'PARENT',
-          is_register: parentSubMode === 'register',
-          parent_name: parentRegName.trim() || undefined,
-          parent_phone: parentRegPhone.trim() || undefined
-        })
+      const result = await loginStudentOrParentWithSupabase({
+        student_code: parentStudentCode.trim(),
+        credential: parentCredential.trim(),
+        login_type: 'PARENT',
+        is_register: parentSubMode === 'register',
+        parent_name: parentRegName.trim() || undefined,
+        parent_phone: parentRegPhone.trim() || undefined
       });
-      const json = await res.json();
-      if (!res.ok || !json.success || !json.data) {
-        throw new Error(json.error || 'เลขประจำตัวนักเรียน หรือเลขบัตรประชาชน/วันเกิดไม่ถูกต้อง');
-      }
-
-      // Rely on HttpOnly; SameSite=Lax Cookie set by server; clear any legacy localStorage token
+      setInMemoryAuthToken(null);
       window.localStorage.removeItem(AUTH_TOKEN_STORAGE_KEY);
       onAuthenticated({
-        ...json.data,
+        ...result.user,
         role_code: 'PARENT',
         login_mode: 'PARENT'
       });
@@ -258,35 +226,17 @@ export const AuthLoginView: React.FC<AuthLoginViewProps> = ({ onAuthenticated })
     }
   };
 
-  // Tab 4: Guest / Sandbox Demo Mode Login
+  // Tab 4: Guest / Sandbox Demo Mode Login (Pure Client Demo Session)
   const handleEnterSandboxDemo = async () => {
     setError(null);
     setInfoMessage(null);
     setSubmitting(true);
 
     try {
-      const res = await fetch('/api/auth/demo-login', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ persona: demoPersona })
-      });
-      const json = await res.json();
-      if (!res.ok || !json.success || !json.data) {
-        throw new Error(json.error || 'ไม่สามารถเปิดโหมดทดลองใช้งานระบบได้');
-      }
-
-      if (json.pending_approval) {
-        setInfoMessage(
-          json.message ||
-            'ลงทะเบียนสำเร็จแล้ว กรุณารอผู้ดูแลระบบ (SUPER_ADMIN) อนุมัติเปิดใช้งานก่อนเข้าสู่ระบบ'
-        );
-        setStaffSubMode('login');
-        return;
-      }
-
-      // Rely on HttpOnly; SameSite=Lax Cookie set by server; clear any legacy localStorage token
+      const result = enterSandboxDemo(demoPersona);
+      setInMemoryAuthToken(null);
       window.localStorage.removeItem(AUTH_TOKEN_STORAGE_KEY);
-      onAuthenticated(json.data);
+      onAuthenticated(result.user);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'เกิดข้อผิดพลาดในการเข้าสู่โหมดทดลองใช้งาน');
     } finally {
@@ -294,7 +244,7 @@ export const AuthLoginView: React.FC<AuthLoginViewProps> = ({ onAuthenticated })
     }
   };
 
-  // Staff Registration
+  // Staff Registration via Supabase Auth
   const handleRegisterSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
@@ -315,36 +265,27 @@ export const AuthLoginView: React.FC<AuthLoginViewProps> = ({ onAuthenticated })
 
     setSubmitting(true);
     try {
-      const res = await fetch('/api/auth/register', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          full_name: regFullName.trim(),
-          username: regUsername.trim() || undefined,
-          email: regEmail.trim(),
-          position_title: regPosition.trim() || 'ผู้ปฏิบัติงาน / บุคลากร',
-          phone: regPhone.trim(),
-          department_id: regDepartmentId || null,
-          password: regPassword
-        })
+      const result = await registerStaffWithSupabase({
+        full_name: regFullName.trim(),
+        username: regUsername.trim() || undefined,
+        email: regEmail.trim(),
+        position_title: regPosition.trim() || 'ผู้ปฏิบัติงาน / บุคลากร',
+        phone: regPhone.trim(),
+        department_id: regDepartmentId || null,
+        password: regPassword
       });
-      const json = await res.json();
-      if (!res.ok || !json.success || !json.data) {
-        throw new Error(json.error || 'ลงทะเบียนผู้ใช้งานไม่สำเร็จ');
-      }
 
-      if (json.pending_approval) {
-        setInfoMessage(
-          json.message ||
-            'ลงทะเบียนสำเร็จแล้ว กรุณารอผู้ดูแลระบบ (SUPER_ADMIN) อนุมัติเปิดใช้งานก่อนเข้าสู่ระบบ'
-        );
+      if (result.pending_approval) {
+        setInfoMessage(result.message);
         setStaffSubMode('login');
         return;
       }
 
-      // Rely on HttpOnly; SameSite=Lax Cookie set by server; clear any legacy localStorage token
-      window.localStorage.removeItem(AUTH_TOKEN_STORAGE_KEY);
-      onAuthenticated(json.data);
+      if (result.user) {
+        setInMemoryAuthToken(null);
+        window.localStorage.removeItem(AUTH_TOKEN_STORAGE_KEY);
+        onAuthenticated(result.user);
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'เกิดข้อผิดพลาดในการลงทะเบียน');
     } finally {

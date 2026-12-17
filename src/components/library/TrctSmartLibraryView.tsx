@@ -55,6 +55,10 @@ import {
 } from 'lucide-react';
 import { EnrichedAuthUser } from '../AuthLoginView.tsx';
 import { LibraryGateWorkspace } from './LibraryGateWorkspace.tsx';
+import {
+  fetchSmartLibraryStateDirect,
+  saveSmartLibraryStateDirect
+} from '../../services/supabaseApiBridge.ts';
 import { isLibraryAdminOrLibrarian } from '../../lib/supabaseClient.ts';
 import {
   COLLEGE_LOGO_SRC,
@@ -1151,45 +1155,42 @@ export const TrctSmartLibraryView: React.FC<TrctSmartLibraryViewProps> = ({
 
   const loadLibraryState = useCallback(async () => {
     try {
-      const res = await fetch('/api/smart-library/state');
-      const json = await res.json();
-      if (json.success) {
-        if (json.data && Array.isArray(json.data.catalog) && json.data.catalog.length > 0) {
-          const loadedRules =
-            Array.isArray(json.data.privilege_rules) && json.data.privilege_rules.length > 0
-              ? json.data.privilege_rules
-              : INITIAL_PRIVILEGE_RULES;
-          const hasExternalRule = loadedRules.some(
-            (r: SlimsMemberPrivilegeRule) => r.category_code === 'EXTERNAL_PUBLIC'
-          );
-          const mergedRules = hasExternalRule
-            ? loadedRules
-            : [...loadedRules, INITIAL_PRIVILEGE_RULES[4]];
+      const json = await fetchSmartLibraryStateDirect(DEFAULT_SMART_LIBRARY_STATE);
+      if (json.library && Array.isArray(json.library.catalog) && json.library.catalog.length > 0) {
+        const loadedRules =
+          Array.isArray(json.library.privilege_rules) && json.library.privilege_rules.length > 0
+            ? json.library.privilege_rules
+            : INITIAL_PRIVILEGE_RULES;
+        const hasExternalRule = loadedRules.some(
+          (r: SlimsMemberPrivilegeRule) => r.category_code === 'EXTERNAL_PUBLIC'
+        );
+        const mergedRules = hasExternalRule
+          ? loadedRules
+          : [...loadedRules, INITIAL_PRIVILEGE_RULES[4]];
 
-          setLibraryState({
-            ...DEFAULT_SMART_LIBRARY_STATE,
-            ...json.data,
-            privilege_rules: mergedRules,
-            external_member_requests:
-              Array.isArray(json.data.external_member_requests) &&
-              json.data.external_member_requests.length > 0
-                ? json.data.external_member_requests
-                : INITIAL_EXTERNAL_MEMBER_REQUESTS,
-            serials:
-              Array.isArray(json.data.serials) && json.data.serials.length > 0
-                ? json.data.serials
-                : INITIAL_SERIAL_SUBSCRIPTIONS,
-            stock_take_records: Array.isArray(json.data.stock_take_records)
-              ? json.data.stock_take_records
-              : INITIAL_STOCK_TAKE_RECORDS,
-            custom_members: Array.isArray(json.data.custom_members)
-              ? json.data.custom_members
-              : []
-          });
-        }
-        if (Array.isArray(json.shared_students)) {
-          setSharedStudents(json.shared_students);
-        }
+        setLibraryState({
+          ...DEFAULT_SMART_LIBRARY_STATE,
+          ...json.library,
+          privilege_rules: mergedRules,
+          external_member_requests:
+            Array.isArray(json.library.external_member_requests) &&
+            json.library.external_member_requests.length > 0
+              ? json.library.external_member_requests
+              : INITIAL_EXTERNAL_MEMBER_REQUESTS,
+          serials:
+            Array.isArray(json.library.serials) && json.library.serials.length > 0
+              ? json.library.serials
+              : INITIAL_SERIAL_SUBSCRIPTIONS,
+          stock_take_records: Array.isArray(json.library.stock_take_records)
+            ? json.library.stock_take_records
+            : INITIAL_STOCK_TAKE_RECORDS,
+          custom_members: Array.isArray(json.library.custom_members)
+            ? json.library.custom_members
+            : []
+        });
+      }
+      if (Array.isArray(json.shared_students)) {
+        setSharedStudents(json.shared_students);
       }
     } catch (err) {
       console.warn('Fallback to default SLiMS state:', err);
@@ -1231,17 +1232,8 @@ export const TrctSmartLibraryView: React.FC<TrctSmartLibraryViewProps> = ({
     setLibraryState(nextState);
     setIsSaving(true);
     try {
-      const res = await fetch('/api/smart-library/state', {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ library: nextState })
-      });
-      const json = await res.json();
-      if (json.success) {
-        if (toastMessage) onShowToast(toastMessage, 'success');
-      } else {
-        onShowToast(json.error || 'บันทึกข้อมูลห้องสมุดไม่สำเร็จ', 'error');
-      }
+      await saveSmartLibraryStateDirect(nextState);
+      if (toastMessage) onShowToast(toastMessage, 'success');
     } catch {
       if (toastMessage) onShowToast(toastMessage, 'success');
     } finally {

@@ -2,8 +2,8 @@
  * @license
  * SPDX-License-Identifier: Apache-2.0
  *
- * Real-time PostgreSQL (Supabase) Database Connection Badge
- * Displays live connectivity, table row counts, and auto-migrate health at bottom-left corner.
+ * Real-time Supabase Direct Connection Status Badge
+ * Connects directly from browser using @supabase/supabase-js (VITE_SUPABASE_URL / VITE_SUPABASE_ANON_KEY)
  */
 
 import React, { useState, useEffect, useCallback } from 'react';
@@ -17,69 +17,31 @@ import {
   HardDrive,
   ShieldCheck
 } from 'lucide-react';
-
-interface HealthPayload {
-  status: string;
-  ok: boolean;
-  uptime_seconds?: number;
-  database?: {
-    configured: boolean;
-    connected: boolean;
-    mode: string;
-    pooler_mode?: boolean;
-    is_supabase?: boolean;
-    host?: string | null;
-    port?: number | null;
-    name?: string | null;
-    ssl?: boolean;
-    pg_version?: string | null;
-    auto_migrate_ok?: boolean;
-    auto_migrate_error?: string | null;
-    table_counts?: Record<string, number>;
-    error?: string | null;
-  };
-  storage?: {
-    driver: string;
-    local_path: string;
-    ready: boolean;
-  };
-  checked_at?: string;
-}
+import {
+  fetchSupabaseHealth,
+  type SupabaseHealthStatus
+} from '../services/supabaseApiBridge.ts';
 
 export const DbStatusBadge: React.FC = () => {
-  const [health, setHealth] = useState<HealthPayload | null>(null);
+  const [health, setHealth] = useState<SupabaseHealthStatus | null>(null);
   const [checking, setChecking] = useState<boolean>(true);
   const [expanded, setExpanded] = useState<boolean>(false);
 
   const checkHealth = useCallback(async () => {
     setChecking(true);
-    const controller = new AbortController();
-    const timer = window.setTimeout(() => controller.abort(), 3000);
     try {
-      const res = await fetch('/api/health', {
-        cache: 'no-store',
-        signal: controller.signal
-      });
-      const data: HealthPayload = await res.json();
+      const data = await fetchSupabaseHealth();
       setHealth(data);
     } catch (err) {
       setHealth({
-        status: 'disconnected',
-        ok: false,
-        database: {
-          configured: false,
-          connected: false,
-          mode: 'POSTGRES_DISCONNECTED',
-          error:
-            err instanceof DOMException && err.name === 'AbortError'
-              ? 'การเชื่อมต่อ /api/health ใช้เวลาเกิน 3 วินาที'
-              : err instanceof Error
-                ? err.message
-                : 'ไม่สามารถเชื่อมต่อ /api/health ได้'
-        }
+        configured: false,
+        connected: false,
+        supabaseUrl: '',
+        tableCounts: {},
+        error: err instanceof Error ? err.message : 'ไม่สามารถเชื่อมต่อ Supabase ได้',
+        checkedAt: new Date().toISOString()
       });
     } finally {
-      window.clearTimeout(timer);
       setChecking(false);
     }
   }, []);
@@ -90,9 +52,16 @@ export const DbStatusBadge: React.FC = () => {
     return () => window.clearInterval(timer);
   }, [checkHealth]);
 
-  const isConnected = Boolean(health?.database?.connected);
-  const db = health?.database;
-  const counts = db?.table_counts || {};
+  const isConnected = Boolean(health?.connected);
+  const counts = health?.tableCounts || {};
+  let hostLabel = 'ยังไม่ได้ระบุ';
+  if (health?.supabaseUrl) {
+    try {
+      hostLabel = new URL(health.supabaseUrl).hostname;
+    } catch {
+      hostLabel = health.supabaseUrl;
+    }
+  }
 
   return (
     <div className="fixed bottom-2 right-2 sm:bottom-4 sm:right-4 z-40 max-w-[calc(100vw-1rem)] sm:max-w-sm select-none print:hidden">
@@ -102,7 +71,7 @@ export const DbStatusBadge: React.FC = () => {
           <div className="flex items-center justify-between border-b border-slate-100 pb-2.5">
             <div className="flex items-center gap-2 min-w-0">
               <Database className={`w-4 h-4 shrink-0 ${isConnected ? 'text-emerald-600' : 'text-rose-600'}`} />
-              <span className="font-bold text-slate-900 truncate">สถานะฐานข้อมูล PostgreSQL จริง</span>
+              <span className="font-bold text-slate-900 truncate">สถานะการเชื่อมต่อ Supabase โดยตรง</span>
             </div>
             <button
               type="button"
@@ -120,26 +89,26 @@ export const DbStatusBadge: React.FC = () => {
             <div className="flex items-center justify-between gap-2">
               <span className="text-slate-500">โหมดการทำงาน:</span>
               <span className={`font-bold font-mono truncate ${isConnected ? 'text-emerald-700' : 'text-rose-700'}`}>
-                {db?.mode || 'CHECKING'}
+                {isConnected ? 'SUPABASE_CLIENT_DIRECT' : 'SUPABASE_DISCONNECTED'}
               </span>
             </div>
             <div className="flex items-center justify-between gap-2">
-              <span className="text-slate-500 shrink-0">โฮสต์:</span>
+              <span className="text-slate-500 shrink-0">โฮสต์ Supabase:</span>
               <span className="font-mono font-semibold text-slate-800 truncate">
-                {db?.host ? `${db.host}:${db.port || 5432}` : 'ไม่ระบุ'}
+                {hostLabel}
               </span>
             </div>
             <div className="flex items-center justify-between gap-2">
-              <span className="text-slate-500">Auto-Migrate Schema:</span>
-              <span className={`font-bold ${db?.auto_migrate_ok ? 'text-emerald-700' : 'text-amber-700'}`}>
-                {db?.auto_migrate_ok ? 'พร้อมใช้งาน (14 ตาราง)' : 'รอการเชื่อมต่อ'}
+              <span className="text-slate-500">การเชื่อมต่อ:</span>
+              <span className={`font-bold ${isConnected ? 'text-emerald-700' : 'text-amber-700'}`}>
+                {isConnected ? 'Connected to Supabase' : 'รอการตั้งค่า Environment'}
               </span>
             </div>
             <div className="flex items-center justify-between gap-2">
-              <span className="text-slate-500">ระบบจัดเก็บไฟล์:</span>
+              <span className="text-slate-500">SDK ที่ใช้งาน:</span>
               <span className="inline-flex items-center gap-1 font-semibold text-sky-700">
                 <HardDrive className="w-3.5 h-3.5" />
-                {health?.storage?.driver || 'LOCAL_STORAGE'}
+                @supabase/supabase-js
               </span>
             </div>
           </div>
@@ -148,7 +117,7 @@ export const DbStatusBadge: React.FC = () => {
             <div>
               <div className="text-[11px] font-bold text-slate-600 mb-1.5 flex items-center gap-1.5">
                 <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
-                <span>จำนวนข้อมูลจริงใน Supabase (Zero Mock Data)</span>
+                <span>ข้อมูลจริงบน Supabase (Frontend Direct)</span>
               </div>
               <div className="grid grid-cols-3 gap-1.5 text-center tabular-nums">
                 <div className="bg-sky-50 border border-sky-200 rounded-lg py-1.5 px-1">
@@ -172,20 +141,20 @@ export const DbStatusBadge: React.FC = () => {
                   <div className="font-bold text-slate-800 font-mono">{counts.documents ?? 0}</div>
                 </div>
                 <div className="bg-slate-50 border border-slate-200 rounded-lg py-1.5 px-1">
-                  <div className="text-[10px] text-slate-500">ธุรกรรม</div>
-                  <div className="font-bold text-slate-800 font-mono">{counts.data_records ?? 0}</div>
+                  <div className="text-[10px] text-slate-500">เสาห้องสมุด</div>
+                  <div className="font-bold text-slate-800 font-mono">{counts.gate_devices ?? 0}</div>
                 </div>
               </div>
             </div>
           ) : (
             <div className="p-2.5 bg-rose-50 border border-rose-200 rounded-xl text-rose-800 text-[11px] break-words">
-              <strong>สาเหตุ:</strong> {db?.error || 'ไม่สามารถเชื่อมต่อ Supabase PostgreSQL ได้'}
+              <strong>สาเหตุ:</strong> {health?.error || 'กรุณาตั้งค่า VITE_SUPABASE_URL และ VITE_SUPABASE_ANON_KEY'}
             </div>
           )}
         </div>
       )}
 
-      {/* Compact Corner Status Trigger (Mini Pill on Mobile, Full Label on sm+) */}
+      {/* Compact Corner Status Trigger */}
       <button
         type="button"
         onClick={() => setExpanded((v) => !v)}
@@ -196,7 +165,7 @@ export const DbStatusBadge: React.FC = () => {
               ? 'bg-white/95 backdrop-blur-md border-emerald-300 text-emerald-800 hover:bg-emerald-50 shadow-emerald-900/10'
               : 'bg-rose-50/95 backdrop-blur-md border-rose-300 text-rose-800 hover:bg-rose-100 shadow-rose-900/10'
         }`}
-        title="คลิกเพื่อดูรายละเอียดการเชื่อมต่อ PostgreSQL (Supabase)"
+        title="คลิกเพื่อดูรายละเอียดการเชื่อมต่อ Supabase"
       >
         {checking && !health ? (
           <RefreshCw className="w-3.5 h-3.5 sm:w-4 sm:h-4 animate-spin text-sky-600 shrink-0" />
@@ -206,18 +175,18 @@ export const DbStatusBadge: React.FC = () => {
           <AlertTriangle className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-rose-600 shrink-0" />
         )}
         <span className="sm:hidden text-[11px]">
-          {checking && !health ? 'DB...' : isConnected ? 'DB' : 'DB!'}
+          {checking && !health ? 'Supabase...' : isConnected ? 'Supabase' : 'Offline'}
         </span>
         <span className="hidden sm:inline">
           {checking && !health
-            ? 'กำลังเชื่อมต่อ PostgreSQL...'
+            ? 'กำลังเชื่อมต่อ Supabase...'
             : isConnected
-              ? 'Connected to PostgreSQL (Supabase)'
-              : 'PostgreSQL Disconnected'}
+              ? 'Connected to Supabase'
+              : 'Supabase Disconnected'}
         </span>
-        {isConnected && typeof counts.users === 'number' && (
+        {isConnected && typeof counts.gate_devices === 'number' && (
           <span className="hidden sm:inline-block px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 font-mono text-[11px] tabular-nums">
-            {counts.users}u / {counts.departments ?? 0}d
+            {counts.users ?? 0}u / {counts.gate_devices}g
           </span>
         )}
         {expanded ? (

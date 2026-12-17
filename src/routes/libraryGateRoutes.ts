@@ -1382,9 +1382,9 @@ function verifyControllerApiKey(req: Request): boolean {
 export function createLibraryGateControllerRouter(deps: LibraryGateRouterDeps): Router {
   const router = Router();
 
-  const authorizeHardwareOrStaff = (req: Request, res: Response): boolean => {
+  const authorizeHardwareOrStaff = async (req: Request, res: Response): Promise<boolean> => {
     const authUser = deps.getAuthUser(req);
-    if (authUser && canManageLibraryGate(authUser)) {
+    if (authUser && (await canManageLibraryGateAsync(authUser))) {
       return true;
     }
     if (verifyControllerApiKey(req)) {
@@ -1400,7 +1400,7 @@ export function createLibraryGateControllerRouter(deps: LibraryGateRouterDeps): 
 
   // 1) GET /gate/GetCheckoutStatus/:barcode
   router.get('/gate/GetCheckoutStatus/:barcode', async (req: Request, res: Response) => {
-    if (!authorizeHardwareOrStaff(req, res)) return;
+    if (!(await authorizeHardwareOrStaff(req, res))) return;
     try {
       const barcode = String(req.params.barcode || '').trim();
       if (!barcode) {
@@ -1469,7 +1469,7 @@ export function createLibraryGateControllerRouter(deps: LibraryGateRouterDeps): 
 
   // 2) GET|POST /gate/countInout/:direction (IN | OUT)
   const handleCountInOut = async (req: Request, res: Response) => {
-    if (!authorizeHardwareOrStaff(req, res)) return;
+    if (!(await authorizeHardwareOrStaff(req, res))) return;
     try {
       const rawDir = String(req.params.direction || req.query.direction || req.body?.direction || '')
         .trim()
@@ -1530,7 +1530,7 @@ export function createLibraryGateControllerRouter(deps: LibraryGateRouterDeps): 
 
   // 3) GET /flap/CHECK_MEMBER/:member_id
   router.get('/flap/CHECK_MEMBER/:member_id', async (req: Request, res: Response) => {
-    if (!authorizeHardwareOrStaff(req, res)) return;
+    if (!(await authorizeHardwareOrStaff(req, res))) return;
     try {
       const memberId = String(req.params.member_id || '').trim();
       if (!memberId) {
@@ -1569,7 +1569,7 @@ export function createLibraryGateControllerRouter(deps: LibraryGateRouterDeps): 
 
   // 4) GET|POST /flap/IN_OUT/:direction/:member_id
   const handleFlapInOut = async (req: Request, res: Response) => {
-    if (!authorizeHardwareOrStaff(req, res)) return;
+    if (!(await authorizeHardwareOrStaff(req, res))) return;
     try {
       const direction = String(req.params.direction || 'IN').trim().toUpperCase() === 'OUT' ? 'OUT' : 'IN';
       const memberId = String(req.params.member_id || '').trim();
@@ -1644,7 +1644,7 @@ export function createLibraryGateControllerRouter(deps: LibraryGateRouterDeps): 
 
   // 5) Heartbeat & Pending Commands for Raspberry Pi
   router.post('/gate/heartbeat', async (req: Request, res: Response) => {
-    if (!authorizeHardwareOrStaff(req, res)) return;
+    if (!(await authorizeHardwareOrStaff(req, res))) return;
     try {
       const gateName = String(req.body?.gate_name || '').trim();
       if (!gateName) {
@@ -1682,7 +1682,7 @@ export function createLibraryGateControllerRouter(deps: LibraryGateRouterDeps): 
   });
 
   router.get('/gate/commands/pending/:gate_name', async (req: Request, res: Response) => {
-    if (!authorizeHardwareOrStaff(req, res)) return;
+    if (!(await authorizeHardwareOrStaff(req, res))) return;
     try {
       const gateName = String(req.params.gate_name || '').trim();
       const pgReady = await ensureGateSchemaIfConnected();
@@ -1707,7 +1707,7 @@ export function createLibraryGateControllerRouter(deps: LibraryGateRouterDeps): 
   });
 
   router.post('/gate/commands/:id/ack', async (req: Request, res: Response) => {
-    if (!authorizeHardwareOrStaff(req, res)) return;
+    if (!(await authorizeHardwareOrStaff(req, res))) return;
     try {
       const cmdId = String(req.params.id || '').trim();
       const status = req.body?.status === 'error' ? 'error' : 'done';

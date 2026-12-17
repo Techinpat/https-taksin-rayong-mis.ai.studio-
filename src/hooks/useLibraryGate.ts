@@ -3,8 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  *
  * React Hook สำหรับโมดูลประตูห้องสมุดอัจฉริยะ (RFID Security Gate + Flap Gate + SLiMS)
- * จัดการการโหลดข้อมูล, Realtime Subscription (Supabase Realtime / Auto-refresh fallback),
- * แจ้งเตือนเหตุการณ์ ALARM / MEMBER_DENY แบบสด และสถานะ Loading/Error
+ * เชื่อมต่อ Supabase โดยตรง (@supabase/supabase-js) รองรับทั้ง Realtime Subscription และ Polling 8 วินาที
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -44,8 +43,9 @@ export function useLibraryGate(currentUser: EnrichedAuthUser) {
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [isCommandSubmitting, setIsCommandSubmitting] = useState<boolean>(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [authExpired, setAuthExpired] = useState<boolean>(false);
   const [realtimeConnected, setRealtimeConnected] = useState<boolean>(false);
-  const [connectionMode, setConnectionMode] = useState<'SUPABASE_REALTIME' | 'POSTGRES_POLL'>('POSTGRES_POLL');
+  const [connectionMode, setConnectionMode] = useState<'SUPABASE_REALTIME' | 'SUPABASE_POLL'>('SUPABASE_POLL');
 
   const [supabaseConfigured, setSupabaseConfigured] = useState<boolean>(false);
   const [supabaseUrl, setSupabaseUrl] = useState<string>('');
@@ -62,15 +62,39 @@ export function useLibraryGate(currentUser: EnrichedAuthUser) {
     [currentUser, supabaseUser]
   );
 
-  const canDirectMutateSupabase = useMemo(() => {
-    if (!supabaseConfigured) return canControlGate;
-    return Boolean(supabaseUser) && canControlGate;
-  }, [supabaseConfigured, supabaseUser, canControlGate]);
+  const canDirectMutateSupabase = useMemo(
+    () => supabaseConfigured && canControlGate,
+    [supabaseConfigured, canControlGate]
+  );
 
   const refreshAll = useCallback(async (silent = false) => {
     if (!silent) setIsLoading(true);
     setErrorMessage(null);
+    setAuthExpired(false);
     try {
+      const pubCfg = await resolveSupabasePublicConfig();
+      setSupabaseConfigured(pubCfg.configured);
+      setSupabaseUrl(pubCfg.supabaseUrl || '');
+      setPgConnected(pubCfg.configured);
+
+      if (!pubCfg.configured) {
+        setErrorMessage(
+          'ยังไม่ได้ตั้งค่า Environment Variables บน Vercel: VITE_SUPABASE_URL และ VITE_SUPABASE_ANON_KEY (หรือ NEXT_PUBLIC_SUPABASE_URL / NEXT_PUBLIC_SUPABASE_ANON_KEY)'
+        );
+        return;
+      }
+
+      const results = await Promise.allSettled([
+        libraryGateService.fetchDevices(),
+        libraryGateService.fetchTodaySummary(),
+        libraryGateService.fetchRecentAnd7DayEvents(),
+        libraryGateService.fetchCommands(15),
+        libraryGateService.fetchTestBooks(),
+        libraryGateService.fetchTestMembers(),
+        libraryGateService.fetchServerReadiness(),
+        getSupabaseAuthState()
+      ]);
+
       const [
         devicesRes,
         summaryRes,
@@ -79,55 +103,61 @@ export function useLibraryGate(currentUser: EnrichedAuthUser) {
         booksRes,
         membersRes,
         readinessRes,
-        pubCfg,
-        authState
-      ] = await Promise.all([
-        libraryGateService.fetchDevices(),
-        libraryGateService.fetchTodaySummary(),
-        libraryGateService.fetchRecentAnd7DayEvents(),
-        libraryGateService.fetchCommands(15),
-        libraryGateService.fetchTestBooks(),
-        libraryGateService.fetchTestMembers(),
-        libraryGateService.fetchServerReadiness(),
-        resolveSupabasePublicConfig(),
-        getSupabaseAuthState()
-      ]);
+        authStateRes
+      ] = results;
 
-      setDevices(devicesRes);
-      setSummaryRows(summaryRes);
-      setEvents7Days(eventsRes);
-      setCommands(commandsRes);
-      setTestBooks(booksRes);
-      setTestMembers(membersRes);
-      setPgConnected(readinessRes.pgConnected);
-      setSlimsMode(readinessRes.slimsMode);
-      setSlimsBaseUrl(readinessRes.slimsBaseUrl);
-      setSupabaseConfigured(pubCfg.configured || readinessRes.supabaseConfigured);
-      setSupabaseUrl(pubCfg.supabaseUrl || readinessRes.supabaseUrl);
-      setSupabaseUser(authState.user);
+      if (devicesRes.status === 'fulfilled') setDevices(devicesRes.value);
+      if (summaryRes.status === 'fulfilled') setSummaryRows(summaryRes.value);
+      if (eventsRes.status === 'fulfilled') setEvents7Days(eventsRes.value);
+      if (commandsRes.status === 'fulfilled') setCommands(commandsRes.value);
+      if (booksRes.status === 'fulfilled') setTestBooks(booksRes.value);
+      if (membersRes.status === 'fulfilled') setTestMembers(membersRes.value);
 
-      // Check latest ALARM / MEMBER_DENY event for immediate banner if unseen and recent (within 24h)
-      const latestCritical = eventsRes.find(
-        (ev) => ev.event_type === 'ALARM' || ev.event_type === 'MEMBER_DENY'
+      const readiness = readinessRes.status === 'fulfilled' ? readinessRes.value : null;
+      const authState = authStateRes.status === 'fulfilled' ? authStateRes.value : null;
+
+      if (readiness) {
+        setPgConnected(readiness.pgConnected);
+        setSlimsMode(readiness.slimsMode);
+        setSlimsBaseUrl(readiness.slimsBaseUrl);
+      }
+      if (authState) {
+        setSupabaseUser(authState.user);
+      }
+
+      const rejected = results.filter(
+        (r): r is PromiseRejectedResult => r.status === 'rejected'
       );
-      if (latestCritical && lastSeenAlertIdRef.current === null) {
-        // Initialize on first load if within last 15 minutes
-        const ageMs = Date.now() - new Date(latestCritical.created_at).getTime();
-        lastSeenAlertIdRef.current = latestCritical.id;
-        if (ageMs >= 0 && ageMs <= 15 * 60 * 1000) {
+      if (rejected.length > 0) {
+        const firstMsg = String(
+          rejected[0]?.reason?.message || 'ไม่สามารถเชื่อมต่อข้อมูลประตูห้องสมุดจาก Supabase ได้'
+        );
+        setErrorMessage(firstMsg);
+      }
+
+      // Check latest ALARM / MEMBER_DENY event for immediate banner
+      if (eventsRes.status === 'fulfilled') {
+        const latestCritical = eventsRes.value.find(
+          (ev) => ev.event_type === 'ALARM' || ev.event_type === 'MEMBER_DENY'
+        );
+        if (latestCritical && lastSeenAlertIdRef.current === null) {
+          const ageMs = Date.now() - new Date(latestCritical.created_at).getTime();
+          lastSeenAlertIdRef.current = latestCritical.id;
+          if (ageMs >= 0 && ageMs <= 15 * 60 * 1000) {
+            setActiveAlert({
+              id: latestCritical.id,
+              event: latestCritical,
+              receivedAt: latestCritical.created_at
+            });
+          }
+        } else if (latestCritical && lastSeenAlertIdRef.current !== latestCritical.id) {
+          lastSeenAlertIdRef.current = latestCritical.id;
           setActiveAlert({
             id: latestCritical.id,
             event: latestCritical,
-            receivedAt: latestCritical.created_at
+            receivedAt: new Date().toISOString()
           });
         }
-      } else if (latestCritical && lastSeenAlertIdRef.current !== latestCritical.id) {
-        lastSeenAlertIdRef.current = latestCritical.id;
-        setActiveAlert({
-          id: latestCritical.id,
-          event: latestCritical,
-          receivedAt: new Date().toISOString()
-        });
       }
     } catch (err: any) {
       setErrorMessage(err?.message || 'ไม่สามารถเชื่อมต่อข้อมูลระบบประตูห้องสมุดได้');
@@ -140,12 +170,13 @@ export function useLibraryGate(currentUser: EnrichedAuthUser) {
     refreshAll(false);
   }, [refreshAll]);
 
-  // Subscribe to Supabase Realtime (gate_events INSERT, gate_devices, gate_commands, test_books, test_members)
+  // Subscribe to Supabase Realtime + background polling fallback every 8s
   useEffect(() => {
     let cleanupChannel: (() => void) | null = null;
     let pollTimer: ReturnType<typeof setInterval> | null = null;
     let authUnsub: (() => void) | null = null;
     let cancelled = false;
+    let isRealtimeSub = false;
 
     const setupRealtime = async () => {
       const client = await getSupabaseClient();
@@ -169,13 +200,21 @@ export function useLibraryGate(currentUser: EnrichedAuthUser) {
                 gate_name: String(row.gate_name ?? ''),
                 device_type: String(row.device_type ?? 'SECURITY_GATE'),
                 event_type: String(row.event_type ?? 'PASS') as GateEventRecord['event_type'],
-                barcode_or_card: row.barcode_or_card !== null && row.barcode_or_card !== undefined ? String(row.barcode_or_card) : '',
+                barcode_or_card:
+                  row.barcode_or_card !== null && row.barcode_or_card !== undefined
+                    ? String(row.barcode_or_card)
+                    : '',
                 item_title: row.item_title ? String(row.item_title) : null,
-                detail: row.detail && typeof row.detail === 'object' ? (row.detail as Record<string, unknown>) : null,
+                detail:
+                  row.detail && typeof row.detail === 'object'
+                    ? (row.detail as Record<string, unknown>)
+                    : null,
                 created_at: String(row.created_at || new Date().toISOString())
               };
 
-              setEvents7Days((prev) => [normalized, ...prev.filter((p) => p.id !== normalized.id)].slice(0, 1000));
+              setEvents7Days((prev) =>
+                [normalized, ...prev.filter((p) => p.id !== normalized.id)].slice(0, 1000)
+              );
 
               if (normalized.event_type === 'ALARM' || normalized.event_type === 'MEMBER_DENY') {
                 lastSeenAlertIdRef.current = normalized.id;
@@ -186,7 +225,6 @@ export function useLibraryGate(currentUser: EnrichedAuthUser) {
                 });
               }
 
-              // Refresh summary view automatically on new gate event
               libraryGateService.fetchTodaySummary().then(setSummaryRows).catch(() => {});
             }
           )
@@ -220,23 +258,32 @@ export function useLibraryGate(currentUser: EnrichedAuthUser) {
           )
           .subscribe((status) => {
             if (status === 'SUBSCRIBED') {
+              isRealtimeSub = true;
               setRealtimeConnected(true);
               setConnectionMode('SUPABASE_REALTIME');
             } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
+              isRealtimeSub = false;
               setRealtimeConnected(false);
+              setConnectionMode('SUPABASE_POLL');
             }
           });
 
         cleanupChannel = () => {
           client.removeChannel(channel);
         };
-      } else {
-        // Fallback live sync interval when running via Express PostgreSQL bridge
-        setConnectionMode('POSTGRES_POLL');
-        setRealtimeConnected(true);
+
+        // Keep device heartbeats & summary view synced even if Realtime Replication is disabled on some tables
         pollTimer = setInterval(() => {
-          refreshAll(true);
+          if (!isRealtimeSub) {
+            refreshAll(true);
+          } else {
+            libraryGateService.fetchDevices().then(setDevices).catch(() => {});
+            libraryGateService.fetchTodaySummary().then(setSummaryRows).catch(() => {});
+          }
         }, 8000);
+      } else {
+        setConnectionMode('SUPABASE_POLL');
+        setRealtimeConnected(false);
       }
     };
 
@@ -359,6 +406,7 @@ export function useLibraryGate(currentUser: EnrichedAuthUser) {
     isLoading,
     isCommandSubmitting,
     errorMessage,
+    authExpired,
     realtimeConnected,
     connectionMode,
     supabaseConfigured,

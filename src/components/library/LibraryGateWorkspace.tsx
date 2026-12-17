@@ -135,6 +135,7 @@ export const LibraryGateWorkspace: React.FC<LibraryGateWorkspaceProps> = ({
     isLoading,
     isCommandSubmitting,
     errorMessage,
+    authExpired,
     realtimeConnected,
     connectionMode,
     supabaseConfigured,
@@ -549,8 +550,14 @@ export const LibraryGateWorkspace: React.FC<LibraryGateWorkspaceProps> = ({
   };
 
   const totalLogPages = Math.max(1, Math.ceil(logTotal / 20));
-  const sgtHealth = isDeviceStale(sgtDevice);
-  const fgtHealth = isDeviceStale(fgtDevice);
+  const sgtHealth =
+    !sgtDevice && authExpired
+      ? { online: false, staleSeconds: null, reason: 'รอยืนยันตัวตนเข้าสู่ระบบใหม่เพื่อโหลดสถานะอุปกรณ์' }
+      : isDeviceStale(sgtDevice);
+  const fgtHealth =
+    !fgtDevice && authExpired
+      ? { online: false, staleSeconds: null, reason: 'รอยืนยันตัวตนเข้าสู่ระบบใหม่เพื่อโหลดสถานะอุปกรณ์' }
+      : isDeviceStale(fgtDevice);
 
   const tabs: Array<{ id: LibraryGateTabId; label: string; icon: React.ComponentType<{ className?: string }> }> = [
     { id: 'OVERVIEW', label: '1. แดชบอร์ดภาพรวม (Real-time)', icon: Activity },
@@ -580,17 +587,17 @@ export const LibraryGateWorkspace: React.FC<LibraryGateWorkspaceProps> = ({
         />
       )}
 
-      {/* Supabase Auth Session Prompt Bar (Shown when direct Supabase is configured but user not signed into Supabase Auth) */}
+      {/* Optional Supabase Auth Session Bar (Shown only when user isn't signed into Supabase Auth yet — helpful if RLS restricts anon writes) */}
       {supabaseConfigured && !supabaseUser && canControlGate && (
-        <div className="bg-amber-50 border border-amber-300 rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="bg-sky-50 border border-sky-200 rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="flex items-start gap-3">
-            <KeyRound className="w-5 h-5 text-amber-700 shrink-0 mt-0.5" />
+            <KeyRound className="w-5 h-5 text-[#0F2C59] shrink-0 mt-0.5" />
             <div>
-              <div className="text-xs font-bold text-amber-950">
-                กรุณายืนยันตัวตน Supabase Auth เพื่อสั่งงานประตู (Tab 2) และแก้ไขข้อมูลทดสอบ (Tab 4)
+              <div className="text-xs font-bold text-slate-900">
+                เชื่อมต่อฐานข้อมูล Supabase โดยตรงพร้อมใช้งาน (รองรับสั่งงาน SGT10001 / FGT10001)
               </div>
-              <p className="text-xs text-amber-800 mt-0.5">
-                การเชื่อมต่อ Supabase Realtime ใช้ Anon Key โดยตาราง gate_commands / test_books / test_members บังคับ RLS Policy สำหรับผู้ใช้งานที่ล็อกอินแล้ว
+              <p className="text-xs text-slate-600 mt-0.5">
+                หากตาราง <code className="font-mono">gate_commands</code> หรือ <code className="font-mono">test_books</code> เปิดใช้ RLS เฉพาะผู้ใช้ที่ล็อกอิน (Authenticated) สามารถกดยืนยันตัวตน Supabase Auth เพิ่มเติมได้ที่นี่
               </p>
             </div>
           </div>
@@ -599,7 +606,7 @@ export const LibraryGateWorkspace: React.FC<LibraryGateWorkspaceProps> = ({
             onClick={() => setShowSupaAuthForm((v) => !v)}
             className="px-4 py-2 rounded-lg bg-[#0F2C59] text-white text-xs font-bold hover:bg-[#8B1E1E] transition whitespace-nowrap shrink-0 cursor-pointer"
           >
-            {showSupaAuthForm ? 'ซ่อนฟอร์ม' : 'เข้าสู่ระบบ Supabase Auth'}
+            {showSupaAuthForm ? 'ซ่อนฟอร์ม' : 'ล็อกอิน Supabase Auth (ถ้าจำเป็น)'}
           </button>
         </div>
       )}
@@ -674,13 +681,11 @@ export const LibraryGateWorkspace: React.FC<LibraryGateWorkspaceProps> = ({
                 realtimeConnected ? 'text-emerald-600' : 'text-amber-600'
               }`}
             />
-            {connectionMode === 'SUPABASE_REALTIME'
-              ? realtimeConnected
-                ? 'Supabase Realtime เชื่อมต่อแล้ว'
-                : 'กำลังเชื่อมต่อ Realtime...'
-              : pgConnected
-              ? 'ซิงก์ PostgreSQL สด (8 วินาที)'
-              : 'โหมดทดลองระบบประตู (Preview)'}
+            {!supabaseConfigured
+              ? 'รอตั้งค่า Supabase Env'
+              : connectionMode === 'SUPABASE_REALTIME' && realtimeConnected
+              ? 'Supabase Realtime เชื่อมต่อแล้ว'
+              : 'ซิงก์ Supabase สด (Polling 8 วินาที)'}
           </span>
           <button
             type="button"
@@ -695,15 +700,26 @@ export const LibraryGateWorkspace: React.FC<LibraryGateWorkspaceProps> = ({
 
       {/* Error Message Banner if any */}
       {errorMessage && (
-        <div className="bg-rose-50 border border-rose-200 rounded-xl p-4 text-xs text-rose-900 flex items-center justify-between gap-3">
+        <div className="bg-rose-50 border border-rose-200 rounded-xl p-4 text-xs text-rose-900 flex flex-wrap items-center justify-between gap-3">
           <span>{errorMessage}</span>
-          <button
-            type="button"
-            onClick={() => refreshAll(false)}
-            className="px-3 py-1.5 rounded-lg bg-rose-700 text-white font-bold cursor-pointer"
-          >
-            ลองใหม่อีกครั้ง
-          </button>
+          <div className="flex items-center gap-2 shrink-0">
+            {authExpired && (
+              <button
+                type="button"
+                onClick={() => window.dispatchEvent(new CustomEvent('trct:session-expired'))}
+                className="px-3 py-1.5 rounded-lg bg-[#0F2C59] hover:bg-slate-800 text-white font-bold cursor-pointer"
+              >
+                เข้าสู่ระบบใหม่อีกครั้ง
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => refreshAll(false)}
+              className="px-3 py-1.5 rounded-lg bg-rose-700 hover:bg-rose-800 text-white font-bold cursor-pointer"
+            >
+              ลองใหม่อีกครั้ง
+            </button>
+          </div>
         </div>
       )}
 
@@ -2149,15 +2165,17 @@ export const LibraryGateWorkspace: React.FC<LibraryGateWorkspaceProps> = ({
 
               <div className="space-y-2.5 text-xs">
                 <div className="flex items-center justify-between py-2 border-b border-slate-100">
-                  <span className="text-slate-600">Supabase Client (ใช้ ANON_KEY เท่านั้น)</span>
-                  <span className={`font-bold ${supabaseConfigured ? 'text-emerald-700' : 'text-amber-700'}`}>
-                    {supabaseConfigured ? 'ตั้งค่าพร้อมใช้งาน' : 'ใช้การเชื่อมต่อผ่าน Server PostgreSQL'}
+                  <span className="text-slate-600">การเชื่อมต่อ Supabase Frontend (Client SDK)</span>
+                  <span className={`font-bold ${supabaseConfigured ? 'text-emerald-700' : 'text-rose-700'}`}>
+                    {supabaseConfigured ? 'Connected to Supabase (พร้อมใช้งาน)' : 'ยังไม่ได้ตั้งค่า ENV'}
                   </span>
                 </div>
                 <div className="flex items-center justify-between py-2 border-b border-slate-100">
-                  <span className="text-slate-600">สถานะ Supabase Realtime</span>
-                  <span className={`font-bold ${realtimeConnected ? 'text-emerald-700' : 'text-amber-700'}`}>
-                    {connectionMode === 'SUPABASE_REALTIME' ? 'WebSocket Active' : 'Polling Bridge Active'}
+                  <span className="text-slate-600">สถานะการอัปเดตข้อมูลสด (Realtime / Polling)</span>
+                  <span className={`font-bold ${realtimeConnected ? 'text-emerald-700' : 'text-sky-700'}`}>
+                    {connectionMode === 'SUPABASE_REALTIME' && realtimeConnected
+                      ? 'Supabase Realtime Active'
+                      : 'Supabase Auto-Polling (8s)'}
                   </span>
                 </div>
                 <div className="flex items-center justify-between py-2 border-b border-slate-100">
@@ -2255,12 +2273,10 @@ export const LibraryGateWorkspace: React.FC<LibraryGateWorkspaceProps> = ({
               <div className="bg-emerald-50 border border-emerald-200 rounded-lg p-3 text-xs text-emerald-900 flex items-start gap-2">
                 <ShieldCheck className="w-4 h-4 text-emerald-700 shrink-0 mt-0.5" />
                 <div>
-                  <strong>ความพร้อมด้านความปลอดภัย:</strong> ส่วนหน้าเว็บใช้เฉพาะ{' '}
-                  <code className="font-mono">VITE_SUPABASE_ANON_KEY</code> ร่วมกับ{' '}
-                  Supabase Auth และตรวจสอบ Role <code className="font-mono">admin/librarian</code>{' '}
-                  ส่วนอุปกรณ์ Raspberry Pi ให้ส่ง Header{' '}
-                  <code className="font-mono">X-Gate-Api-Key</code> (ตรงกับค่า{' '}
-                  <code className="font-mono">GATE_API_KEY</code> บน Server) เพื่อยืนยันตัวตนก่อนบันทึกเหตุการณ์
+                  <strong>ความพร้อมสำหรับการ Deploy บน Vercel:</strong> ส่วนหน้าเว็บเชื่อมต่อ Supabase โดยตรงด้วย{' '}
+                  <code className="font-mono">@supabase/supabase-js</code> ผ่าน{' '}
+                  <code className="font-mono">VITE_SUPABASE_URL</code> (หรือ <code className="font-mono">NEXT_PUBLIC_SUPABASE_URL</code>) และ{' '}
+                  <code className="font-mono">VITE_SUPABASE_ANON_KEY</code> โดยไม่ต้องพึ่งพา Express Server
                 </div>
               </div>
             </div>

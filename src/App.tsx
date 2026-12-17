@@ -19,7 +19,14 @@ import {
   DatabaseStats,
   SystemConfig
 } from './types/schema.ts';
-import { AUTH_TOKEN_STORAGE_KEY } from './main.tsx';
+import { AUTH_TOKEN_STORAGE_KEY, setInMemoryAuthToken } from './main.tsx';
+import {
+  fetchBootstrapWorkspaceData,
+  fetchDepartmentsDirect,
+  fetchSystemConfigDirect,
+  getCurrentSessionUser,
+  logoutSupabaseSession
+} from './services/supabaseApiBridge.ts';
 
 import { Header, FontScaleMode } from './components/Header.tsx';
 import { Sidebar } from './components/Sidebar.tsx';
@@ -659,7 +666,7 @@ const InstitutionalFooter: React.FC = () => (
         </span>
       </div>
       <div className="flex items-center gap-3 text-xs text-slate-500 flex-wrap justify-center">
-        <span>PostgreSQL Real Persistence</span>
+        <span>Supabase Cloud Persistence</span>
         <span>•</span>
         <span>Multi-Tier RBAC Engine</span>
         <span>•</span>
@@ -1976,34 +1983,25 @@ export default function App() {
     }
   };
 
-  // Load PostgreSQL datasets scoped strictly to caller permissions (stable callback identity)
+  // Load Supabase datasets scoped strictly to caller permissions (stable callback identity)
   const fetchProtectedData = useCallback(async (userOverride?: EnrichedAuthUser | null) => {
     const activeUser = userOverride !== undefined ? userOverride : currentUserRef.current;
     if (!activeUser) return;
 
     try {
       const isStudentOrParent = activeUser.role_code === 'STUDENT' || activeUser.role_code === 'PARENT';
-      const isSuperAdmin = activeUser.role_code === 'SUPER_ADMIN';
-      const isManagerOrHr = canUserUploadAvatarForAnyone(activeUser);
-
       if (isStudentOrParent) {
-        const [deptsRes, configRes] = await Promise.all([
-          safeJsonFetch('/api/departments'),
-          safeJsonFetch('/api/system/config')
+        const [depts, cfg] = await Promise.all([
+          fetchDepartmentsDirect(),
+          fetchSystemConfigDirect()
         ]);
-        if (deptsRes.success) setDepartments(deptsRes.data);
-        if (configRes.success) setSystemConfig(configRes.data);
+        setDepartments(depts);
+        setSystemConfig(cfg);
         return;
       }
 
-      const [meRes, deptsRes, modsRes, asgnsRes, recsRes, configRes, delegRes, extModsRes, campusRes] = await Promise.all([
-        safeJsonFetch('/api/auth/current-user'),
-        safeJsonFetch('/api/departments'),
-        safeJsonFetch('/api/modules'),
-        safeJsonFetch('/api/module-assignments'),
-        safeJsonFetch('/api/data-records'),
-        safeJsonFetch('/api/system/config'),
-        safeJsonFetch('/api/role-delegations/state'),
+      const [ws, extModsRes, campusRes] = await Promise.all([
+        fetchBootstrapWorkspaceData(activeUser),
         safeJsonFetch('/api/external-modules'),
         safeJsonFetch('/api/multi-campus/state')
       ]);
@@ -2017,87 +2015,52 @@ export default function App() {
         saveCampusesToLocal(campusRes.campuses);
       }
 
-      if (meRes?.authenticated && meRes?.data) {
-        setCurrentUser((prev) => (prev ? { ...prev, ...meRes.data } : meRes.data));
-      }
-      if (deptsRes.success) setDepartments(deptsRes.data);
-      if (modsRes.success) setModules(modsRes.data);
-      if (asgnsRes.success) setAssignments(asgnsRes.data);
-      if (recsRes.success) setRecords(recsRes.data);
-      if (configRes.success) setSystemConfig(configRes.data);
-      if (delegRes?.success && delegRes?.data) {
-        setDelegationsMap(delegRes.data);
-        if (Array.isArray(delegRes.users) && delegRes.users.length > 0) {
-          setUsers(delegRes.users);
-        }
-      }
-
-      if (isManagerOrHr) {
-        const [usersRes, rolesRes] = await Promise.all([
-          safeJsonFetch('/api/users'),
-          safeJsonFetch('/api/roles')
-        ]);
-        if (usersRes.success) {
-          setUsers(usersRes.data);
-          const updatedSelf = (usersRes.data as EnrichedAuthUser[]).find((u) => u.id === activeUser.id);
-          if (updatedSelf && updatedSelf.avatar_url !== currentUserRef.current?.avatar_url) {
-            setCurrentUser((prev) => (prev ? { ...prev, avatar_url: updatedSelf.avatar_url } : prev));
-          }
-        }
-        if (rolesRes.success) setRoles(rolesRes.data);
-      }
-
-      if (isSuperAdmin) {
-        const [permsRes, logsRes, statsRes] = await Promise.all([
-          safeJsonFetch('/api/admin-permissions'),
-          safeJsonFetch('/api/audit-logs'),
-          safeJsonFetch('/api/db-stats')
-        ]);
-        if (permsRes.success) setPermissions(permsRes.data);
-        if (logsRes.success) setAuditLogs(logsRes.data);
-        if (statsRes.success) setStats(statsRes.data);
+      setDepartments(ws.departments);
+      setModules(ws.modules);
+      setAssignments(ws.assignments);
+      setRecords(ws.records);
+      setSystemConfig(ws.systemConfig);
+      setDelegationsMap(ws.delegations);
+      setUsers(ws.users);
+      setRoles(ws.roles);
+      if (activeUser.role_code === 'SUPER_ADMIN') {
+        setPermissions(ws.permissions);
+        setAuditLogs(ws.auditLogs);
       }
     } catch (err) {
-      console.error('Error fetching PostgreSQL data:', err);
+      console.error('Error fetching Supabase data:', err);
     }
   }, []);
 
-  // Initial auth bootstrap: runs strictly ONCE on mount with 3-second maximum loading cap
+  // Initial auth bootstrap via Supabase session
   useEffect(() => {
     let active = true;
-    const controller = new AbortController();
 
     const safetyTimeoutId = window.setTimeout(() => {
       if (active) {
-        controller.abort();
         setLoading(false);
       }
     }, 3000);
 
     (async () => {
       try {
-        const res = await fetch('/api/auth/current-user', {
-          signal: controller.signal,
-          cache: 'no-store'
-        });
-        const userRes = await res.json();
+        const authedUser = await getCurrentSessionUser();
         if (!active) return;
 
-        if (userRes?.authenticated && userRes?.data) {
-          const authedUser = userRes.data as EnrichedAuthUser;
+        if (authedUser) {
           setCurrentUser(authedUser);
           setActiveTab(getDefaultTabForUser(authedUser));
           setLoading(false);
-          // Fetch protected data in background without blocking or resetting loading spinner
           fetchProtectedData(authedUser);
         } else {
+          setInMemoryAuthToken(null);
           window.localStorage.removeItem(AUTH_TOKEN_STORAGE_KEY);
           setCurrentUser(null);
           setLoading(false);
         }
       } catch (err) {
         if (!active) return;
-        console.warn('Auth bootstrap skipped or timed out, displaying login view:', err);
+        console.warn('Auth bootstrap skipped, displaying login view:', err);
         setCurrentUser(null);
         setLoading(false);
       } finally {
@@ -2108,7 +2071,6 @@ export default function App() {
     return () => {
       active = false;
       window.clearTimeout(safetyTimeoutId);
-      controller.abort();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -2138,18 +2100,19 @@ export default function App() {
     setIsSyncing(true);
     try {
       await fetchProtectedData(currentUser);
-      showToast('ซิงค์ข้อมูลล่าสุดจากฐานข้อมูล PostgreSQL (Supabase) สำเร็จแล้ว');
+      showToast('ซิงค์ข้อมูลล่าสุดจากฐานข้อมูล Supabase สำเร็จแล้ว');
     } finally {
       setIsSyncing(false);
     }
   };
 
-  const handleLogout = async () => {
+  const handleLogout = useCallback(async () => {
     try {
-      await fetch('/api/auth/logout', { method: 'POST' });
+      await logoutSupabaseSession();
     } catch {
       // Proceed with local token cleanup even if request fails
     }
+    setInMemoryAuthToken(null);
     window.localStorage.removeItem(AUTH_TOKEN_STORAGE_KEY);
     setAdminPreviewMode('ADMIN');
     setCurrentUser(null);
@@ -2157,7 +2120,17 @@ export default function App() {
     setRecords([]);
     setAuditLogs([]);
     setPermissions([]);
-  };
+  }, []);
+
+  useEffect(() => {
+    const onSessionExpired = () => {
+      void handleLogout();
+    };
+    window.addEventListener('trct:session-expired', onSessionExpired);
+    return () => {
+      window.removeEventListener('trct:session-expired', onSessionExpired);
+    };
+  }, [handleLogout]);
 
   // Toggle Global Maintenance Mode (Super Admin only)
   const handleToggleGlobalMaintenance = async (enabled: boolean) => {
@@ -2216,7 +2189,7 @@ export default function App() {
 
   const handleRecordCreated = () => {
     fetchProtectedData(currentUser);
-    showToast('บันทึกข้อมูลธุรกรรมลง PostgreSQL สำเร็จแล้ว');
+    showToast('บันทึกข้อมูลธุรกรรมลง Supabase สำเร็จแล้ว');
   };
 
   const handleUserCreated = (newUser: User) => {
@@ -2404,7 +2377,7 @@ export default function App() {
           />
         </div>
         <div className="w-10 h-10 border-4 border-sky-200 border-t-sky-600 rounded-full animate-spin mb-4" />
-        <h2 className="font-bold text-lg sm:text-xl text-slate-900">กำลังเชื่อมต่อฐานข้อมูล PostgreSQL (Supabase)...</h2>
+        <h2 className="font-bold text-lg sm:text-xl text-slate-900">กำลังเชื่อมต่อฐานข้อมูล Supabase...</h2>
         <p className="text-[clamp(0.95rem,2.6vw,1.25rem)] font-bold text-slate-800 mt-1.5 sm:whitespace-nowrap">
           วิทยาลัยเทคโนโลยีและอาชีวศึกษาตากสินระยอง
         </p>
