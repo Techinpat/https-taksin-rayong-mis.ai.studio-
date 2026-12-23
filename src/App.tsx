@@ -29,6 +29,7 @@ import {
 } from './services/supabaseApiBridge.ts';
 
 import { Header, FontScaleMode } from './components/Header.tsx';
+import { AppErrorBoundary } from './components/AppErrorBoundary.tsx';
 import { Sidebar } from './components/Sidebar.tsx';
 import { DepartmentModulesView } from './components/DepartmentModulesView.tsx';
 import { ModuleTransferModal } from './components/ModuleTransferModal.tsx';
@@ -195,7 +196,8 @@ export function getAllowedTabsForUser(
       )
     : [];
 
-  const dynamicExternalIdsForRole = externalModules
+  const safeExternalModules = Array.isArray(externalModules) ? externalModules : [];
+  const dynamicExternalIdsForRole = safeExternalModules
     .filter((ext) => {
       if (role === 'SUPER_ADMIN') return true;
       if (!Array.isArray(ext.allowed_roles) || ext.allowed_roles.length === 0) {
@@ -1349,6 +1351,11 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({
           )}
 
           <div className="flex-1 min-w-0">
+            <AppErrorBoundary
+              key={`admin-tab:${effectiveTab}`}
+              scope="section"
+              onGoHome={() => setActiveTab('my_workspace')}
+            >
             {effectiveTab === 'my_workspace' && (
               <MyWorkspaceView
                 currentUser={effectiveUser}
@@ -1891,6 +1898,7 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 }}
               />
             )}
+            </AppErrorBoundary>
           </div>
 
           <InstitutionalFooter />
@@ -2015,17 +2023,25 @@ export default function App() {
         saveCampusesToLocal(campusRes.campuses);
       }
 
-      setDepartments(ws.departments);
-      setModules(ws.modules);
-      setAssignments(ws.assignments);
-      setRecords(ws.records);
-      setSystemConfig(ws.systemConfig);
-      setDelegationsMap(ws.delegations);
-      setUsers(ws.users);
-      setRoles(ws.roles);
+      setDepartments(Array.isArray(ws.departments) ? ws.departments : []);
+      setModules(Array.isArray(ws.modules) ? ws.modules : []);
+      setAssignments(Array.isArray(ws.assignments) ? ws.assignments : []);
+      setRecords(Array.isArray(ws.records) ? ws.records : []);
+      setSystemConfig(
+        ws.systemConfig && typeof ws.systemConfig === 'object' && !Array.isArray(ws.systemConfig)
+          ? ws.systemConfig
+          : null
+      );
+      setDelegationsMap(
+        ws.delegations && typeof ws.delegations === 'object' && !Array.isArray(ws.delegations)
+          ? ws.delegations
+          : {}
+      );
+      setUsers(Array.isArray(ws.users) ? ws.users : []);
+      setRoles(Array.isArray(ws.roles) ? ws.roles : []);
       if (activeUser.role_code === 'SUPER_ADMIN') {
-        setPermissions(ws.permissions);
-        setAuditLogs(ws.auditLogs);
+        setPermissions(Array.isArray(ws.permissions) ? ws.permissions : []);
+        setAuditLogs(Array.isArray(ws.auditLogs) ? ws.auditLogs : []);
       }
     } catch (err) {
       console.error('Error fetching Supabase data:', err);

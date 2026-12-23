@@ -352,6 +352,10 @@ function readCachedCalendar(): AcademicFiscalCalendarConfig {
     const raw = window.localStorage.getItem(LOCAL_CACHE_KEY);
     if (!raw) return fallback;
     const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      window.localStorage.removeItem(LOCAL_CACHE_KEY);
+      return fallback;
+    }
     return {
       ...fallback,
       ...parsed,
@@ -383,10 +387,26 @@ export function useAcademicFiscalCalendar() {
       const res = await fetch('/api/system/academic-fiscal-calendar');
       if (res.ok) {
         const json = await res.json();
-        if (json?.success && json.data) {
-          setConfig(json.data);
+        if (
+          json?.success &&
+          json.data &&
+          typeof json.data === 'object' &&
+          !Array.isArray(json.data) &&
+          (typeof json.data.activeAcademicYearBe === 'number' || Array.isArray(json.data.terms))
+        ) {
+          const fallback = buildDefaultCalendarConfig();
+          const merged: AcademicFiscalCalendarConfig = {
+            ...fallback,
+            ...json.data,
+            terms:
+              Array.isArray(json.data.terms) && json.data.terms.length > 0
+                ? json.data.terms
+                : fallback.terms,
+            holidays: Array.isArray(json.data.holidays) ? json.data.holidays : fallback.holidays
+          };
+          setConfig(merged);
           try {
-            window.localStorage.setItem(LOCAL_CACHE_KEY, JSON.stringify(json.data));
+            window.localStorage.setItem(LOCAL_CACHE_KEY, JSON.stringify(merged));
           } catch {
             // ignore
           }

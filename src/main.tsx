@@ -2,6 +2,7 @@ import {createRoot} from 'react-dom/client';
 import App from './App.tsx';
 import './index.css';
 import { dispatchClientApi } from './services/supabaseApiBridge.ts';
+import { AppErrorBoundary } from './components/AppErrorBoundary.tsx';
 
 export const AUTH_TOKEN_STORAGE_KEY = 'trct_mis_token';
 
@@ -28,10 +29,16 @@ export const apiFetch = (input: RequestInfo | URL, init?: RequestInit): Promise<
         ? input.toString()
         : input.url;
 
-  const isApiRequest =
-    url.startsWith('/api/') ||
-    url === '/api' ||
-    (url.startsWith(window.location.origin) && new URL(url).pathname.startsWith('/api'));
+  let isSameOriginApi = false;
+  if (url.startsWith(window.location.origin)) {
+    try {
+      isSameOriginApi = new URL(url).pathname.startsWith('/api');
+    } catch {
+      isSameOriginApi = false;
+    }
+  }
+
+  const isApiRequest = url.startsWith('/api/') || url === '/api' || isSameOriginApi;
 
   if (!isApiRequest) {
     return nativeFetch(input, init);
@@ -66,4 +73,8 @@ try {
   }
 }
 
-createRoot(document.getElementById('root')!).render(<App />);
+createRoot(document.getElementById('root')!).render(
+  <AppErrorBoundary scope="root">
+    <App />
+  </AppErrorBoundary>
+);

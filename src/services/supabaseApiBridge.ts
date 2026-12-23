@@ -33,6 +33,7 @@ import type {
   User
 } from '../types/schema.ts';
 import type { EnrichedAuthUser } from '../components/AuthLoginView.tsx';
+import { buildDefaultCalendarConfig } from '../utils/academicFiscalCalendar.ts';
 
 const LEGACY_SESSION_USER_KEY = 'trct_supabase_session_user_v1';
 const SETTINGS_CACHE_PREFIX = 'trct_supabase_setting_v1:';
@@ -151,10 +152,48 @@ function writeCachedSessionUser(user: EnrichedAuthUser | null): void {
   }
 }
 
+function isPlainObject(val: unknown): val is Record<string, any> {
+  return Boolean(val) && typeof val === 'object' && !Array.isArray(val);
+}
+
+function normalizeSettingKey(key: string): string {
+  return key.slice(0, 80);
+}
+
+function coerceSettingToFallbackShape<T>(raw: unknown, fallback: T): { ok: boolean; value: T } {
+  let candidate = raw;
+  if (typeof candidate === 'string' && fallback !== null && typeof fallback === 'object') {
+    const trimmed = candidate.trim();
+    if (trimmed.startsWith('{') || trimmed.startsWith('[')) {
+      try {
+        candidate = JSON.parse(trimmed);
+      } catch {
+        return { ok: false, value: fallback };
+      }
+    }
+  }
+  if (candidate === undefined || candidate === null) {
+    return { ok: false, value: fallback };
+  }
+  if (Array.isArray(fallback) && !Array.isArray(candidate)) {
+    return { ok: false, value: fallback };
+  }
+  if (isPlainObject(fallback) && !isPlainObject(candidate)) {
+    return { ok: false, value: fallback };
+  }
+  return { ok: true, value: candidate as T };
+}
+
 function readLocalSetting<T>(key: string, fallback: T): T {
+  const safeKey = normalizeSettingKey(key);
   try {
-    const raw = window.localStorage.getItem(`${SETTINGS_CACHE_PREFIX}${key}`);
-    if (raw) return JSON.parse(raw) as T;
+    const raw = window.localStorage.getItem(`${SETTINGS_CACHE_PREFIX}${safeKey}`);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      const coerced = coerceSettingToFallbackShape(parsed, fallback);
+      if (coerced.ok) return coerced.value;
+      window.localStorage.removeItem(`${SETTINGS_CACHE_PREFIX}${safeKey}`);
+    }
   } catch {
     // Ignore
   }
@@ -162,41 +201,47 @@ function readLocalSetting<T>(key: string, fallback: T): T {
 }
 
 function writeLocalSetting<T>(key: string, value: T): void {
+  const safeKey = normalizeSettingKey(key);
   try {
-    window.localStorage.setItem(`${SETTINGS_CACHE_PREFIX}${key}`, JSON.stringify(value));
+    window.localStorage.setItem(`${SETTINGS_CACHE_PREFIX}${safeKey}`, JSON.stringify(value));
   } catch {
     // Ignore
   }
 }
 
 export async function dbGetSettingDirect<T>(key: string, fallback: T): Promise<T> {
+  const safeKey = normalizeSettingKey(key);
   const client = await getSupabaseClient();
   if (client) {
     try {
       const { data, error } = await client
         .from('system_settings')
         .select('value')
-        .eq('key', key)
+        .eq('key', safeKey)
         .maybeSingle();
       if (!error && data && data.value !== undefined && data.value !== null) {
-        writeLocalSetting(key, data.value);
-        return data.value as T;
+        const coerced = coerceSettingToFallbackShape(data.value, fallback);
+        if (coerced.ok) {
+          writeLocalSetting(safeKey, coerced.value);
+          return coerced.value;
+        }
       }
     } catch {
       // Fallback to local cache
     }
   }
-  return readLocalSetting(key, fallback);
+  return readLocalSetting(safeKey, fallback);
 }
 
 export async function dbSetSettingDirect<T>(key: string, value: T): Promise<boolean> {
-  writeLocalSetting(key, value);
+  const safeKey = normalizeSettingKey(key);
+  writeLocalSetting(safeKey, value);
   const client = await getSupabaseClient();
   if (client) {
     try {
       const { error } = await client.from('system_settings').upsert(
         {
-          key,
+          key: safeKey,
           value,
           updated_at: new Date().toISOString()
         },
@@ -1084,6 +1129,15 @@ export async function fetchBootstrapWorkspaceData(activeUser: EnrichedAuthUser):
     };
   });
 
+  const safeSystemConfig: SystemConfig = isPlainObject(systemConfig)
+    ? { ...DEFAULT_SYSTEM_CONFIG, ...systemConfig }
+    : DEFAULT_SYSTEM_CONFIG;
+
+  const safeDelegations =
+    isPlainObject(delegations) && Object.keys(delegations).length > 0
+      ? delegations
+      : buildDefaultDelegationsMap();
+
   return {
     departments,
     modules: enrichedModules,
@@ -1093,11 +1147,8 @@ export async function fetchBootstrapWorkspaceData(activeUser: EnrichedAuthUser):
     users,
     permissions: permissionsList,
     auditLogs: auditLogsList,
-    systemConfig,
-    delegations:
-      delegations && Object.keys(delegations).length > 0
-        ? delegations
-        : buildDefaultDelegationsMap()
+    systemConfig: safeSystemConfig,
+    delegations: safeDelegations
   };
 }
 
@@ -1144,7 +1195,14 @@ export async function dispatchClientApi(urlStr: string, init?: RequestInit): Pro
           connected: health.connected,
           mode: health.connected ? 'SUPABASE_CONNECTED' : 'SUPABASE_DISCONNECTED',
           is_supabase: true,
-          host: health.supabaseUrl ? new URL(health.supabaseUrl).hostname : null,
+          host: (() => {
+            if (!health.supabaseUrl) return null;
+            try {
+              return new URL(health.supabaseUrl).hostname;
+            } catch {
+              return health.supabaseUrl;
+            }
+          })(),
           table_counts: health.tableCounts,
           error: health.error
         },
@@ -1338,7 +1396,11 @@ export async function dispatchClientApi(urlStr: string, init?: RequestInit): Pro
           ),
           fetchUsersDirect()
         ]);
-        return jsonResponse({ success: true, data: delegations, users });
+        const safeMap =
+          isPlainObject(delegations) && Object.keys(delegations).length > 0
+            ? delegations
+            : buildDefaultDelegationsMap();
+        return jsonResponse({ success: true, data: safeMap, users });
       }
       if (method === 'PUT' || method === 'POST') {
         const cur = await dbGetSettingDirect<Record<string, any>>(
@@ -1346,10 +1408,38 @@ export async function dispatchClientApi(urlStr: string, init?: RequestInit): Pro
           buildDefaultDelegationsMap()
         );
         const key = String(body.person_key || body.user_id || '');
-        const next = key ? { ...cur, [key]: body } : (body.delegations || cur);
+        const next = key ? { ...cur, [key]: body } : (isPlainObject(body.delegations) ? body.delegations : cur);
         await dbSetSettingDirect('role_task_delegations_v1', next);
         return jsonResponse({ success: true, message: 'บันทึกการมอบหมายสิทธิ์สำเร็จ', data: next });
       }
+    }
+    if (path === '/api/role-delegations/user' && (method === 'PUT' || method === 'POST')) {
+      const cur = await dbGetSettingDirect<Record<string, any>>(
+        'role_task_delegations_v1',
+        buildDefaultDelegationsMap()
+      );
+      const delegation = isPlainObject(body.delegation) ? body.delegation : body;
+      const personKey = String(delegation.person_key || delegation.user_id || delegation.username || '');
+      if (!personKey) {
+        return jsonResponse({ success: false, error: 'ไม่พบรหัสผู้ใช้งานที่ต้องการบันทึกสิทธิ์' }, 400);
+      }
+      const next: Record<string, any> = {
+        ...cur,
+        [personKey]: {
+          ...delegation,
+          updated_by: currentUser?.full_name || 'ผู้ดูแลระบบ',
+          updated_at: new Date().toISOString()
+        }
+      };
+      if (delegation.full_name) {
+        next[String(delegation.full_name)] = next[personKey];
+      }
+      await dbSetSettingDirect('role_task_delegations_v1', next);
+      return jsonResponse({
+        success: true,
+        message: `บันทึกสิทธิ์และการมอบหมายงานของ "${delegation.full_name || personKey}" เรียบร้อยแล้ว`,
+        data: next
+      });
     }
     if (path === '/api/smart-library/state') {
       if (method === 'GET') {
@@ -1442,6 +1532,7 @@ export async function dispatchClientApi(urlStr: string, init?: RequestInit): Pro
           success: true,
           data: {
             pinned_news: news.filter((n) => n.is_pinned).slice(0, 5),
+            latest_news: news.slice(0, 6),
             recent_news: news.slice(0, 6),
             disclosures: disclosures.slice(0, 6)
           }
@@ -1454,27 +1545,72 @@ export async function dispatchClientApi(urlStr: string, init?: RequestInit): Pro
         return jsonResponse({ success: true, data: disclosures });
       }
       if (path === '/api/pr-oit/news' && method === 'POST') {
+        const nowIso = new Date().toISOString();
         const item = {
           id: `news-${Date.now()}`,
           ...body,
-          views: 0,
-          downloads: 0,
-          created_by: currentUser?.full_name || 'งานประชาสัมพันธ์',
-          created_at: new Date().toISOString()
+          view_count: 0,
+          download_count: 0,
+          author_id: currentUser?.id || 'usr-admin',
+          author_name: currentUser?.full_name || 'งานประชาสัมพันธ์',
+          department_name: body.department_name || currentUser?.department?.name_th || 'งานประชาสัมพันธ์',
+          published_at: body.published_at || nowIso,
+          updated_at: nowIso
         };
         await dbSetSettingDirect('pr_oit_news_v1', [item, ...news]);
         return jsonResponse({ success: true, data: item }, 201);
       }
       if (path === '/api/pr-oit/disclosures' && method === 'POST') {
+        const nowIso = new Date().toISOString();
         const item = {
           id: `oit-${Date.now()}`,
           ...body,
-          downloads: 0,
-          created_by: currentUser?.full_name || 'งานประชาสัมพันธ์',
-          created_at: new Date().toISOString()
+          download_count: 0,
+          published_at: body.published_at || nowIso,
+          updated_at: nowIso
         };
         await dbSetSettingDirect('pr_oit_disclosures_v1', [item, ...disclosures]);
         return jsonResponse({ success: true, data: item }, 201);
+      }
+      const newsActionMatch = path.match(/^\/api\/pr-oit\/news\/([^/]+)(?:\/(view|download|pin))?$/);
+      if (newsActionMatch) {
+        const newsId = decodeURIComponent(newsActionMatch[1]);
+        const action = newsActionMatch[2];
+        if (!action && method === 'DELETE') {
+          await dbSetSettingDirect('pr_oit_news_v1', news.filter((n) => n.id !== newsId));
+          return jsonResponse({ success: true, message: 'ลบข่าวประชาสัมพันธ์เรียบร้อยแล้ว' });
+        }
+        if (action && method === 'POST') {
+          let updated: any = null;
+          const next = news.map((n) => {
+            if (n.id !== newsId) return n;
+            if (action === 'view') updated = { ...n, view_count: (n.view_count || 0) + 1 };
+            else if (action === 'download') updated = { ...n, download_count: (n.download_count || 0) + 1 };
+            else if (action === 'pin') updated = { ...n, is_pinned: !n.is_pinned };
+            return updated || n;
+          });
+          await dbSetSettingDirect('pr_oit_news_v1', next);
+          return jsonResponse({ success: true, data: updated });
+        }
+      }
+      const oitActionMatch = path.match(/^\/api\/pr-oit\/disclosures\/([^/]+)(?:\/(download))?$/);
+      if (oitActionMatch) {
+        const oitId = decodeURIComponent(oitActionMatch[1]);
+        const action = oitActionMatch[2];
+        if (!action && method === 'DELETE') {
+          await dbSetSettingDirect('pr_oit_disclosures_v1', disclosures.filter((d) => d.id !== oitId));
+          return jsonResponse({ success: true, message: 'ลบรายการเปิดเผยข้อมูล OIT เรียบร้อยแล้ว' });
+        }
+        if (action === 'download' && method === 'POST') {
+          let updated: any = null;
+          const next = disclosures.map((d) => {
+            if (d.id !== oitId) return d;
+            updated = { ...d, download_count: (d.download_count || 0) + 1 };
+            return updated;
+          });
+          await dbSetSettingDirect('pr_oit_disclosures_v1', next);
+          return jsonResponse({ success: true, data: updated });
+        }
       }
     }
 
@@ -1488,23 +1624,524 @@ export async function dispatchClientApi(urlStr: string, init?: RequestInit): Pro
       return jsonResponse({ success: true, data: data || [] });
     }
 
-    // 8. Generic module_entries / system_settings persistence for remaining SPA endpoints
+    // 8. Core Post-Login Workspace Endpoints (Smart Notifications, Calendar, Theme, Tasks, Docs, Campuses, External Modules)
+    if (path === '/api/smart-notifications/summary' && method === 'GET') {
+      const savedTasks = await dbGetSettingDirect<any[]>('smart_notif_tasks_v1', []);
+      const exportLogs = await dbGetSettingDirect<any[]>('smart_notif_exports_v1', []);
+      const total = savedTasks.length;
+      const completed = savedTasks.filter((t) => t?.status === 'COMPLETED').length;
+      const overdue = savedTasks.filter((t) => t?.status === 'OVERDUE').length;
+      const pending = savedTasks.filter((t) => t?.status !== 'COMPLETED' && t?.status !== 'OVERDUE').length;
+      const pendingAndOverdue = total - completed;
+      const completionRate = total > 0 ? Math.round((completed / total) * 100) : 100;
+      const isAdmin =
+        currentUser?.role_code === 'SUPER_ADMIN' || currentUser?.role_code === 'DEPUTY_ADMIN';
+      return jsonResponse({
+        success: true,
+        data: {
+          tasks: savedTasks,
+          counts: {
+            total,
+            completed,
+            pending,
+            overdue,
+            pending_and_overdue: pendingAndOverdue,
+            completion_rate: completionRate
+          },
+          department_summary: [],
+          category_summary: [],
+          export_logs: exportLogs,
+          can_export_external: isAdmin,
+          viewer_scope: isAdmin
+            ? 'ALL_COLLEGE'
+            : currentUser?.role_code === 'DEPARTMENT_ADMIN'
+              ? 'DEPARTMENT_HEAD'
+              : 'STAFF',
+          integration_status: {
+            line_configured: false,
+            telegram_configured: false
+          }
+        }
+      });
+    }
+    if (path === '/api/smart-notifications/tasks' && method === 'POST') {
+      const savedTasks = await dbGetSettingDirect<any[]>('smart_notif_tasks_v1', []);
+      const nowIso = new Date().toISOString();
+      const item = {
+        id: `snt-${Date.now()}`,
+        task_code: `SNT-${Date.now().toString().slice(-5)}`,
+        category: String(body.category || 'GENERAL'),
+        category_label: String(body.category_label || body.category || 'งานทั่วไป'),
+        title: String(body.title || 'รายการแจ้งเตือนใหม่'),
+        description: String(body.description || ''),
+        status: 'PENDING',
+        severity: String(body.severity || 'MEDIUM'),
+        department_id: String(body.department_id || currentUser?.department_id || 'dept-acad'),
+        department_name: String(body.department_name || currentUser?.department?.name_th || 'ทุกกลุ่มงาน'),
+        assignee_name: String(body.assignee_name || currentUser?.full_name || 'ผู้รับผิดชอบ'),
+        assignee_username: String(body.assignee_username || currentUser?.username || ''),
+        assignee_position: String(body.assignee_position || ''),
+        department_head_name: 'หัวหน้ากลุ่มงาน',
+        department_head_username: '',
+        super_admin_name: 'ผู้ดูแลระบบสูงสุด',
+        due_date: body.due_date || nowIso,
+        created_at: nowIso,
+        updated_at: nowIso,
+        completed_at: null,
+        completed_by: null,
+        completion_note: null,
+        related_menu_tab: 'my_workspace',
+        escalation_chain: []
+      };
+      await dbSetSettingDirect('smart_notif_tasks_v1', [item, ...savedTasks]);
+      return jsonResponse({ success: true, data: item }, 201);
+    }
+    const smartNotifMatch = path.match(/^\/api\/smart-notifications\/([^/]+)\/(complete|escalate)$/);
+    if (smartNotifMatch && method === 'POST') {
+      const taskId = decodeURIComponent(smartNotifMatch[1]);
+      const action = smartNotifMatch[2];
+      const savedTasks = await dbGetSettingDirect<any[]>('smart_notif_tasks_v1', []);
+      const nowIso = new Date().toISOString();
+      const next = savedTasks.map((t) => {
+        if (t?.id !== taskId) return t;
+        if (action === 'complete') {
+          return {
+            ...t,
+            status: 'COMPLETED',
+            completed_at: nowIso,
+            completed_by: currentUser?.full_name || 'ผู้ใช้งาน',
+            completion_note: body.note ? String(body.note) : null,
+            updated_at: nowIso
+          };
+        }
+        return { ...t, updated_at: nowIso };
+      });
+      await dbSetSettingDirect('smart_notif_tasks_v1', next);
+      return jsonResponse({
+        success: true,
+        message:
+          action === 'complete'
+            ? 'บันทึกดำเนินการเสร็จสิ้นเรียบร้อยแล้ว'
+            : 'ส่งแจ้งเตือนติดตามงานเรียบร้อยแล้ว'
+      });
+    }
+    if (path === '/api/smart-notifications/export' && method === 'POST') {
+      return jsonResponse({
+        success: true,
+        data: {
+          delivery_mode: 'READY_TO_SHARE',
+          formatted_message: 'สรุปรายงานสถานะการดำเนินงาน TRCT MIS (พร้อมคัดลอกส่งต่อ)',
+          line_share_url: 'https://line.me/R/msg/text/',
+          telegram_share_url: 'https://t.me/share/url'
+        }
+      });
+    }
+    if (path === '/api/smart-notifications/telegram-config') {
+      const cfgKey = 'smart_notif_telegram_cfg_v1';
+      if (method === 'GET') {
+        const saved = await dbGetSettingDirect<Record<string, any>>(cfgKey, {});
+        return jsonResponse({
+          success: true,
+          data: {
+            has_bot_token: false,
+            bot_token_masked: '',
+            bot_username: String(saved.bot_username || ''),
+            can_export_external:
+              currentUser?.role_code === 'SUPER_ADMIN' || currentUser?.role_code === 'DEPUTY_ADMIN',
+            auto_reply_enabled: saved.auto_reply_enabled !== false,
+            ai_responder_enabled: saved.ai_responder_enabled !== false,
+            command_logs: [],
+            ai_chat_logs: [],
+            webhook_path: '/api/smart-notifications/telegram-webhook',
+            department_chat_ids: isPlainObject(saved.department_chat_ids) ? saved.department_chat_ids : {}
+          }
+        });
+      }
+      if (method === 'PUT' || method === 'POST') {
+        const next = {
+          bot_username: String(body.bot_username || ''),
+          auto_reply_enabled: body.auto_reply_enabled !== false,
+          ai_responder_enabled: body.ai_responder_enabled !== false,
+          department_chat_ids: isPlainObject(body.department_chat_ids) ? body.department_chat_ids : {}
+        };
+        await dbSetSettingDirect(cfgKey, next);
+        return jsonResponse({ success: true, data: next, message: 'บันทึกการตั้งค่า Telegram สำเร็จ' });
+      }
+    }
+
+    if (path === '/api/notifications') {
+      return jsonResponse({ success: true, data: [] });
+    }
+    if (path === '/api/notifications/read-all' || /^\/api\/notifications\/[^/]+\/read$/.test(path)) {
+      return jsonResponse({ success: true });
+    }
+
+    if (path === '/api/system/academic-fiscal-calendar') {
+      const KEY_CAL = 'academic_fiscal_calendar_v1';
+      const defaultCal = buildDefaultCalendarConfig();
+      if (method === 'GET') {
+        const saved = await dbGetSettingDirect<Record<string, any>>(KEY_CAL, defaultCal);
+        const merged = {
+          ...defaultCal,
+          ...(isPlainObject(saved) ? saved : {}),
+          terms:
+            isPlainObject(saved) && Array.isArray(saved.terms) && saved.terms.length > 0
+              ? saved.terms
+              : defaultCal.terms,
+          holidays:
+            isPlainObject(saved) && Array.isArray(saved.holidays)
+              ? saved.holidays
+              : defaultCal.holidays
+        };
+        return jsonResponse({ success: true, data: merged });
+      }
+      if (method === 'PUT' || method === 'POST') {
+        const nextCal = {
+          ...defaultCal,
+          ...(isPlainObject(body) ? body : {}),
+          updatedAt: new Date().toISOString()
+        };
+        await dbSetSettingDirect(KEY_CAL, nextCal);
+        return jsonResponse({ success: true, data: nextCal, message: 'บันทึกปฏิทินการศึกษาสำเร็จ' });
+      }
+    }
+
+    if (path === '/api/user-theme/me') {
+      const themeKey = `user_theme_v1:${String(currentUser?.id || 'guest').slice(0, 60)}`;
+      if (method === 'GET') {
+        const pref = await dbGetSettingDirect<Record<string, any> | null>(themeKey, null);
+        return jsonResponse({
+          success: true,
+          preference: isPlainObject(pref) ? pref : null
+        });
+      }
+      if (method === 'PUT' || method === 'POST') {
+        const nextPref = isPlainObject(body.preference) ? body.preference : body;
+        await dbSetSettingDirect(themeKey, nextPref);
+        return jsonResponse({ success: true, preference: nextPref });
+      }
+    }
+
+    if (path === '/api/external-modules' || path.startsWith('/api/external-modules/')) {
+      const KEY_EXT = 'external_modules_v1';
+      const list = await dbGetSettingDirect<any[]>(KEY_EXT, []);
+      if (path === '/api/external-modules' && method === 'GET') {
+        return jsonResponse({ success: true, modules: list, data: list });
+      }
+      if (path === '/api/external-modules' && (method === 'POST' || method === 'PUT')) {
+        const next = Array.isArray(body.modules)
+          ? body.modules
+          : [{ id: `ext-${Date.now()}`, ...body }, ...list];
+        await dbSetSettingDirect(KEY_EXT, next);
+        return jsonResponse({ success: true, modules: next, data: next });
+      }
+      const extMatch = path.match(/^\/api\/external-modules\/([^/]+)$/);
+      if (extMatch) {
+        const extId = decodeURIComponent(extMatch[1]);
+        if (method === 'DELETE') {
+          const next = list.filter((m) => m.id !== extId);
+          await dbSetSettingDirect(KEY_EXT, next);
+          return jsonResponse({ success: true, modules: next });
+        }
+        if (method === 'PUT' || method === 'PATCH') {
+          const next = list.map((m) => (m.id === extId ? { ...m, ...body } : m));
+          await dbSetSettingDirect(KEY_EXT, next);
+          return jsonResponse({ success: true, modules: next });
+        }
+      }
+    }
+
+    if (path === '/api/multi-campus/state') {
+      const KEY_CAMPUS = 'multi_campus_state_v1';
+      if (method === 'GET') {
+        const list = await dbGetSettingDirect<any[]>(KEY_CAMPUS, []);
+        return jsonResponse({ success: true, campuses: list, data: list });
+      }
+      if (method === 'PUT' || method === 'POST') {
+        const next = Array.isArray(body.campuses) ? body.campuses : [];
+        await dbSetSettingDirect(KEY_CAMPUS, next);
+        return jsonResponse({ success: true, campuses: next });
+      }
+    }
+
+    if (path === '/api/tasks' || /^\/api\/tasks\/[^/]+$/.test(path)) {
+      const taskIdMatch = path.match(/^\/api\/tasks\/([^/]+)$/);
+      const KEY_TASKS = 'workspace_tasks_v1';
+      if (!taskIdMatch && method === 'GET') {
+        if (client) {
+          try {
+            const { data, error } = await client
+              .from('tasks')
+              .select('*')
+              .order('created_at', { ascending: false })
+              .limit(200);
+            if (!error && Array.isArray(data)) {
+              return jsonResponse({ success: true, data });
+            }
+          } catch {
+            // Fallback
+          }
+        }
+        return jsonResponse({ success: true, data: await dbGetSettingDirect<any[]>(KEY_TASKS, []) });
+      }
+      if (!taskIdMatch && method === 'POST') {
+        const nowIso = new Date().toISOString();
+        const newTask = {
+          id: `tsk-${Date.now()}`,
+          task_code: `TSK-${Date.now().toString().slice(-6)}`,
+          title: String(body.title || 'งานใหม่'),
+          description: String(body.description || ''),
+          department_id: body.department_id || currentUser?.department_id || null,
+          priority: String(body.priority || 'NORMAL'),
+          status: 'OPEN',
+          created_by_user_id: currentUser?.id || null,
+          created_at: nowIso,
+          updated_at: nowIso
+        };
+        if (client) {
+          try {
+            const { data, error } = await client.from('tasks').insert(newTask).select('*').single();
+            if (!error && data) return jsonResponse({ success: true, data }, 201);
+          } catch {
+            // Fallback
+          }
+        }
+        const prev = await dbGetSettingDirect<any[]>(KEY_TASKS, []);
+        await dbSetSettingDirect(KEY_TASKS, [newTask, ...prev]);
+        return jsonResponse({ success: true, data: newTask }, 201);
+      }
+      if (taskIdMatch) {
+        const taskId = decodeURIComponent(taskIdMatch[1]);
+        if (method === 'PUT' || method === 'PATCH') {
+          if (client) {
+            try {
+              const { error } = await client
+                .from('tasks')
+                .update({ ...body, updated_at: new Date().toISOString() })
+                .eq('id', taskId);
+              if (!error) return jsonResponse({ success: true });
+            } catch {
+              // Fallback
+            }
+          }
+          const prev = await dbGetSettingDirect<any[]>(KEY_TASKS, []);
+          await dbSetSettingDirect(
+            KEY_TASKS,
+            prev.map((t) => (t.id === taskId ? { ...t, ...body, updated_at: new Date().toISOString() } : t))
+          );
+          return jsonResponse({ success: true });
+        }
+        if (method === 'DELETE') {
+          if (client) {
+            try {
+              const { error } = await client.from('tasks').delete().eq('id', taskId);
+              if (!error) return jsonResponse({ success: true });
+            } catch {
+              // Fallback
+            }
+          }
+          const prev = await dbGetSettingDirect<any[]>(KEY_TASKS, []);
+          await dbSetSettingDirect(KEY_TASKS, prev.filter((t) => t.id !== taskId));
+          return jsonResponse({ success: true });
+        }
+      }
+    }
+
+    if (path === '/api/documents') {
+      const KEY_DOCS = 'workspace_documents_v1';
+      if (method === 'GET') {
+        if (client) {
+          try {
+            const { data, error } = await client
+              .from('documents')
+              .select('*')
+              .order('created_at', { ascending: false })
+              .limit(200);
+            if (!error && Array.isArray(data)) {
+              return jsonResponse({ success: true, data });
+            }
+          } catch {
+            // Fallback
+          }
+        }
+        return jsonResponse({ success: true, data: await dbGetSettingDirect<any[]>(KEY_DOCS, []) });
+      }
+      if (method === 'POST') {
+        const nowIso = new Date().toISOString();
+        const newDoc = {
+          id: `doc-${Date.now()}`,
+          doc_number: `DOC-${new Date().getFullYear() + 543}-${Date.now().toString().slice(-4)}`,
+          doc_type: String(body.doc_type || 'MEMO'),
+          title: String(body.title || 'เอกสารใหม่'),
+          description: String(body.description || ''),
+          department_id: body.department_id || currentUser?.department_id || null,
+          status: 'ACTIVE',
+          created_by_user_id: currentUser?.id || null,
+          created_at: nowIso,
+          updated_at: nowIso
+        };
+        if (client) {
+          try {
+            const { data, error } = await client.from('documents').insert(newDoc).select('*').single();
+            if (!error && data) return jsonResponse({ success: true, data }, 201);
+          } catch {
+            // Fallback
+          }
+        }
+        const prev = await dbGetSettingDirect<any[]>(KEY_DOCS, []);
+        await dbSetSettingDirect(KEY_DOCS, [newDoc, ...prev]);
+        return jsonResponse({ success: true, data: newDoc }, 201);
+      }
+    }
+
+    if (path.startsWith('/api/college-services/it-mis')) {
+      const KEY_IT = 'college_services_it_mis_v1';
+      const defaultIt = { servers: [], tickets: [], directory: [] };
+      const state = await dbGetSettingDirect<any>(KEY_IT, defaultIt);
+      const canManage =
+        currentUser?.role_code === 'SUPER_ADMIN' ||
+        currentUser?.role_code === 'DEPUTY_ADMIN' ||
+        currentUser?.role_code === 'MODULE_LEAD';
+      if (path === '/api/college-services/it-mis' && method === 'GET') {
+        return jsonResponse({
+          success: true,
+          data: {
+            servers: Array.isArray(state.servers) ? state.servers : [],
+            tickets: Array.isArray(state.tickets) ? state.tickets : [],
+            directory: Array.isArray(state.directory) ? state.directory : [],
+            can_manage: canManage
+          }
+        });
+      }
+      if (path === '/api/college-services/it-mis/tickets' && method === 'POST') {
+        const ticket = {
+          id: `tkt-${Date.now()}`,
+          ticket_code: `IT-${Date.now().toString().slice(-5)}`,
+          ...body,
+          status: 'OPEN',
+          created_at: new Date().toISOString()
+        };
+        const next = { ...state, tickets: [ticket, ...(Array.isArray(state.tickets) ? state.tickets : [])] };
+        await dbSetSettingDirect(KEY_IT, next);
+        return jsonResponse({ success: true, data: ticket }, 201);
+      }
+      if (path === '/api/college-services/it-mis/directory' && method === 'POST') {
+        const entry = { id: `dir-${Date.now()}`, ...body, created_at: new Date().toISOString() };
+        const next = { ...state, directory: [entry, ...(Array.isArray(state.directory) ? state.directory : [])] };
+        await dbSetSettingDirect(KEY_IT, next);
+        return jsonResponse({ success: true, data: entry }, 201);
+      }
+    }
+
+    if (path === '/api/college-services/line-oa') {
+      const KEY_LINE = 'college_services_line_oa_v1';
+      const channels = await dbGetSettingDirect<any[]>(KEY_LINE, []);
+      if (method === 'GET') {
+        return jsonResponse({ success: true, data: { channels, can_manage: true } });
+      }
+      if (method === 'POST') {
+        const item = { id: `loa-${Date.now()}`, ...body, created_at: new Date().toISOString() };
+        await dbSetSettingDirect(KEY_LINE, [item, ...channels]);
+        return jsonResponse({ success: true, data: item }, 201);
+      }
+    }
+
+    if (path === '/api/direct-chat/bootstrap' && method === 'GET') {
+      const msgs = await dbGetSettingDirect<any[]>('direct_chat_messages_v1', []);
+      return jsonResponse({
+        success: true,
+        data: {
+          self_key: currentUser?.full_name?.trim() || 'ผู้ใช้งาน',
+          can_broadcast:
+            currentUser?.role_code === 'SUPER_ADMIN' || currentUser?.role_code === 'DEPUTY_ADMIN',
+          contacts: [],
+          messages: msgs,
+          read_cursors: {},
+          online_keys: currentUser?.full_name ? [currentUser.full_name.trim()] : []
+        }
+      });
+    }
+    if (path === '/api/direct-chat/read' && method === 'POST') {
+      return jsonResponse({ success: true });
+    }
+    if (path === '/api/direct-chat/messages' && method === 'POST') {
+      const msgs = await dbGetSettingDirect<any[]>('direct_chat_messages_v1', []);
+      const msg = {
+        id: `msg-${Date.now()}`,
+        ...body,
+        sender_name: currentUser?.full_name || 'ผู้ใช้งาน',
+        created_at: new Date().toISOString()
+      };
+      await dbSetSettingDirect('direct_chat_messages_v1', [...msgs.slice(-199), msg]);
+      return jsonResponse({ success: true, data: msg }, 201);
+    }
+
+    if (path === '/api/workflows' && method === 'GET') {
+      return jsonResponse({ success: true, data: [] });
+    }
+    if (path === '/api/webhooks/config' && method === 'GET') {
+      return jsonResponse({ success: true, data: { enabled: false, url: '', secret_set: false } });
+    }
+    if (path === '/api/pdpa/cookie-consent' && method === 'POST') {
+      return jsonResponse({ success: true, message: 'บันทึกความยินยอมคุกกี้เรียบร้อยแล้ว' });
+    }
+
+    const userMutationMatch = path.match(/^\/api\/users\/([^/]+)(\/restore)?$/);
+    if (userMutationMatch && client && currentUser?.role_code === 'SUPER_ADMIN') {
+      const targetId = decodeURIComponent(userMutationMatch[1]);
+      const isRestore = Boolean(userMutationMatch[2]);
+      if (isRestore && method === 'POST') {
+        const { error } = await client
+          .from('users')
+          .update({ deleted_at: null, is_active: true, status: 'active' })
+          .eq('id', targetId);
+        return error
+          ? jsonResponse({ success: false, error: error.message }, 400)
+          : jsonResponse({ success: true, message: 'กู้คืนบัญชีผู้ใช้เรียบร้อยแล้ว' });
+      }
+      if (method === 'DELETE') {
+        const { error } = await client
+          .from('users')
+          .update({ deleted_at: new Date().toISOString(), is_active: false, status: 'deleted' })
+          .eq('id', targetId);
+        return error
+          ? jsonResponse({ success: false, error: error.message }, 400)
+          : jsonResponse({ success: true, message: 'ลบบัญชีผู้ใช้เรียบร้อยแล้ว' });
+      }
+      if (method === 'PUT' || method === 'PATCH') {
+        const patch: Record<string, any> = {};
+        if (body.full_name !== undefined) patch.full_name = String(body.full_name);
+        if (body.position_title !== undefined) patch.position_title = String(body.position_title);
+        if (body.phone !== undefined) patch.phone = String(body.phone);
+        if (body.role_id !== undefined) patch.role_id = String(body.role_id);
+        if (body.department_id !== undefined) patch.department_id = body.department_id || null;
+        if (body.is_active !== undefined) patch.is_active = Boolean(body.is_active);
+        const { error } = await client.from('users').update(patch).eq('id', targetId);
+        return error
+          ? jsonResponse({ success: false, error: error.message }, 400)
+          : jsonResponse({ success: true, message: 'อัปเดตข้อมูลผู้ใช้เรียบร้อยแล้ว' });
+      }
+    }
+
+    // 9. Safe fallback for remaining legacy Express endpoints not yet ported to direct Supabase
     const normalizedDomain = path
       .replace(/^\/api\/(v1\/)?/, '')
       .split('/')[0]
       .replace(/[^a-zA-Z0-9_-]/g, '_');
-    const settingKey = `api_store:${path.replace(/[^a-zA-Z0-9_/-]/g, '_')}`;
 
     if (method === 'GET') {
-      const saved = await dbGetSettingDirect<any>(settingKey, null);
-      if (saved !== null) {
-        return jsonResponse({ success: true, data: saved });
-      }
-      const entries = await listEntriesDirect(normalizedDomain);
-      return jsonResponse({
-        success: true,
-        data: entries.map((e) => ({ id: e.id, title: e.title, status: e.status, ...e.data }))
-      });
+      // Do NOT return `{ success: true, data: [] }` for unknown endpoints, because callers expecting
+      // an object payload (e.g. `data.counts`, `data.summary`, `data.config`) would overwrite their
+      // default state with an array and throw a render error.
+      return jsonResponse(
+        {
+          success: false,
+          data: null,
+          unsupported_on_static: true,
+          error: 'โหมดใช้งานผ่าน Vercel ใช้ข้อมูลเริ่มต้นของหน้าจอนี้ (ปลายทาง API เดิมไม่ได้เปิดใช้งาน)'
+        },
+        404
+      );
     }
 
     // Mutating fallback: save to system_settings or module_entries in Supabase

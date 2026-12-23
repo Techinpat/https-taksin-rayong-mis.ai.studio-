@@ -489,15 +489,15 @@ export const Header: React.FC<HeaderProps> = ({
               <div className="w-8 h-8 rounded-lg overflow-hidden bg-gradient-to-br from-emerald-600 to-teal-700 border border-emerald-200 shadow-2xs shrink-0 flex items-center justify-center">
                 <AvatarImage
                   src={currentUser.avatar_url}
-                  alt={currentUser.full_name}
-                  initials={currentUser.full_name.slice(0, 2)}
+                  alt={currentUser.full_name || currentUser.username || 'ผู้ใช้งาน'}
+                  initials={(currentUser.full_name || currentUser.username || 'U').slice(0, 2)}
                   imgClassName="w-full h-full object-cover bg-white"
                   fallbackClassName="w-full h-full flex items-center justify-center text-xs font-bold text-white"
                 />
               </div>
               <NoTranslate as="div" className="hidden md:block">
                 <div className="text-xs font-bold text-slate-900 leading-tight whitespace-nowrap">
-                  {currentUser.full_name}
+                  {currentUser.full_name || currentUser.username || 'ผู้ใช้งาน'}
                 </div>
                 <div className="flex items-center gap-1 text-[11px] mt-0.5">
                   <span className={`px-1.5 rounded border font-semibold whitespace-nowrap ${getTierColor(currentUser.role_code)}`}>

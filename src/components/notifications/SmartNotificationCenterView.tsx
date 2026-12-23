@@ -264,7 +264,14 @@ export const SmartNotificationCenterView: React.FC<SmartNotificationCenterViewPr
         credentials: 'include'
       });
       const json = await res.json();
-      if (json.success && json.data) {
+      if (
+        json?.success &&
+        json.data &&
+        typeof json.data === 'object' &&
+        !Array.isArray(json.data) &&
+        json.data.counts &&
+        typeof json.data.counts === 'object'
+      ) {
         setData(json.data);
       } else {
         setErrorMsg(json.error || 'ไม่สามารถโหลดข้อมูลการแจ้งเตือนได้');
@@ -286,7 +293,7 @@ export const SmartNotificationCenterView: React.FC<SmartNotificationCenterViewPr
   }, [fetchSummary]);
 
   const filteredTasks = useMemo(() => {
-    const tasks = data?.tasks || [];
+    const tasks = Array.isArray(data?.tasks) ? data.tasks : [];
     const q = searchQuery.trim().toLowerCase();
     return tasks.filter((t) => {
       if (activeTab === 'PENDING' && t.status === 'COMPLETED') return false;

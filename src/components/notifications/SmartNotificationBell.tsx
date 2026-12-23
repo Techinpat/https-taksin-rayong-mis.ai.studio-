@@ -115,7 +115,14 @@ export const SmartNotificationBell: React.FC<SmartNotificationBellProps> = ({
         credentials: 'include'
       });
       const json = await res.json();
-      if (json.success && json.data) {
+      if (
+        json?.success &&
+        json.data &&
+        typeof json.data === 'object' &&
+        !Array.isArray(json.data) &&
+        json.data.counts &&
+        typeof json.data.counts === 'object'
+      ) {
         setSummary(json.data);
       }
     } catch {
@@ -156,11 +163,12 @@ export const SmartNotificationBell: React.FC<SmartNotificationBellProps> = ({
     return null;
   }
 
-  const pendingCount = summary?.counts.pending_and_overdue ?? 0;
-  const completedCount = summary?.counts.completed ?? 0;
+  const pendingCount = summary?.counts?.pending_and_overdue ?? 0;
+  const completedCount = summary?.counts?.completed ?? 0;
 
-  const pendingItems = (summary?.tasks || []).filter((t) => t.status !== 'COMPLETED');
-  const completedItems = (summary?.tasks || []).filter((t) => t.status === 'COMPLETED');
+  const summaryTasks = Array.isArray(summary?.tasks) ? summary.tasks : [];
+  const pendingItems = summaryTasks.filter((t) => t.status !== 'COMPLETED');
+  const completedItems = summaryTasks.filter((t) => t.status === 'COMPLETED');
 
   const handleQuickComplete = async (task: BellTaskItem) => {
     setCompletingId(task.id);
@@ -452,11 +460,11 @@ export const SmartNotificationBell: React.FC<SmartNotificationBellProps> = ({
                     ความคืบหน้าแยกตาม 5 กลุ่มงาน
                   </span>
                   <span className="font-mono font-bold text-emerald-700 tabular-nums">
-                    รวมสำเร็จ {summary?.counts.completion_rate ?? 0}%
+                    รวมสำเร็จ {summary?.counts?.completion_rate ?? 0}%
                   </span>
                 </div>
                 <div className="space-y-2.5">
-                  {(summary?.department_summary || []).map((dept) => (
+                  {(Array.isArray(summary?.department_summary) ? summary.department_summary : []).map((dept) => (
                     <div key={dept.department_id} className="space-y-1">
                       <div className="flex items-center justify-between text-xs gap-2">
                         <span className="font-semibold text-slate-800 truncate">
@@ -508,7 +516,7 @@ export const SmartNotificationBell: React.FC<SmartNotificationBellProps> = ({
               }}
               className="text-xs font-bold text-sky-700 hover:text-sky-900 hover:underline whitespace-nowrap cursor-pointer"
             >
-              ดูทั้งหมด ({summary?.counts.total ?? 0}) →
+              ดูทั้งหมด ({summary?.counts?.total ?? 0}) →
             </button>
           </div>
         </div>
