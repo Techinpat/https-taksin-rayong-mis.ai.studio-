@@ -44,6 +44,10 @@ export const apiFetch = (input: RequestInfo | URL, init?: RequestInit): Promise<
     return nativeFetch(input, init);
   }
 
+  if (new URL(url, window.location.origin).pathname.startsWith('/api/smart-supervision/')) {
+    return nativeFetch(input, init);
+  }
+
   return dispatchClientApi(url, init);
 };
 

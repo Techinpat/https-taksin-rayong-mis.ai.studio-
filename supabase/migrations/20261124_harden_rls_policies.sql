@@ -8,6 +8,13 @@
 DROP POLICY IF EXISTS "Allow all access for authenticated" ON public.login_logs;
 DROP POLICY IF EXISTS "Allow all access for authenticated" ON public.direct_messages;
 DROP POLICY IF EXISTS "Allow all access for authenticated" ON public.task_notifications;
+DROP POLICY IF EXISTS "login_logs_select_own_or_admin" ON public.login_logs;
+DROP POLICY IF EXISTS "login_logs_insert_policy" ON public.login_logs;
+DROP POLICY IF EXISTS "direct_messages_select_participants" ON public.direct_messages;
+DROP POLICY IF EXISTS "direct_messages_insert_own_identity" ON public.direct_messages;
+DROP POLICY IF EXISTS "direct_messages_update_read_status" ON public.direct_messages;
+DROP POLICY IF EXISTS "task_notifications_select_assigned" ON public.task_notifications;
+DROP POLICY IF EXISTS "task_notifications_update_status" ON public.task_notifications;
 
 -- เปิดใช้งาน RLS ให้แน่ใจว่าเปิดอยู่
 ALTER TABLE public.login_logs ENABLE ROW LEVEL SECURITY;
@@ -19,12 +26,14 @@ ALTER TABLE public.task_notifications ENABLE ROW LEVEL SECURITY;
 CREATE POLICY "login_logs_select_own_or_admin" ON public.login_logs
     FOR SELECT
     USING (
-        auth.uid() IS NULL -- เซิร์ฟเวอร์แบ็กเอนด์เชื่อมต่อตรง (Direct Connection / Backend Service)
-        OR user_id = auth.uid()::text
-        OR EXISTS (
-            SELECT 1 FROM public.users u
-            WHERE u.id = auth.uid()::text
-            AND u.role_id IN ('role-super-admin', 'role-deputy-admin')
+        auth.uid() IS NOT NULL
+        AND (
+            user_id = auth.uid()::text
+            OR EXISTS (
+                SELECT 1 FROM public.users u
+                WHERE u.id = auth.uid()::text
+                AND u.role_id IN ('role-super-admin', 'role-deputy-admin')
+            )
         )
     );
 
@@ -32,12 +41,14 @@ CREATE POLICY "login_logs_select_own_or_admin" ON public.login_logs
 CREATE POLICY "login_logs_insert_policy" ON public.login_logs
     FOR INSERT
     WITH CHECK (
-        auth.uid() IS NULL
-        OR user_id = auth.uid()::text
-        OR EXISTS (
-            SELECT 1 FROM public.users u
-            WHERE u.id = auth.uid()::text
-            AND u.role_id IN ('role-super-admin', 'role-deputy-admin')
+        auth.uid() IS NOT NULL
+        AND (
+            user_id = auth.uid()::text
+            OR EXISTS (
+                SELECT 1 FROM public.users u
+                WHERE u.id = auth.uid()::text
+                AND u.role_id IN ('role-super-admin', 'role-deputy-admin')
+            )
         )
     );
 
@@ -46,17 +57,19 @@ CREATE POLICY "login_logs_insert_policy" ON public.login_logs
 CREATE POLICY "direct_messages_select_participants" ON public.direct_messages
     FOR SELECT
     USING (
-        auth.uid() IS NULL -- เซิร์ฟเวอร์แบ็กเอนด์
-        OR sender_id = auth.uid()::text
-        OR receiver_id = auth.uid()::text
-        OR receiver_id = 'ALL'
-        OR department_room = (
-            SELECT u.department_id FROM public.users u WHERE u.id = auth.uid()::text
-        )
-        OR EXISTS (
-            SELECT 1 FROM public.users u
-            WHERE u.id = auth.uid()::text
-            AND u.role_id IN ('role-super-admin', 'role-deputy-admin')
+        auth.uid() IS NOT NULL
+        AND (
+            sender_id = auth.uid()::text
+            OR receiver_id = auth.uid()::text
+            OR receiver_id = 'ALL'
+            OR department_room = (
+                SELECT u.department_id FROM public.users u WHERE u.id = auth.uid()::text
+            )
+            OR EXISTS (
+                SELECT 1 FROM public.users u
+                WHERE u.id = auth.uid()::text
+                AND u.role_id IN ('role-super-admin', 'role-deputy-admin')
+            )
         )
     );
 
@@ -64,16 +77,16 @@ CREATE POLICY "direct_messages_select_participants" ON public.direct_messages
 CREATE POLICY "direct_messages_insert_own_identity" ON public.direct_messages
     FOR INSERT
     WITH CHECK (
-        auth.uid() IS NULL
-        OR sender_id = auth.uid()::text
+        auth.uid() IS NOT NULL
+        AND sender_id = auth.uid()::text
     );
 
 -- อนุญาตให้อัปเดตสถานะการอ่าน (is_read) เฉพาะผู้รับข้อความ
 CREATE POLICY "direct_messages_update_read_status" ON public.direct_messages
     FOR UPDATE
     USING (
-        auth.uid() IS NULL
-        OR receiver_id = auth.uid()::text
+        auth.uid() IS NOT NULL
+        AND receiver_id = auth.uid()::text
     );
 
 -- 4. นโยบายความปลอดภัยตาราง task_notifications
@@ -81,19 +94,21 @@ CREATE POLICY "direct_messages_update_read_status" ON public.direct_messages
 CREATE POLICY "task_notifications_select_assigned" ON public.task_notifications
     FOR SELECT
     USING (
-        auth.uid() IS NULL
-        OR assigned_to_id = auth.uid()::text
-        OR assigned_to_id IS NULL
-        OR department = (
-            SELECT COALESCE(d.name_th, d.code)
-            FROM public.users u
-            JOIN public.departments d ON u.department_id = d.id
-            WHERE u.id = auth.uid()::text
-        )
-        OR EXISTS (
-            SELECT 1 FROM public.users u
-            WHERE u.id = auth.uid()::text
-            AND u.role_id IN ('role-super-admin', 'role-deputy-admin', 'role-dept-admin')
+        auth.uid() IS NOT NULL
+        AND (
+            assigned_to_id = auth.uid()::text
+            OR assigned_to_id IS NULL
+            OR department = (
+                SELECT COALESCE(d.name_th, d.code)
+                FROM public.users u
+                JOIN public.departments d ON u.department_id = d.id
+                WHERE u.id = auth.uid()::text
+            )
+            OR EXISTS (
+                SELECT 1 FROM public.users u
+                WHERE u.id = auth.uid()::text
+                AND u.role_id IN ('role-super-admin', 'role-deputy-admin', 'role-dept-admin')
+            )
         )
     );
 
@@ -101,11 +116,13 @@ CREATE POLICY "task_notifications_select_assigned" ON public.task_notifications
 CREATE POLICY "task_notifications_update_status" ON public.task_notifications
     FOR UPDATE
     USING (
-        auth.uid() IS NULL
-        OR assigned_to_id = auth.uid()::text
-        OR EXISTS (
-            SELECT 1 FROM public.users u
-            WHERE u.id = auth.uid()::text
-            AND u.role_id IN ('role-super-admin', 'role-deputy-admin', 'role-dept-admin')
+        auth.uid() IS NOT NULL
+        AND (
+            assigned_to_id = auth.uid()::text
+            OR EXISTS (
+                SELECT 1 FROM public.users u
+                WHERE u.id = auth.uid()::text
+                AND u.role_id IN ('role-super-admin', 'role-deputy-admin', 'role-dept-admin')
+            )
         )
     );

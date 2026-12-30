@@ -60,6 +60,7 @@ import { UserAnalyticsView } from './components/analytics/UserAnalyticsView.tsx'
 import { DirectChatView } from './components/chat/DirectChatView.tsx';
 import { SmartNotificationCenterView } from './components/notifications/SmartNotificationCenterView.tsx';
 import { MeetingRoomBookingView } from './components/resources/MeetingRoomBookingView.tsx';
+import { SmartSupervisionView } from './components/supervision/SmartSupervisionView.tsx';
 import { VehicleBookingView } from './components/resources/VehicleBookingView.tsx';
 import { EquipmentBorrowingView } from './components/resources/EquipmentBorrowingView.tsx';
 import { SmartMaintenanceView } from './components/resources/SmartMaintenanceView.tsx';
@@ -223,6 +224,7 @@ export function getAllowedTabsForUser(
     return Array.from(
       new Set([
         'student_portal',
+        'smart_supervision',
         ...(role === 'STUDENT'
           ? ['scholarship_portal', 'rotc_registration', 'teacher_evaluation_16']
           : []),
@@ -308,6 +310,7 @@ export function getAllowedTabsForUser(
         'fire_safety_system',
         'organization_behavior_score',
         'evaluation_360',
+        'smart_supervision',
         'contractor_procurement',
         'complaint_grievance_ita',
         'subject_classroom',
@@ -406,6 +409,7 @@ export function getAllowedTabsForUser(
         'fire_safety_system',
         'organization_behavior_score',
         'evaluation_360',
+        'smart_supervision',
         'contractor_procurement',
         'complaint_grievance_ita',
         'subject_classroom',
@@ -511,6 +515,7 @@ export function getAllowedTabsForUser(
         'fire_safety_system',
         'organization_behavior_score',
         'evaluation_360',
+        'smart_supervision',
         'contractor_procurement',
         'complaint_grievance_ita',
         'subject_classroom',
@@ -594,6 +599,7 @@ export function getAllowedTabsForUser(
       'fire_safety_system',
       'organization_behavior_score',
       'evaluation_360',
+      'smart_supervision',
       'contractor_procurement',
       'complaint_grievance_ita',
       'subject_classroom',
@@ -1546,6 +1552,10 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
             {effectiveTab === 'smart_gate_reconciliation' && (
               <SmartGateReconciliationView currentUser={effectiveUser} onShowToast={showToast} />
+            )}
+
+            {effectiveTab === 'smart_supervision' && (
+              <SmartSupervisionView currentUser={effectiveUser} onShowToast={showToast} />
             )}
 
             {effectiveTab === 'e_saraban_audit' && (
