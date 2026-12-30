@@ -14,10 +14,25 @@ import {
   signJwt,
   verifyJwt,
   parseCookies,
-  extractTokenFromRequest
+  extractTokenFromRequest,
+  assertJwtConfig
 } from '../utils/authHelper.ts';
 
 describe('Authentication & Cryptography Unit Tests', () => {
+  it('should require an explicit JWT secret at configuration check', () => {
+    const previous = process.env.JWT_SECRET;
+    delete process.env.JWT_SECRET;
+    assert.throws(() => assertJwtConfig(), /JWT_SECRET is required/);
+
+    process.env.JWT_SECRET = 'too-short';
+    assert.throws(() => assertJwtConfig(), /at least 32 characters/);
+
+    process.env.JWT_SECRET = 'test-only-explicit-secret-32-characters-minimum';
+    assert.doesNotThrow(() => assertJwtConfig());
+    if (previous === undefined) delete process.env.JWT_SECRET;
+    else process.env.JWT_SECRET = previous;
+  });
+
   it('should hash password and verify correctly using scrypt', () => {
     const rawPassword = 'SecureTaksinPassword2569!';
     const hash = hashPassword(rawPassword);
@@ -30,6 +45,8 @@ describe('Authentication & Cryptography Unit Tests', () => {
   });
 
   it('should sign and verify stateless JWT token', () => {
+    const previous = process.env.JWT_SECRET;
+    process.env.JWT_SECRET = 'test-only-explicit-secret-32-characters-minimum';
     const payload = {
       userId: 'usr-test-01',
       username: 'teacher_somchai',
@@ -46,9 +63,13 @@ describe('Authentication & Cryptography Unit Tests', () => {
     assert.strictEqual(decoded.userId, 'usr-test-01');
     assert.strictEqual(decoded.username, 'teacher_somchai');
     assert.strictEqual(decoded.roleCode, 'TEACHER');
+    if (previous === undefined) delete process.env.JWT_SECRET;
+    else process.env.JWT_SECRET = previous;
   });
 
   it('should reject tampered or expired JWT tokens', () => {
+    const previous = process.env.JWT_SECRET;
+    process.env.JWT_SECRET = 'test-only-explicit-secret-32-characters-minimum';
     const payload = {
       userId: 'usr-test-02',
       username: 'tampered_user',
@@ -66,6 +87,8 @@ describe('Authentication & Cryptography Unit Tests', () => {
     // Test token with negative expiration (already expired)
     const expiredToken = signJwt(payload, -10);
     assert.strictEqual(verifyJwt(expiredToken), null, 'Expired JWT should be rejected');
+    if (previous === undefined) delete process.env.JWT_SECRET;
+    else process.env.JWT_SECRET = previous;
   });
 
   it('should parse HTTP cookies correctly', () => {

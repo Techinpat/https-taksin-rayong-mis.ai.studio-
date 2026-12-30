@@ -925,7 +925,7 @@ export function enterSandboxDemo(
       ? 'STUDENT'
       : persona === 'PARENT_DEMO'
       ? 'PARENT'
-      : 'SUPER_ADMIN';
+      : 'EXTERNAL_GUEST';
 
   const sandboxUser: EnrichedAuthUser = {
     id: 'usr-sandbox-demo-guest',
@@ -942,14 +942,14 @@ export function enterSandboxDemo(
         ? 'นักศึกษา ปวช./ปวส. (ข้อมูลจำลอง Sandbox)'
         : demoRoleCode === 'PARENT'
         ? 'ผู้ปกครองนักศึกษา (ข้อมูลจำลอง Sandbox)'
-        : 'ผู้ดูแลระบบ / ทดลองใช้งานบน Vercel (Demo Mode)',
+        : 'บุคคลภายนอก / ทดลองใช้งานบน Vercel (Demo Mode)',
     phone: '038-000-000',
     role_id:
       demoRoleCode === 'STUDENT'
         ? 'role-student'
         : demoRoleCode === 'PARENT'
         ? 'role-parent'
-        : 'role-super-admin',
+        : 'role-external-guest',
     role_code: demoRoleCode,
     department_id: 'dept-acad',
     student_code: '6720101001',

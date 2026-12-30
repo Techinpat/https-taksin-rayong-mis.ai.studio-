@@ -12,39 +12,18 @@ import { getEnvString } from './envHelper.ts';
 
 function resolveJwtSecret(): string {
   const envSecret = getEnvString('JWT_SECRET');
-  if (envSecret) {
-    return envSecret;
+  if (!envSecret) {
+    throw new Error('JWT_SECRET is required; refusing to start without an explicit server-side signing secret');
   }
-
-  // If JWT_SECRET is unset in Cloud Run / preview, derive deterministically from another configured server-side secret env var (never hardcoded or written to disk)
-  const fallbackParentSecret =
-    getEnvString('ENCRYPTION_MASTER_KEY') ||
-    getEnvString('SUPABASE_SERVICE_ROLE_KEY') ||
-    getEnvString('SESSION_SECRET') ||
-    getEnvString('DATABASE_URL');
-
-  if (fallbackParentSecret) {
-    if (getEnvString('NODE_ENV') === 'production' && !getEnvString('DATABASE_URL')) {
-      console.warn(
-        '[SECURITY WARNING] JWT_SECRET is not explicitly set in production; deriving signing key from configured server secret env.'
-      );
-    }
-    return crypto
-      .createHmac('sha256', fallbackParentSecret)
-      .update('trct-mis-jwt-signing-v1')
-      .digest('hex');
+  if (envSecret.length < 32) {
+    throw new Error('JWT_SECRET must be at least 32 characters');
   }
-
-  if (getEnvString('NODE_ENV') === 'production') {
-    console.warn(
-      '[SECURITY WARNING] JWT_SECRET is not configured in production; generating ephemeral CSPRNG signing key for this instance.'
-    );
-  }
-  // Ephemeral random secret (never hardcoded)
-  return crypto.randomBytes(32).toString('hex');
+  return envSecret;
 }
 
-const JWT_SECRET = resolveJwtSecret();
+export function assertJwtConfig(): void {
+  resolveJwtSecret();
+}
 
 export const AUTH_COOKIE_NAME = 'trct_auth_token';
 
@@ -118,7 +97,7 @@ export function signJwt(
   const headerB64 = base64UrlEncode(JSON.stringify({ alg: 'HS256', typ: 'JWT' }));
   const payloadB64 = base64UrlEncode(JSON.stringify(fullPayload));
   const data = `${headerB64}.${payloadB64}`;
-  const sig = crypto.createHmac('sha256', JWT_SECRET).update(data).digest();
+  const sig = crypto.createHmac('sha256', resolveJwtSecret()).update(data).digest();
   return `${data}.${base64UrlEncode(sig)}`;
 }
 
@@ -129,7 +108,7 @@ export function verifyJwt(token: string): AuthJwtPayload | null {
   const [headerB64, payloadB64, sigB64] = parts;
   const data = `${headerB64}.${payloadB64}`;
   try {
-    const expectedSig = base64UrlEncode(crypto.createHmac('sha256', JWT_SECRET).update(data).digest());
+    const expectedSig = base64UrlEncode(crypto.createHmac('sha256', resolveJwtSecret()).update(data).digest());
     const a = Buffer.from(sigB64);
     const b = Buffer.from(expectedSig);
     if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return null;

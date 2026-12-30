@@ -119,6 +119,7 @@ const ALL_SIDEBAR_TABS: {
   { id: 'subject_classroom', label: 'ระบบจัดการชั้นเรียนรายวิชาออนไลน์ (Subject Classroom)', shortLabel: 'ระบบจัดการชั้นเรียนรายวิชาออนไลน์ (Subject Classroom)', group: 'กลุ่มงานวิชาการ', icon: GraduationCap },
   { id: 'academic_timetable_sub', label: 'ตารางเรียน-ตารางสอน 4 บทบาท, เช็คอิน 2 ทาง (PIN) & มอบการสอนแทน', shortLabel: 'ตารางเรียน-สอน 4 บทบาท & เช็คอิน PIN / สอนแทน', group: 'กลุ่มงานวิชาการ', icon: CalendarDays },
   { id: 'teacher_evaluation_16', label: 'ประเมินการสอนครูผู้สอนและครูที่ปรึกษา (16 ตัวชี้วัด)', shortLabel: 'ประเมินการสอนครู 16 ตัวชี้วัด', group: 'กลุ่มงานวิชาการ', icon: ClipboardCheck },
+  { id: 'smart_supervision', label: 'ระบบนิเทศภายในอัจฉริยะ (Smart Supervision)', shortLabel: 'ระบบนิเทศภายในอัจฉริยะ', group: 'กลุ่มงานวิชาการ', icon: Radar },
   { id: 'duty_roster_system', label: 'ระบบบริหารจัดการเวรและออกคำสั่งอัตโนมัติ (Duty & Roster System)', shortLabel: 'ระบบบริหารจัดการเวรและออกคำสั่งอัตโนมัติ (Duty & Roster System)', group: 'กลุ่มงานกิจการนักเรียน / บริหารทั่วไป', icon: ClipboardList },
   { id: 'smart_dress_code_cctv', label: 'ระบบ AI ตรวจจับการแต่งกายและระเบียบวินัย (Smart Dress-Code & CCTV Analytics)', shortLabel: 'ระบบ AI ตรวจจับการแต่งกายและระเบียบวินัย (Smart Dress-Code & CCTV Analytics)', group: 'กลุ่มงานกิจการนักเรียน / งานบุคคล', icon: Camera },
   { id: 'scholarship_portal', label: 'ระบบยื่นขอทุนการศึกษา (Scholarship Portal)', shortLabel: 'ระบบยื่นขอทุนการศึกษา (Scholarship Portal)', group: 'กลุ่มงานพัฒนานักเรียน นักศึกษา', icon: Award },

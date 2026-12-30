@@ -16,6 +16,7 @@ import fs from 'fs';
 import { getEnvNumber, getEnvString } from './src/utils/envHelper.ts';
 import {
   AUTH_COOKIE_NAME,
+  assertJwtConfig,
   extractTokenFromRequest,
   hashPassword,
   signJwt,
@@ -145,6 +146,7 @@ import { createUserThemeRouter } from './src/routes/userThemeRoutes.ts';
 import { createIntramuralSportsRouter } from './src/routes/intramuralSportsRoutes.ts';
 import { createAcademicCalendarAndDeptRouter } from './src/routes/academicCalendarAndDeptRoutes.ts';
 import { createCampus3dMapRouter } from './src/routes/campus3dMapRoutes.ts';
+import { createSmartSupervisionRouter } from './src/routes/smartSupervisionRoutes.ts';
 import {
   createLibraryGateRouter,
   createLibraryGateControllerRouter
@@ -664,7 +666,10 @@ app.use(async (req: Request, _res: Response, next: NextFunction) => {
     if (token) {
       const payload = verifyJwt(token);
       if (payload?.loginMode === 'SANDBOX_DEMO') {
-        const demoRoleCode = (payload.roleCode || 'SUPER_ADMIN') as any;
+        const demoRoleCode =
+          payload.roleCode === 'STUDENT' || payload.roleCode === 'PARENT'
+            ? payload.roleCode
+            : 'EXTERNAL_GUEST';
         (req as AuthedRequest).authUser = {
           id: payload.userId || 'usr-sandbox-demo-guest',
           username: payload.username || 'guest_demo',
@@ -687,7 +692,7 @@ app.use(async (req: Request, _res: Response, next: NextFunction) => {
               ? 'role-student'
               : demoRoleCode === 'PARENT'
               ? 'role-parent'
-              : 'role-super-admin',
+              : 'role-external-guest',
           role_code: demoRoleCode,
           department_id: 'dept-acad',
           student_code: payload.studentCode || '6720101001',
@@ -1087,60 +1092,40 @@ app.post('/api/auth/student-login', async (req: Request, res: Response) => {
       });
     }
 
-    let found = !isRegister ? await dbFindStudentForAuth(studentCode, credential) : null;
+    let found = await dbFindStudentForAuth(studentCode, credential);
 
-    if (!found) {
-      // Check if student already exists by code, or create/provision student & parent accounts seamlessly
+    if (!found && isRegister) {
       const allStudents = await dbListStudents().catch(() => []);
       const existingByCode = allStudents.find(
         (s) => s.student_code.toLowerCase() === studentCode.toLowerCase()
       );
+      const rawFullName = String(req.body?.full_name || '').trim();
+      const nameParts = rawFullName ? rawFullName.split(/\s+/) : [];
+      const firstName = nameParts[0] || existingByCode?.first_name || 'สมชาย';
+      const lastName = nameParts.slice(1).join(' ') || existingByCode?.last_name || 'รักเรียน';
+      const cleanDigitsOnly = credential.replace(/\D/g, '');
+      const citizenId = cleanDigitsOnly.length === 13 ? cleanDigitsOnly : existingByCode?.citizen_id || '';
+      const birthDate = cleanDigitsOnly.length !== 13 ? credential : existingByCode?.birth_date || '';
 
-      if (existingByCode && !isRegister) {
-        const fallbackCred =
-          existingByCode.citizen_id || existingByCode.birth_date || existingByCode.student_code;
-        found = await dbFindStudentForAuth(existingByCode.student_code, fallbackCred);
-      }
+      const savedStudent = await dbSaveStudent({
+        student_code: studentCode,
+        citizen_id: citizenId,
+        title: String(req.body?.title || existingByCode?.title || 'นาย'),
+        first_name: firstName,
+        last_name: lastName,
+        birth_date: birthDate,
+        major_code: String(req.body?.major_code || existingByCode?.major_code || '20101'),
+        major_name: String(req.body?.major_name || existingByCode?.major_name || 'สาขาวิชาช่างยนต์'),
+        level: (req.body?.level || existingByCode?.level || 'ปวช.') as any,
+        class_group: String(req.body?.class_group || existingByCode?.class_group || '1/1'),
+        gpa: existingByCode?.gpa,
+        conduct_points: existingByCode?.conduct_points,
+        attendance_rate: existingByCode?.attendance_rate,
+        parent_name: String(req.body?.parent_name || existingByCode?.parent_name || `ผู้ปกครองของ ${firstName} ${lastName}`),
+        parent_phone: String(req.body?.parent_phone || existingByCode?.parent_phone || '')
+      });
 
-      if (!found) {
-        const rawFullName = String(req.body?.full_name || '').trim();
-        const nameParts = rawFullName ? rawFullName.split(/\s+/) : [];
-        const firstName = nameParts[0] || (existingByCode?.first_name || 'สมชาย');
-        const lastName = nameParts.slice(1).join(' ') || (existingByCode?.last_name || 'รักเรียน');
-        const cleanDigitsOnly = credential.replace(/\D/g, '');
-        const citizenId =
-          cleanDigitsOnly.length === 13
-            ? cleanDigitsOnly
-            : existingByCode?.citizen_id || '1219900123456';
-        const birthDate =
-          cleanDigitsOnly.length !== 13
-            ? credential
-            : existingByCode?.birth_date || '2008-05-15';
-
-        const savedStudent = await dbSaveStudent({
-          student_code: studentCode,
-          citizen_id: citizenId,
-          title: String(req.body?.title || existingByCode?.title || 'นาย'),
-          first_name: firstName,
-          last_name: lastName,
-          birth_date: birthDate,
-          major_code: String(req.body?.major_code || existingByCode?.major_code || '20101'),
-          major_name: String(
-            req.body?.major_name || existingByCode?.major_name || 'สาขาวิชาช่างยนต์'
-          ),
-          level: (req.body?.level || existingByCode?.level || 'ปวช.') as any,
-          class_group: String(req.body?.class_group || existingByCode?.class_group || '1/1'),
-          gpa: existingByCode?.gpa ?? 3.45,
-          conduct_points: existingByCode?.conduct_points ?? 98,
-          attendance_rate: existingByCode?.attendance_rate ?? 96.5,
-          parent_name: String(
-            req.body?.parent_name || existingByCode?.parent_name || `ผู้ปกครองของ ${firstName} ${lastName}`
-          ),
-          parent_phone: String(req.body?.parent_phone || existingByCode?.parent_phone || '089-123-4567')
-        });
-
-        found = await dbFindStudentForAuth(savedStudent.student_code, savedStudent.citizen_id || credential);
-      }
+      found = await dbFindStudentForAuth(savedStudent.student_code, credential);
     }
 
     if (!found) {
@@ -1209,17 +1194,8 @@ app.post('/api/auth/demo-login', async (req: Request, res: Response) => {
         ? 'STUDENT'
         : persona === 'PARENT_DEMO'
         ? 'PARENT'
-        : 'SUPER_ADMIN';
-
-    let demoStudentCode = '6720101001';
-    try {
-      const students = await dbListStudents();
-      if (students.length > 0 && students[0].student_code) {
-        demoStudentCode = students[0].student_code;
-      }
-    } catch {
-      // Fallback student code if DB query skipped
-    }
+        : 'EXTERNAL_GUEST';
+    const demoStudentCode = '6720101001';
 
     const sandboxUser: EnrichedUser = {
       id: 'usr-sandbox-demo-guest',
@@ -1243,7 +1219,7 @@ app.post('/api/auth/demo-login', async (req: Request, res: Response) => {
           ? 'role-student'
           : demoRoleCode === 'PARENT'
           ? 'role-parent'
-          : 'role-super-admin',
+          : 'role-external-guest',
       role_code: demoRoleCode as any,
       department_id: 'dept-acad',
       student_code: demoStudentCode,
@@ -2059,6 +2035,11 @@ const campus3dMapRouter = createCampus3dMapRouter({
 });
 app.use('/api', campus3dMapRouter);
 
+const smartSupervisionRouter = createSmartSupervisionRouter({
+  getAuthUser: (req) => (req as AuthedRequest).authUser || null
+});
+app.use('/api/smart-supervision', smartSupervisionRouter);
+
 const libraryGateRouter = createLibraryGateRouter({
   getAuthUser: (req) => (req as AuthedRequest).authUser || null,
   addAuditLog: dbAddAuditLog
@@ -2363,6 +2344,14 @@ function isHrOrAdminUser(caller: EnrichedUser | null | undefined): boolean {
 app.get('/api/users', async (req: Request, res: Response) => {
   try {
     const caller = (req as AuthedRequest).authUser!;
+    if (caller.login_mode === 'SANDBOX_DEMO') {
+      return res.json({
+        success: true,
+        data: [caller],
+        overrides: {},
+        sandbox_mock: true
+      });
+    }
     const [rawUsers, savedDelegations, userOverrides] = await Promise.all([
       dbListUsers(),
       dbGetSetting<Record<string, any>>('role_task_delegations_v1', {}),
@@ -6145,6 +6134,7 @@ function sendFrontendIndexSafely(res: Response, indexHtmlPath: string) {
 }
 
 async function startServer() {
+  assertJwtConfig();
   const isProduction = getEnvString('NODE_ENV') === 'production';
   const distPath = path.join(__dirname, 'dist');
   const indexHtmlPath = path.join(distPath, 'index.html');
@@ -6216,4 +6206,7 @@ async function startServer() {
     });
 }
 
-startServer();
+startServer().catch((err) => {
+  console.error('[Startup Configuration Error]', err instanceof Error ? err.message : err);
+  process.exit(1);
+});

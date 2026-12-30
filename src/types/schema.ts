@@ -18,7 +18,8 @@ export type UserRoleCode =
   | 'STAFF'
   | 'TEACHER'
   | 'STUDENT'
-  | 'PARENT';
+  | 'PARENT'
+  | 'EXTERNAL_GUEST';
 
 export type RecordType =
   | 'PROJECT'

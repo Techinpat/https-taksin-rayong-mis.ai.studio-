@@ -79,8 +79,9 @@ services:
       - NODE_ENV=production
       - PORT=3000
       - APP_URL=https://mis.taksinrayong.ac.th
-      - DATABASE_URL=postgresql://taksin_admin:TaksinSecured2567!@db:5432/taksin_mis_decoupled
-      - JWT_SECRET=taksin-rayong-pao-production-secret-key-2567-super-secure
+      - DATABASE_URL=postgresql://\${POSTGRES_USER:?POSTGRES_USER is required}:\${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}@db:5432/\${POSTGRES_DB:?POSTGRES_DB is required}
+      - JWT_SECRET=\${JWT_SECRET:?JWT_SECRET is required}
+      - REDIS_PASSWORD=\${REDIS_PASSWORD:?REDIS_PASSWORD is required}
       - GEO_IP_DEFAULT_COUNTRY=TH
       - FIREWALL_ENABLED=true
       - RATE_LIMIT_MAX_REQUESTS=120
@@ -101,9 +102,9 @@ services:
     container_name: taksin_rayong_mis_postgres
     restart: unless-stopped
     environment:
-      - POSTGRES_USER=taksin_admin
-      - POSTGRES_PASSWORD=TaksinSecured2567!
-      - POSTGRES_DB=taksin_mis_decoupled
+      - POSTGRES_USER=\${POSTGRES_USER:?POSTGRES_USER is required}
+      - POSTGRES_PASSWORD=\${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
+      - POSTGRES_DB=\${POSTGRES_DB:?POSTGRES_DB is required}
     volumes:
       - postgres_data:/var/lib/postgresql/data
     networks:
@@ -118,7 +119,7 @@ services:
     image: redis:7-alpine
     container_name: taksin_rayong_mis_redis
     restart: unless-stopped
-    command: redis-server --appendonly yes --requirepass RayongRedis2567!
+    command: redis-server --appendonly yes --requirepass \${REDIS_PASSWORD:?REDIS_PASSWORD is required}
     volumes:
       - redis_data:/data
     networks:
@@ -148,15 +149,15 @@ PORT=3000
 APP_URL="https://mis.taksinrayong.ac.th"
 
 # Database Configuration (Decoupled PostgreSQL)
-DATABASE_URL="postgresql://taksin_admin:TaksinSecured2567!@localhost:5432/taksin_mis_decoupled"
+DATABASE_URL="postgresql://taksin_admin:\${POSTGRES_PASSWORD}@localhost:5432/taksin_mis_decoupled"
 DB_HOST="localhost"
 DB_PORT=5432
 DB_USER="taksin_admin"
-DB_PASS="TaksinSecured2567!"
+DB_PASS="\${POSTGRES_PASSWORD}"
 DB_NAME="taksin_mis_decoupled"
 
 # Authentication & Security Keys
-JWT_SECRET="taksin-rayong-pao-production-secret-key-2567-super-secure"
+JWT_SECRET="\${JWT_SECRET}"
 JWT_EXPIRATION="24h"
 ENCRYPTION_MASTER_KEY="hex-encoded-32-byte-aes-gcm-master-key-here"
 
